@@ -7,6 +7,10 @@ Combines flags.py with the rules a rule-only scan used to miss (see the AI-901 i
   slogan             a distractor is <= 3 words while the key has >= 6 words (slogan-like hint)
   repeated_distractor the same distractor text is used in >= 3 different questions of the bank
   short_key_feedback a wrong-option message is shorter than 8 words or repeated inside the question
+  shared_prefix      >= 2 distractors start with the same 3 words (e.g. 'X alone, because')
+  stock_phrase       a distractor's first 5 words recur in > 5 questions of the bank
+  hedge_distractor   >= 2 distractors use is not/cannot/neither/alone/mandatory while the key does not
+Unit metric (python3 fl.py share): share of questions whose key is the longest / shortest option (target <= 30%).
 Usage (QROOT=<checkout root> to scan another worktree; default is this checkout):
   python3 fl.py scan [unit-prefix ...]       per-unit counts and total
   python3 fl.py show <unit-prefix> [-m]      flagged questions with option lengths and the limit for the key
@@ -44,11 +48,39 @@ def extra(q,rep):
     if len(key.split())>=6 and any(len(w.split())<=3 for w in wrong): f.add('slogan')
     if any(norm(w) in rep for w in wrong): f.add('repeated_distractor')
     return f
+HEDGE=re.compile(r"\b(is not|are not|cannot|neither|alone|mandatory)\b",re.I)
+def stock_index(qs):
+    c=defaultdict(set)
+    for q in qs:
+        if q['interaction']['type']!='choice_single': continue
+        a=q['answer']['optionId']
+        for o in q['interaction']['options']:
+            if o['optionId']!=a: c[' '.join(norm(o['text']).split()[:5])].add(q['questionId'])
+    return {k for k,v in c.items() if len(v)>5 and len(k.split())>=5}
+def extra2(q,stock):
+    f=set()
+    if q['interaction']['type']!='choice_single': return f
+    a=q['answer']['optionId']; o=q['interaction']['options']
+    key=[x['text'] for x in o if x['optionId']==a][0]; wrong=[x['text'] for x in o if x['optionId']!=a]
+    pre=Counter(' '.join(norm(w).split()[:3]) for w in wrong)
+    if pre.most_common(1)[0][1]>=2: f.add('shared_prefix')
+    if any(' '.join(norm(w).split()[:5]) in stock for w in wrong): f.add('stock_phrase')
+    if sum(bool(HEDGE.search(w)) for w in wrong)>=2 and not HEDGE.search(key): f.add('hedge_distractor')
+    return f
+def share(qs):
+    by=defaultdict(lambda:[0,0,0])
+    for q in qs:
+        if q['interaction']['type']!='choice_single': continue
+        a=q['answer']['optionId']; L={x['optionId']:len(x['text']) for x in q['interaction']['options']}
+        u=q['mentalUnitId'][7:]; by[u][0]+=1; by[u][1]+=L[a]==max(L.values()) and list(L.values()).count(L[a])==1; by[u][2]+=L[a]==min(L.values()) and list(L.values()).count(L[a])==1
+    for u in sorted(by): n,l,sh=by[u]; print(u,f'longest {l/n:.0%} shortest {sh/n:.0%}','<-- over 30%' if l/n>.3 or sh/n>.3 else '')
 def all_flags(qs):
-    rep=repeated_index(qs)
-    return {q['questionId']:(base_flags(q)|extra(q,rep)) for q in qs}
+    rep=repeated_index(qs); stock=stock_index(qs)
+    return {q['questionId']:(base_flags(q)|extra(q,rep)|extra2(q,stock)) for q in qs}
 def main():
-    cmd=sys.argv[1] if len(sys.argv)>1 else 'scan'; qs=load(TRACK); F=all_flags(qs)
+    cmd=sys.argv[1] if len(sys.argv)>1 else 'scan'; qs=load(TRACK)
+    if cmd=='share': return share(qs)
+    F=all_flags(qs)
     pre=[a for a in sys.argv[2:] if not a.startswith('-')]
     sel=[q for q in qs if not pre or any(q['mentalUnitId'].startswith('GCPACE-'+p) for p in pre)]
     if cmd=='scan':

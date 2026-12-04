@@ -6,7 +6,7 @@ const bank = await loadCurrentQuestionBank("google-cloud-associate-cloud-enginee
 // Units whose distractors were rewritten with in-domain misconceptions (2026-12-04 quality round). Extend as units are finished.
 const AUTHORED_UNITS = ["GCPACE-N18-", "GCPACE-N19-", "GCPACE-N20-", "GCPACE-N05-", "GCPACE-N04-B01", "GCPACE-N04-B02", "GCPACE-N04-B03", "GCPACE-N04-B04", "GCPACE-N04-B05"];
 // Round 2 (2026-12-04): units whose wrong-option messages must also explain the misconception in at least 8 words.
-const ROUND2_UNITS = ["GCPACE-N07-"];
+const ROUND2_UNITS = ["GCPACE-N07-", "GCPACE-N06-"];
 const OFF_TOPIC = /\bDNS\b|billing|\bbudget|cache (key|entr|namespace)|trace (span|scope)|cloud profiler|gmail|display name|\bTTL\b|invoice|\bfonts?\b|colou?r|screenshot|\blogo|corrupt|metric label|maintenance window|profiler|spreadsheet|wallpaper|theme/iu;
 const authored = bank.questions.filter((question) => AUTHORED_UNITS.some((unit) => question.mentalUnitId.startsWith(unit)));
 

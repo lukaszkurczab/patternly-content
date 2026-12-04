@@ -31,7 +31,8 @@ test("Claude Focus Practice v2 is the only selectable-feedback mode in its immut
       requireUniqueItemIds: true,
     },
     feedbackOptions: ["afterEachAnswer", "atSessionEnd"],
-    reinsertPolicy: "disabled",
+    // Owner decision 04.12.2026: a missed Focus question returns later in the same session.
+    reinsertPolicy: "canonical_family_package_local",
   });
 
   for (const mode of profile.modes.filter((candidate) => candidate.modeId !== focus.modeId)) {

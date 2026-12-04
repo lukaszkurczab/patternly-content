@@ -9,7 +9,7 @@ const rewritten = bank.questions.filter(({ questionId }) => /^AI901-N01-B(?:0[4-
 const templateStem = /must address .* The team has a clear requirement/u;
 
 test("2026-12-04: AI-901 N01 B04-B12 template questions are replaced by authored ones", () => {
-  assert.equal(rewritten.length, 83);
+  assert.equal(rewritten.length, 99);
   for (const question of rewritten) {
     assert.doesNotMatch(question.prompt, templateStem, question.questionId);
     for (const { text } of question.interaction.options) assert.doesNotMatch(text, /In this scenario,/u, question.questionId);

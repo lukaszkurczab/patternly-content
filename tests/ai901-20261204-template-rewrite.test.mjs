@@ -7,12 +7,12 @@ import { loadCurrentQuestionBank } from "./helpers/current-question-bank.mjs";
 const trackId = "microsoft-azure-ai-fundamentals-ai-901";
 const bank = await loadCurrentQuestionBank(trackId);
 const trackConfig = JSON.parse(readFileSync(new URL(`../config/tracks/${trackId}.json`, import.meta.url), "utf8"));
-const rewrittenNodes = ["AI901-N03", "AI901-N04", "AI901-N05"];
+const rewrittenNodes = ["AI901-N03", "AI901-N04", "AI901-N05", "AI901-N02"];
 const rewritten = bank.questions.filter(({ mentalUnitId }) => rewrittenNodes.some((node) => mentalUnitId.startsWith(`${node}-`)));
 const templateStem = /must address .* The team has a clear requirement/u;
 
 test("2026-12-04: rewritten AI-901 nodes contain no generated template stems or keys", () => {
-  assert.equal(rewritten.length, 478);
+  assert.equal(rewritten.length, 608);
   for (const question of rewritten) {
     assert.doesNotMatch(question.prompt, templateStem, question.questionId);
     for (const { text } of question.interaction.options) assert.doesNotMatch(text, /In this scenario,/u, question.questionId);

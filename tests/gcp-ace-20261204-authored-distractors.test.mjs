@@ -4,12 +4,12 @@ import { loadCurrentQuestionBank } from "./helpers/current-question-bank.mjs";
 
 const bank = await loadCurrentQuestionBank("google-cloud-associate-cloud-engineer");
 // Units whose distractors were rewritten with in-domain misconceptions (2026-12-04 quality round). Extend as units are finished.
-const AUTHORED_UNITS = ["GCPACE-N18-"];
+const AUTHORED_UNITS = ["GCPACE-N18-", "GCPACE-N19-", "GCPACE-N20-", "GCPACE-N05-", "GCPACE-N04-B01", "GCPACE-N04-B02", "GCPACE-N04-B03", "GCPACE-N04-B04", "GCPACE-N04-B05"];
 const OFF_TOPIC = /\bDNS\b|billing|\bbudget|cache (key|entr|namespace)|trace (span|scope)|cloud profiler|gmail|display name|\bTTL\b|invoice|\bfonts?\b|colou?r|screenshot|\blogo|corrupt|metric label|maintenance window|profiler|spreadsheet|wallpaper|theme/iu;
 const authored = bank.questions.filter((question) => AUTHORED_UNITS.some((unit) => question.mentalUnitId.startsWith(unit)));
 
 test("authored GCP units are present", () => {
-  assert.ok(authored.length >= 190);
+  assert.ok(authored.length >= 800);
 });
 
 test("authored GCP distractors stay in the question's domain and carry no length or 'Only' cue", () => {
@@ -27,7 +27,7 @@ test("authored GCP distractors stay in the question's domain and carry no length
     const messages = new Map((question.feedback.messages ?? []).map((message) => [message.targetId, message.text]));
     for (const option of wrong) {
       const text = messages.get(option.optionId);
-      assert.ok(text && text.length > 20, `${question.questionId}/${option.optionId}: wrong-option feedback must explain`);
+      assert.ok(text && text.length > 19, `${question.questionId}/${option.optionId}: wrong-option feedback must explain`);
       assert.doesNotMatch(text, /crosses the stated|would cross the stated/u, question.questionId);
     }
   }

@@ -9,4 +9,4 @@ if True:
     for u,items in sorted(U.items()):
         for i,it in enumerate(items):
             L=[len(w[0]) for w in it['w']]; r=len(it['c'])/max(L)
-            if r>1.25: print(f"{u} #{i+1} r={r:.2f}\n  C({len(it['c'])}): {it['c']}\n" + '\n'.join(f"  W({len(w[0])}): {w[0]}" for w in it['w']))
+            if r>float(__import__("os").environ.get("LT","1.25")): print(f"{u} #{i+1} r={r:.2f}\n  C({len(it['c'])}): {it['c']}\n" + '\n'.join(f"  W({len(w[0])}): {w[0]}" for w in it['w']))

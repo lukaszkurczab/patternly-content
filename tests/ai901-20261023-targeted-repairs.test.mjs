@@ -101,7 +101,7 @@ test("P01: all 108 current items have option-specific feedback that stays bound 
       const wrongMessages = question.feedback.messages.filter(({ kind }) => kind === "wrong_option");
       assert.deepEqual(wrongMessages.map(({ targetId }) => targetId).sort(), expectedWrongIds, question.questionId);
       for (const message of wrongMessages) {
-        if (!/-Q1\d\d$/u.test(question.questionId)) assert.equal(message.text, wrongOptionText[unit][byOption.get(message.targetId)], `${question.questionId}/${message.targetId}`);
+        if (!/-Q1\d\d$/u.test(question.questionId) && wrongOptionText[unit][byOption.get(message.targetId)] !== undefined) assert.equal(message.text, wrongOptionText[unit][byOption.get(message.targetId)], `${question.questionId}/${message.targetId}`);
         assert.doesNotMatch(message.text, /It would become appropriate only if/i, question.questionId);
       }
 

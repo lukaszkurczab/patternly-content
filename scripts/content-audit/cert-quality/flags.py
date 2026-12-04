@@ -42,12 +42,25 @@ def flags(q):
         ctx=(q['prompt']+' '.join(o['text'] for o in it['options'])).lower()
         if any(t.lower() not in ctx for t in re.findall(r'\b[a-z0-9]+_[a-z0-9_]+\b',q['feedback']['reason'])): f.add('internal_tag')
     return f
+ABS2=re.compile(r"\b(always|never|every|only|any|all|none|nothing|no one|impossible|cannot|guarantee[sd]?|completely|entirely|without considering|regardless)\b",re.I)
+def flags2(q):
+    """Sample-audit detectors (04.12.2026): key punctuation, key length vs nearest option (both ways), >=2 absolute distractors, slogan distractors."""
+    f=set(); it=q['interaction']
+    if it['type']!='choice_single': return f
+    a=q['answer']['optionId']; opts=it['options']
+    key=[o['text'] for o in opts if o['optionId']==a][0]; wrong=[o['text'] for o in opts if o['optionId']!=a]
+    kd=key.rstrip().endswith('.')
+    if sum(w.rstrip().endswith('.')!=kd for w in wrong)>=2: f.add('punct_mismatch')
+    near=min(wrong,key=lambda w:abs(len(w)-len(key)))
+    if len(key)>=1.3*len(near) or len(key)<=0.75*len(near): f.add('length_near')
+    if sum(bool(ABS2.search(w)) for w in wrong)>=2 and not ABS2.search(key): f.add('abs2_cue')
+    return f
 if __name__=='__main__':
     which=sys.argv[1] if len(sys.argv)>1 else 'sample'
     for name,t in banks.items():
         qs=load(t)
         sel=random.Random(42).sample(qs,30) if which=='sample' else qs
-        fl=[flags(q) for q in sel]
+        fl=[flags(q)|flags2(q) for q in sel]
         anyd=sum(1 for x in fl if x)
         from collections import Counter
         c=Counter(k for x in fl for k in x)

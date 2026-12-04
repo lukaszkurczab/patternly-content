@@ -23,8 +23,8 @@ test("2026-12-04: rewritten AI-901 nodes contain no generated template stems or 
 
 test("2026-12-04: replaced decisions use fresh question identities and retire the template identities", () => {
   for (const question of rewritten) {
-    assert.match(question.questionId, /-Q1\d\d$/u, question.questionId);
-    const retired = question.questionId.replace(/-Q1(\d\d)$/u, "-Q0$1");
+    assert.match(question.questionId, /-Q[12]\d\d$/u, question.questionId);
+    const retired = question.questionId.replace(/-Q[12](\d\d)$/u, "-Q0$1");
     assert.equal(bank.byId.has(retired), false, `${retired} is retired, not reused for a different question`);
   }
   const configured = JSON.stringify(trackConfig.modeConfiguration);

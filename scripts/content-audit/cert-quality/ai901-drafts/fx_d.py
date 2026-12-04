@@ -1,0 +1,18 @@
+E=[
+dict(id='N02-B09-Q104',o={'b':"Text, since voice and images are converted to text elsewhere.",'c':"Video, since audio is not needed for this assistant.",'d':"Tables, since cameras produce data tables."},m={'b':"Conversion may be part of a pipeline, but the solution still has to handle both inputs.",'c':"The assistant listens too, so audio input is needed."}),
+dict(id='N02-B09-Q112',o={'b':"Keeping all recordings for several years, since storage is cheap and they may prove useful.",'d':"Deleting recordings when a customer asks, with no retention period defined in advance."}),
+dict(id='N02-B10-Q106',o={'a':"General models do not accept audio input in any form.",'b':"Speech tools do not require a resource, deployment, or credentials."},m={'a':"Some models accept audio, but dedicated speech tools remain a strong choice for recognition and synthesis.",'b':"Speech tools still need an Azure resource and credentials."}),
+dict(id='N02-B10-Q107',p="A bank wants a model to explain loan terms from its own approved documents. Which design boundary is important?",o={'a':"Allow an answer as long as it sounds helpful to the customer.",'b':"Use the model's general knowledge about the loan terms of other banks."}),
+dict(id='N02-B10-Q108',o={'a':"It can answer open-ended questions on many topics.",'d':"It does not need evaluation because it is small."}),
+dict(id='N03-B01-Q112',o={'c':"Skip authentication in the test environment because test data is not sensitive."}),
+dict(id='N03-B02-Q109',o={'b':"Use the English-only model, because chat models translate on the fly.",'c':"Use the English-only model with a higher max tokens setting for the other languages.",'d':"Use the English-only model, since language support matters for speech but not for text."}),
+dict(id='N03-B04-Q102',o={'c':"It ensures that the best system message will work identically for all users.",'d':"It is the place where system messages are supported."},m={'d':"System messages are also sent from code, so the playground is not the only place they work."}),
+dict(id='N03-B05-Q104',o={'b':"Keep everything in the system message, because the model reads that message first.",'d':"Leave the account data out, because models cannot use context."}),
+dict(id='N03-B05-Q112',o={'b':"Create two Foundry resources, because a deployment supports a single behavior.",'c':"Fine-tune two separate models before the behavior can differ."}),
+dict(id='N03-B07-Q104',o={'b':"Raise max tokens so that required fields are not dropped.",'d':"Add 'include each required field' to the prompt and skip validation."}),
+dict(id='N03-B08-Q101',o={'b':"At the maximum, so each field is filled in.",'d':"It does not matter, because temperature affects speed."},m={'d':"Temperature affects randomness, not speed."}),
+dict(id='N03-B10-Q106',o={'a':"Strip text between braces from the reply before showing it.",'c':"Remove the app data from the request so that it cannot be echoed."}),
+dict(id='N03-B10-Q107',o={'a':"Send all 50 turns each time, whatever the cost.",'b':"Send the first 10 turns, because early context matters most."}),
+dict(id='N03-B10-Q109',o={'c':"Remove the assistant reply so that two messages remain.",'d':"Increase temperature so that the model weighs all messages equally."}),
+dict(id='N03-B12-Q102',o={'a':"The answer is written in natural language, which agents produce and direct calls do not.",'c':"Agents cost less than direct model calls."},m={'a':"Direct model calls also produce natural language.",'c':"Agents can add cost through tool calls and extra turns."}),
+]

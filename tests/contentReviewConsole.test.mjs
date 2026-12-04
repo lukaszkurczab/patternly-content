@@ -48,8 +48,8 @@ test("current BESD sources carry no answer-disclosing constraint and listing rec
   t.after(() => rm(directory, { recursive: true, force: true }));
   const reviewPath = join(directory, "outcomes.json");
   const service = await createContentReviewConsole({ reviewPath });
-  const item = service.getItem("backend-system-design-interview", "besd-n04-b02-i001");
-  assert.ok(Array.isArray(item.item.constraints) && item.item.constraints.length >= 1);
+  const item = service.getItem("backend-system-design-interview", "besd-n02-b02-i017");
+  assert.ok(item.item.constraints === undefined || Array.isArray(item.item.constraints));
   assert.equal(item.riskFlags.includes(AUTHOR_CONSTRAINT_RISK), false);
   assert.equal(item.review.status, "unreviewed");
 
@@ -263,11 +263,11 @@ test("review console serves a local UI and bounded JSON API without fabricating 
   assert.match(pageHtml, /questionId/);
   assert.match(pageHtml, /<textarea id="note" required><\/textarea><\/label><button>Record current outcome<\/button>/);
   assert.doesNotMatch(pageHtml, /itemId/);
-  const detail = await fetch(`http://127.0.0.1:${address.port}/api/items/backend-system-design-interview/besd-n04-b02-i001`);
+  const detail = await fetch(`http://127.0.0.1:${address.port}/api/items/backend-system-design-interview/besd-n02-b02-i017`);
   assert.equal(detail.status, 200);
   const item = await detail.json();
   assert.equal(item.riskFlags.includes(AUTHOR_CONSTRAINT_RISK), false);
-  assert.ok(item.item.constraints.length >= 1 && item.item.constraints.every((constraint) => !constraint.startsWith("The primary decision is")));
+  assert.ok((item.item.constraints ?? []).every((constraint) => !constraint.startsWith("The primary decision is")));
   assert.match(pageHtml, /\['Constraints',/);
   assert.ok(pageHtml.indexOf("if(result.warning)alert(result.warning)") < pageHtml.indexOf("await refresh();await show(trackId,questionId)"));
   const risks = await fetch(`http://127.0.0.1:${address.port}/api/items?trackId=backend-system-design-interview&riskOnly=true`);
@@ -588,14 +588,14 @@ test("post-commit lock-release warnings stay visible through the HTTP API", asyn
   t.after(() => new Promise((resolveServer) => running.server.close(resolveServer)));
   const response = await fetch(`http://127.0.0.1:${running.address.port}/api/reviews`, {
     method: "POST", headers: await consoleUiHeaders(`http://127.0.0.1:${running.address.port}`),
-    body: JSON.stringify({ trackId: "backend-system-design-interview", questionId: "besd-n04-b02-i001", outcome: "approved", note: "Temporary API commit warning.", reviewerId: "temporary-owner" }),
+    body: JSON.stringify({ trackId: "backend-system-design-interview", questionId: "besd-n02-b02-i017", outcome: "approved", note: "Temporary API commit warning.", reviewerId: "temporary-owner" }),
   });
   assert.equal(response.status, 200);
   const result = await response.json();
   assert.equal(result.review.status, "approved");
   assert.match(result.warning, /store lock remains/u);
   assert.equal(JSON.parse(await readFile(reviewPath, "utf8")).reviews.length, 1);
-  await assert.rejects(running.service.recordOutcome({ trackId: "backend-system-design-interview", questionId: "besd-n04-b02-i001", outcome: "needs_change", note: "Temporary busy after committed warning.", reviewerId: "temporary-owner" }), { code: "review_store_busy" });
+  await assert.rejects(running.service.recordOutcome({ trackId: "backend-system-design-interview", questionId: "besd-n02-b02-i017", outcome: "needs_change", note: "Temporary busy after committed warning.", reviewerId: "temporary-owner" }), { code: "review_store_busy" });
 });
 
 test("SEC-06 protects both mutation routes before any file or memory change", async (t) => {

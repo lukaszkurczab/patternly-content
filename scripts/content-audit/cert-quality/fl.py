@@ -9,7 +9,7 @@ Combines flags.py with the rules a rule-only scan used to miss (see the AI-901 i
   short_key_feedback a wrong-option message is shorter than 8 words or repeated inside the question
 Usage (QROOT=<checkout root> to scan another worktree; default is this checkout):
   python3 fl.py scan [unit-prefix ...]       per-unit counts and total
-  python3 fl.py show <unit-prefix> [-q N]    flagged questions with option lengths and the limit for the key
+  python3 fl.py show <unit-prefix> [-m]      flagged questions with option lengths and the limit for the key
   python3 fl.py list <unit-prefix>           one line per flagged question: id and flags
 """
 import os,re,sys
@@ -71,4 +71,6 @@ def main():
             print(q['questionId'][-10:],sorted(f),'key<%d'%int(1.3*ml[-1]-0.01 if ml else 0))
             print('  Q:',q['prompt'])
             for x in o: print('  ','*' if x['optionId']==a else ' ',len(x['text']),x['text'])
+            if '-m' in sys.argv:
+                for m in q['feedback'].get('messages',[]): print('     ~',m['targetId'],m['text'])
 if __name__=='__main__': main()

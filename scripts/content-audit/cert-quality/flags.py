@@ -6,6 +6,13 @@ sys.path.insert(0,'.')
 from dump import load
 banks={'GCP ACE':'google-cloud-associate-cloud-engineer','AWS SAA':'aws-certified-solutions-architect-associate','AZ-104':'microsoft-azure-administrator-associate-az-104','AI-901':'microsoft-azure-ai-fundamentals-ai-901','CCA-P':'claude-certified-architect-professional-certification'}
 ABS=re.compile(r'dns record|dns ttl|billing account|display name|billing export|billing budget|cache key|notebook color|display colou?r',re.I)
+OFF=re.compile(r'\bDNS\b|billing|\bbudget|cache (key|entr|namespace)|trace (span|scope)|cloud profiler|gmail|display name|\bTTL\b|invoice|\bfonts?\b|colou?r|screenshot|\blogo|corrupt|metric label|maintenance window|profiler|spreadsheet|wallpaper|theme',re.I)
+def offtopic(q,wrong,keytext):
+    ctx=(q['prompt']+' '+keytext).lower()
+    for o in wrong:
+        for m in OFF.finditer(o['text']):
+            if m.group(0).lower() not in ctx: return True
+    return False
 def flags(q):
     f=set(); it=q['interaction']; a=q['answer'].get('optionId')
     if ' must address ' in q['prompt'] and 'The team has a clear requirement' in q['prompt']: f.add('template_stem')
@@ -16,6 +23,9 @@ def flags(q):
         wrong=[o for o in it['options'] if o['optionId']!=a]
         if any(ABS.search(o['text']) for o in wrong): f.add('implausible_distractor')
         if any(';' in o['text'] and msgs.get(o['optionId']) and msgs[o['optionId']].rstrip('.').lower() in o['text'].lower() for o in wrong): f.add('self_refuting')
+        keytext=[o['text'] for o in it['options'] if o['optionId']==a][0]
+        if offtopic(q,wrong,keytext): f.add('offtopic_distractor')
+        if sum(o['text'].startswith('Only ') for o in wrong)>=2 and not keytext.startswith('Only '): f.add('only_cue')
         mt=list(msgs.values())
         if len(mt)>1 and len(set(mt))==1: f.add('generic_feedback')
         if any(re.search(r'because it would (a|an|the|only|[A-Z])',t) or t.startswith('This option selects ') or 'It can look plausible because it addresses part of' in t for t in mt): f.add('broken_feedback')

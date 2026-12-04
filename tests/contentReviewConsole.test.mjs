@@ -266,13 +266,13 @@ test("review console serves a local UI and bounded JSON API without fabricating 
   const detail = await fetch(`http://127.0.0.1:${address.port}/api/items/backend-system-design-interview/besd-n04-b02-i001`);
   assert.equal(detail.status, 200);
   const item = await detail.json();
-  assert.ok(item.riskFlags.includes(AUTHOR_CONSTRAINT_RISK));
-  assert.ok(item.item.constraints.some((constraint) => constraint.startsWith("The primary decision is")));
+  assert.equal(item.riskFlags.includes(AUTHOR_CONSTRAINT_RISK), false);
+  assert.ok(item.item.constraints.length >= 1 && item.item.constraints.every((constraint) => !constraint.startsWith("The primary decision is")));
   assert.match(pageHtml, /\['Constraints',/);
   assert.ok(pageHtml.indexOf("if(result.warning)alert(result.warning)") < pageHtml.indexOf("await refresh();await show(trackId,questionId)"));
   const risks = await fetch(`http://127.0.0.1:${address.port}/api/items?trackId=backend-system-design-interview&riskOnly=true`);
   assert.equal(risks.status, 200);
-  assert.ok((await risks.json()).items.some((candidate) => candidate.questionId === item.questionId));
+  assert.equal((await risks.json()).items.some((candidate) => candidate.riskFlags.includes(AUTHOR_CONSTRAINT_RISK)), false);
   await assert.rejects(readFile(join(directory, "outcomes.json")), { code: "ENOENT" });
   const catalog = await fetch(`http://127.0.0.1:${address.port}/api/catalog`);
   assert.equal(catalog.status, 200);

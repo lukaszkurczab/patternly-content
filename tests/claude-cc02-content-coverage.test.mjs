@@ -54,7 +54,7 @@ const expectedAnswers = [
   ],
   [
     "CCARP-D01-O09-scenario-02",
-    [/authoritative lookup/, /Assign eligibility to deterministic rule enforcement/, /model interpretation and explanation under review/]
+    [/authoritative lookup/, /Assign eligibility to deterministic rule enforcement/, /model interpretation under review/]
   ],
   [
     "CCARP-D01-O09-scenario-03",

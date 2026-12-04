@@ -20,6 +20,8 @@ test("rewritten-unit registry is not empty", () => assert.ok(REWRITTEN.length > 
 const TEMPLATE_OPTION_IDS = new Set(["primary_decision", "unowned_shortcut", "unbounded_scale", "ignore_failure", "provider_trivia"]);
 const TEMPLATE_TEXT = /design review focuses on|Two plausible components could own|The primary decision is|must address|has a clear requirement|Keep the scenario provider-neutral/i;
 
+const ABSOLUTE_WORDS = /\b(always|never|nobody|no one|none of|impossible|guarantees? (?:that )?(?:no|every|all))\b/i;
+
 function loadUnit({ bank, unit }) {
   const bankRoot = path.join(root, "content", bank);
   for (const node of readdirSync(bankRoot, { withFileTypes: true })) {
@@ -57,7 +59,10 @@ for (const entry of REWRITTEN) {
       const key = options.find((option) => option.optionId === question.answer.optionId);
       const wrong = options.filter((option) => option !== key);
       assert.ok(key, id);
-      assert.ok(key.text.length <= 1.3 * Math.max(...wrong.map((option) => option.text.length)), `${id}: key is not conspicuously longer than every distractor`);
+      const wrongLengths = wrong.map((option) => option.text.length);
+      assert.ok(key.text.length <= 1.15 * Math.max(...wrongLengths), `${id}: key is not clearly the longest option`);
+      assert.ok(key.text.length >= 0.85 * Math.min(...wrongLengths), `${id}: key is not clearly the shortest option`);
+      for (const option of wrong) assert.doesNotMatch(option.text, ABSOLUTE_WORDS, `${id}/${option.optionId}: distractor does not give itself away with an absolute word`);
       assert.equal(question.prompt.includes(key.text), false, `${id}: prompt does not contain the key`);
       assert.equal(scoreQuestion(question, question.answer).earnedPoints, 1, id);
       for (const option of wrong) {

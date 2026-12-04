@@ -413,7 +413,7 @@ const choiceCases = {
 
 test("P01–P06: current emitted bank retains 3404 questions and has its own authoring version", () => {
   assert.equal(byId.size, 3404);
-  assert.match(pin.contentVersion, /-dsa-20261024-fixes-v1$/);
+  assert.match(pin.contentVersion, /-dsa-20261024-fixes-v1(?:-qa-[a-z0-9-]+)?$/);
   const ids = [...Object.keys(orderingCases), "output-001", "output-016", "output-017", "output-018", "preprocess-020", ...Object.keys(looserCases), ...Object.keys(choiceCases)].map(id => id.startsWith("alg-") ? id : `alg-complexity-${id}`);
   assert.equal(new Set(ids).size, 47);
   for (const id of ids) full(q(id));

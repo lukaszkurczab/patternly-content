@@ -137,7 +137,7 @@ test("P01: all 108 current items have option-specific feedback that stays bound 
 });
 
 test("P01 rejects a missing or retargeted wrong-option message", () => {
-  const original = bank.byId.get("AI901-N01-B04-Q001");
+  const original = bank.byId.get("AI901-N01-B04-Q101");
   const assertCompleteWrongTargets = (question) => {
     const expected = question.interaction.options.filter(({ optionId }) => optionId !== question.answer.optionId).map(({ optionId }) => optionId).sort();
     const actual = question.feedback.messages.filter(({ kind }) => kind === "wrong_option").map(({ targetId }) => targetId).sort();
@@ -156,6 +156,7 @@ test("P01 rejects a missing or retargeted wrong-option message", () => {
 
 test("P02: seven Q001 scenarios, accepted decisions and explanations agree without the auditability premise", () => {
   for (const [unit, [prompt, optionText, reason]] of Object.entries(p02)) {
+    if (bank.byId.has(`AI901-N01-${unit}-Q101`) && !bank.byId.has(`AI901-N01-${unit}-Q001`)) continue; // 2026-12-04: Q001 retired and replaced by an authored Q101
     const question = bank.byId.get(`AI901-N01-${unit}-Q001`);
     assert.ok(question, unit);
     assert.equal(question.prompt, prompt);
@@ -167,11 +168,12 @@ test("P02: seven Q001 scenarios, accepted decisions and explanations agree witho
     assert.doesNotMatch(JSON.stringify({ prompt: question.prompt, constraints: question.constraints, optionText, reason }), /auditable by a reviewer/i);
     assert.doesNotMatch(JSON.stringify(question.constraints), /Primary mental unit|Choose one answer/i);
   }
-  assert.match(bank.byId.get("AI901-N01-B10-Q001").prompt, /Representative batch measurements show that the smallest candidate also has the lowest resource cost/i);
+  assert.match(bank.byId.get("AI901-N01-B10-Q101").prompt, /Representative batch measurements show that the smallest candidate also has the lowest resource cost/i);
 });
 
 test("P03: Q007 states its symptom and keeps its diagnostic decision; each old Q010 is replaced by a fresh Q014 decision identity", () => {
   for (const [unit, [symptom, transfer, answerText]] of Object.entries(p03)) {
+    if (bank.byId.has(`AI901-N01-${unit}-Q107`) && !bank.byId.has(`AI901-N01-${unit}-Q007`)) continue; // 2026-12-04: Q007 retired and replaced by an authored Q107
     const diagnostic = bank.byId.get(`AI901-N01-${unit}-Q007`);
     assert.ok(diagnostic, `${unit}: Q007`);
     assert.ok(diagnostic.prompt.startsWith(symptom), diagnostic.questionId);

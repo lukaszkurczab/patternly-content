@@ -21,7 +21,7 @@ def flags(q):
         L={o['optionId']:len(o['text']) for o in it['options']}
         if L[a]>=1.5*max(v for k,v in L.items() if k!=a): f.add('length_cue')
         wrong=[o for o in it['options'] if o['optionId']!=a]
-        if any(ABS.search(o['text']) for o in wrong): f.add('implausible_distractor')
+        if any((m:=ABS.search(o['text'])) and m.group(0).lower() not in q['prompt'].lower() for o in wrong): f.add('implausible_distractor')
         if any(';' in o['text'] and msgs.get(o['optionId']) and msgs[o['optionId']].rstrip('.').lower() in o['text'].lower() for o in wrong): f.add('self_refuting')
         keytext=[o['text'] for o in it['options'] if o['optionId']==a][0]
         if offtopic(q,wrong,keytext): f.add('offtopic_distractor')
@@ -29,7 +29,8 @@ def flags(q):
         mt=list(msgs.values())
         if len(mt)>1 and len(set(mt))==1: f.add('generic_feedback')
         if any(re.search(r'because it would (a|an|the|only|[A-Z])',t) or t.startswith('This option selects ') or 'It can look plausible because it addresses part of' in t for t in mt): f.add('broken_feedback')
-        if re.search(r'\b[a-z0-9]+_[a-z0-9_]+\b',q['feedback']['reason']): f.add('internal_tag')
+        ctx=(q['prompt']+' '.join(o['text'] for o in it['options'])).lower()
+        if any(t.lower() not in ctx for t in re.findall(r'\b[a-z0-9]+_[a-z0-9_]+\b',q['feedback']['reason'])): f.add('internal_tag')
     return f
 if __name__=='__main__':
     which=sys.argv[1] if len(sys.argv)>1 else 'sample'

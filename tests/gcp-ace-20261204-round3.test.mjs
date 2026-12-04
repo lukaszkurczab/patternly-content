@@ -4,13 +4,13 @@ import { loadCurrentQuestionBank } from "./helpers/current-question-bank.mjs";
 
 const bank = await loadCurrentQuestionBank("google-cloud-associate-cloud-engineer");
 // Round 3 (2026-12-04): units reworked against the full rule set (fl.py). Extend as units are finished.
-const ROUND3_UNITS = ["GCPACE-N18-", "GCPACE-N19-", "GCPACE-N20-"];
+const ROUND3_UNITS = ["GCPACE-N18-", "GCPACE-N19-", "GCPACE-N20-", "GCPACE-N05-", "GCPACE-N04-B01", "GCPACE-N04-B02", "GCPACE-N04-B03", "GCPACE-N04-B04", "GCPACE-N04-B05"];
 const ABSOLUTE = /\b(always|never|every|only|any|all|none|no|entirely|completely|automatically|guarantee[sd]?|impossible|cannot|must)\b/iu;
 const units = bank.questions.filter((question) => ROUND3_UNITS.some((unit) => question.mentalUnitId.startsWith(unit)));
 const terminal = (text) => (/[.?!;]$/u.test(text.trim()) ? text.trim().slice(-1) : "");
 
 test("round 3 units are present", () => {
-  assert.ok(units.length >= 570);
+  assert.ok(units.length >= 780);
 });
 
 test("round 3 units carry no length, punctuation, absolute or short-feedback cue", () => {

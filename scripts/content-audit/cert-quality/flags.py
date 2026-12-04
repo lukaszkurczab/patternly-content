@@ -28,6 +28,7 @@ def flags(q):
         if sum(o['text'].startswith('Only ') for o in wrong)>=2 and not keytext.startswith('Only '): f.add('only_cue')
         mt=list(msgs.values())
         if len(mt)>1 and len(set(mt))==1: f.add('generic_feedback')
+        if any(len(t.split())<8 for t in mt): f.add('short_feedback')
         if any(re.search(r'because it would (a|an|the|only|[A-Z])',t) or t.startswith('This option selects ') or 'It can look plausible because it addresses part of' in t for t in mt): f.add('broken_feedback')
         if re.search(r'\b[a-z0-9]+_[a-z0-9_]+\b',q['feedback']['reason']): f.add('internal_tag')
     return f

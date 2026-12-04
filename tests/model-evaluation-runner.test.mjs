@@ -8,9 +8,12 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { sha256 } from "../scripts/build.mjs";
 import { loadContract, cacheKey, requiredDimensions, prepareTrack, createTask, chapterMinimumReport } from "../scripts/model-evaluation/contract.mjs";
+import { ensureCurrentAuditState } from "../scripts/content-audit/generate-state.mjs";
 import { runOffline, offlineFixtureAdapter } from "../scripts/model-evaluation/runner.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
+// The audit state is derived and untracked; generate it when a direct `node --test` run finds none.
+await ensureCurrentAuditState({ rootDirectory: ROOT });
 const fixtures = JSON.parse(await readFile(new URL("./fixtures/model-evaluation/09-b-cases.json", import.meta.url)));
 const clone = (value) => structuredClone(value);
 const contract = await loadContract();

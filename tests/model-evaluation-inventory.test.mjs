@@ -7,9 +7,12 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { sha256, ContentBuildError } from "../scripts/build.mjs";
 import { QUESTION_INTERACTION_TYPES } from "../scripts/content/question-contract.mjs";
+import { ensureCurrentAuditState } from "../scripts/content-audit/generate-state.mjs";
 import { createInventory, inventoryBytes, INVENTORY_REPORT_PATH, CURRENT_AUDIT_STATE_PATH } from "../scripts/model-evaluation/inventory.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
+// The audit state is derived and untracked; generate it when a direct `node --test` run finds none.
+await ensureCurrentAuditState({ rootDirectory: ROOT });
 const allUnits = (inventory) => inventory.tracks.flatMap((track) => track.nodes.flatMap((node) => node.mentalUnits));
 const countInteractions = (items) => Object.fromEntries(QUESTION_INTERACTION_TYPES.map((type) => [type, items.filter((item) => item.interactionType === type).length]));
 async function copyInputs() {

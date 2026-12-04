@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { loadCurrentQuestionBank } from "./helpers/current-question-bank.mjs";
+
+const bank = await loadCurrentQuestionBank("google-cloud-associate-cloud-engineer");
+// Units whose distractors were rewritten with in-domain misconceptions (2026-12-04 quality round). Extend as units are finished.
+const AUTHORED_UNITS = ["GCPACE-N18-"];
+const OFF_TOPIC = /\bDNS\b|billing|\bbudget|cache (key|entr|namespace)|trace (span|scope)|cloud profiler|gmail|display name|\bTTL\b|invoice|\bfonts?\b|colou?r|screenshot|\blogo|corrupt|metric label|maintenance window|profiler|spreadsheet|wallpaper|theme/iu;
+const authored = bank.questions.filter((question) => AUTHORED_UNITS.some((unit) => question.mentalUnitId.startsWith(unit)));
+
+test("authored GCP units are present", () => {
+  assert.ok(authored.length >= 190);
+});
+
+test("authored GCP distractors stay in the question's domain and carry no length or 'Only' cue", () => {
+  for (const question of authored) {
+    const key = question.interaction.options.find((option) => option.optionId === question.answer.optionId).text;
+    const wrong = question.interaction.options.filter((option) => option.optionId !== question.answer.optionId);
+    const context = `${question.prompt} ${key}`.toLowerCase();
+    for (const option of wrong) {
+      for (const match of option.text.matchAll(new RegExp(OFF_TOPIC.source, "giu"))) {
+        assert.ok(context.includes(match[0].toLowerCase()), `${question.questionId}: off-topic distractor "${option.text}"`);
+      }
+    }
+    assert.ok(key.length < 1.5 * Math.max(...wrong.map((option) => option.text.length)), `${question.questionId}: key is much longer than every distractor`);
+    assert.ok(wrong.filter((option) => option.text.startsWith("Only ")).length < 2 || key.startsWith("Only "), `${question.questionId}: 'Only' cue`);
+    const messages = new Map((question.feedback.messages ?? []).map((message) => [message.targetId, message.text]));
+    for (const option of wrong) {
+      const text = messages.get(option.optionId);
+      assert.ok(text && text.length > 20, `${question.questionId}/${option.optionId}: wrong-option feedback must explain`);
+      assert.doesNotMatch(text, /crosses the stated|would cross the stated/u, question.questionId);
+    }
+  }
+});

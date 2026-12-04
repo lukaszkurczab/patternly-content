@@ -43,22 +43,22 @@ function wireRequest(running, path, method, headers, body) {
   });
 }
 
-test("review console surfaces a remaining BESD constraint disclosure without recording an outcome", async (t) => {
+test("current BESD sources carry no answer-disclosing constraint and listing records no outcome", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "bizq-review-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const reviewPath = join(directory, "outcomes.json");
   const service = await createContentReviewConsole({ reviewPath });
   const item = service.getItem("backend-system-design-interview", "besd-n04-b02-i001");
-  assert.ok(item.item.constraints.some((constraint) => constraint.startsWith("The primary decision is")));
-  assert.ok(item.riskFlags.includes(AUTHOR_CONSTRAINT_RISK));
+  assert.ok(Array.isArray(item.item.constraints) && item.item.constraints.length >= 1);
+  assert.equal(item.riskFlags.includes(AUTHOR_CONSTRAINT_RISK), false);
   assert.equal(item.review.status, "unreviewed");
-  assert.ok(service.listItems({ trackId: item.trackId, riskOnly: true }).some((candidate) => candidate.questionId === item.questionId));
-  await assert.rejects(readFile(reviewPath), { code: "ENOENT" });
 
   const currentBesd = service.listItems({ trackId: item.trackId });
-  assert.ok(currentBesd.some((candidate) => !candidate.riskFlags.includes(AUTHOR_CONSTRAINT_RISK)
-    && Array.isArray(candidate.item.constraints)
-    && candidate.item.constraints.every((constraint) => !constraint.startsWith("The primary decision is"))), "current BESD sources include corrected records without the stale constraint disclosure");
+  assert.equal(currentBesd.length, 1569);
+  assert.deepEqual(currentBesd.filter((candidate) => candidate.riskFlags.includes(AUTHOR_CONSTRAINT_RISK)
+    || (candidate.item.constraints ?? []).some((constraint) => /the primary decision is/i.test(constraint))).map((candidate) => candidate.questionId), []);
+  assert.deepEqual(service.listItems({ trackId: item.trackId, riskOnly: true }).filter((candidate) => candidate.riskFlags.includes(AUTHOR_CONSTRAINT_RISK)), []);
+  await assert.rejects(readFile(reviewPath), { code: "ENOENT" });
 });
 
 test("constraint warning is advisory across interactions and does not flag ordinary worked examples or feedback", async (t) => {

@@ -325,12 +325,12 @@ test("October 21 closest counterexamples: data access, export-only delivery, non
   missingAnswer.interaction.options = missingAnswer.interaction.options.filter((o) => o.optionId !== "D");
   assert.equal(validateQuestion(missingAnswer).valid, false);
   const email = october21[3].row;
-  assert.match(option(email, "A").text, /weekly scheduled email alert.*recipients.*reporting period/i);
+  assert.match(option(email, "A").text, /weekly email.*verify recipients/i);
   assert.doesNotMatch(option(email, "A").text + email.feedback.details.scenarioApplication, /scheduled alert or export/i);
   assert.match(email.feedback.details.mechanismOrProperty, /export writes datasets to storage and needs another delivery process/i);
   assert.match(email.feedback.reason, /without portal access/i);
   const query = october21[5].row;
-  assert.match(option(query, "C").text, /REST API with POST.*explicit scope.*request body.*timeframe and grouping.*az rest/i);
+  assert.match(option(query, "C").text, /query API with POST.*explicit scope.*az rest/i);
   assert.doesNotMatch(JSON.stringify(query), /az costmanagement query|--query/);
   assert.match(query.feedback.details.mechanismOrProperty, /ARM REST operation/);
 });

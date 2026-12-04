@@ -117,7 +117,7 @@ test("the P1 corrections make the decisive facts explicit and preserve negative 
   const provider = question(governance, "AZ104-N02-B02.json", "003");
   assert.match(provider.prompt, /supported Microsoft\.ContainerService API version and a supported region/i);
   assert.match(provider.prompt, /reports Microsoft\.ContainerService as NotRegistered/i);
-  assert.match(option(provider, "C").text, /confirm the resource type is available in the deployment region/i);
+  assert.match(option(provider, "C").text, /confirm regional availability/i);
   assert.match(provider.feedback.reason, /not the error-code name alone/i);
   assert.match(provider.feedback.details.boundaryOrTradeoff, /Registering globally/i);
 });
@@ -317,7 +317,7 @@ test("October 21 closest counterexamples: data access, export-only delivery, non
   const replacement = option(reader, "blob_data_reader_for_configuration");
   assert.match(replacement.text, /Storage Blob Data Reader.*configuration is stored as blob data/i);
   assert.match(wrongFeedback(reader, replacement.optionId).text, /blob contents.*violate the no-blob-data constraint/i);
-  assert.match(reader.feedback.details.errorCorrection, /Reader at the storage-account scope.*without blob DataActions/i);
+  assert.match(reader.feedback.details.scenarioApplication, /Reader on the storage account.*do not add a Storage Blob Data role/i);
   const dangling = structuredClone(reader);
   dangling.feedback.messages[0].targetId = "A";
   assert.equal(validateQuestion(dangling).valid, false);

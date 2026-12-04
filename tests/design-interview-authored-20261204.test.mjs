@@ -9,13 +9,13 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 /**
  * Units whose generator-template questions were replaced by authored scenarios (2026-12-04 SLA round).
+ * Registry: tests/fixtures/design-rewrites/*.json, one file per PR (no merge conflicts between PRs).
  * firstNumber is the first new question number; every number below it is retired and must not come back.
  */
-const REWRITTEN = [
-  { bank: "backend-system-design-interview", unit: "BESD-N04-B02", count: 18, firstNumber: 19 },
-  { bank: "backend-system-design-interview", unit: "BESD-N04-B03", count: 17, firstNumber: 18 },
-  { bank: "backend-system-design-interview", unit: "BESD-N04-B04", count: 17, firstNumber: 18 },
-];
+const REWRITTEN = readdirSync(path.join(root, "tests/fixtures/design-rewrites"))
+  .filter((name) => name.endsWith(".json")).sort()
+  .flatMap((name) => JSON.parse(readFileSync(path.join(root, "tests/fixtures/design-rewrites", name), "utf8")));
+test("rewritten-unit registry is not empty", () => assert.ok(REWRITTEN.length > 0));
 
 const TEMPLATE_OPTION_IDS = new Set(["primary_decision", "unowned_shortcut", "unbounded_scale", "ignore_failure", "provider_trivia"]);
 const TEMPLATE_TEXT = /design review focuses on|Two plausible components could own|The primary decision is|must address|has a clear requirement|Keep the scenario provider-neutral/i;

@@ -1,0 +1,78 @@
+// Quality ratchet: units declared "done" in config/quality-ratchet/<bankId>.json must keep passing the
+// authoring-cue detectors (ported from scripts/content-audit/cert-quality/fl.py and flags.py).
+// The ratchet only prevents regressions; it does not replace reading the questions.
+// File format: {"bankId": "<track dir>", "units": ["<mentalUnitId>", ...]}  (a unit entry also matches "<entry>-..." ids).
+import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
+import path from "node:path";
+import test from "node:test";
+import { LIMITS, ROOT, buildIndexes, isSingle, keyShares, loadBank, questionDefects } from "./helpers/quality-ratchet-detectors.mjs";
+
+const RATCHET_DIR = path.join(ROOT, "config", "quality-ratchet");
+
+const ratchetFiles = (await readdir(RATCHET_DIR)).filter((name) => name.endsWith(".json")).sort();
+
+test("quality ratchet has at least one bank file", () => {
+  assert.ok(ratchetFiles.length > 0);
+});
+
+const synthetic = (key, wrong, messages) => ({
+  questionId: "synthetic-001",
+  mentalUnitId: "SYN-B01",
+  answer: { optionId: "A", type: "choice_single" },
+  interaction: { type: "choice_single", options: [key, ...wrong].map((text, index) => ({ optionId: "ABCD"[index], text })) },
+  feedback: { messages: wrong.map((_, index) => ({ kind: "wrong_option", targetId: "BCD"[index], text: messages[index] })) },
+});
+const GOOD_MESSAGE = "This option names a real control but it does not apply to the scenario described here.";
+
+test("detectors fire on synthetic cues and stay quiet on a clean question", () => {
+  const empty = { exact: new Map(), stock: new Map() };
+  const clean = synthetic("Grant the role on the project", ["Bind it at the folder level", "Assign it to the bucket", "Use the basic editor role"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  assert.deepEqual(questionDefects(clean, empty), []);
+  const longKey = synthetic("Grant the role on the project and add a condition on the resource name", ["Grant it on the folder", "Grant it on the bucket", "Use the editor role"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  assert.ok(questionDefects(longKey, empty).includes("len_long"));
+  const cue = synthetic("Grant the role on the project", ["Grant the role only on the folder", "Grant the role on the bucket", "Grant the basic editor role"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  assert.ok(questionDefects(cue, empty).includes("cue_word_only_in_distractors"));
+  const prefix = synthetic("Grant the role on the project", ["Use the editor role on the folder", "Use the editor role on the bucket", "Grant the basic role"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  assert.ok(questionDefects(prefix, empty).includes("shared_prefix"));
+  const punct = synthetic("Grant the role on the project.", ["Grant the role on the folder", "Grant the role on the bucket", "Grant the basic editor role"], ["Too short", GOOD_MESSAGE, GOOD_MESSAGE + " also"]);
+  const found = questionDefects(punct, empty);
+  assert.ok(found.includes("punct_mismatch") && found.includes("short_feedback:B"));
+  assert.deepEqual(keyShares([clean, longKey]), { longest: 1, shortest: 0 });
+});
+
+for (const name of ratchetFiles) {
+  const spec = JSON.parse(await readFile(path.join(RATCHET_DIR, name), "utf8"));
+  const bankId = spec.bankId ?? name.replace(/\.json$/u, "");
+  const units = Array.isArray(spec) ? spec : spec.units;
+  const bank = await loadBank(bankId);
+  const indexes = buildIndexes(bank);
+
+  test(`${bankId}: ratchet file is well formed and units exist`, () => {
+    assert.equal(bankId, name.replace(/\.json$/u, ""), "file name equals bankId");
+    assert.ok(Array.isArray(units), "units is a list (it may be empty while the bank has no finished unit)");
+    assert.equal(new Set(units).size, units.length, "no duplicate units");
+    for (const unit of units) {
+      assert.ok(bank.some((question) => question.mentalUnitId === unit || question.mentalUnitId.startsWith(`${unit}-`)), `${unit}: no questions found in ${bankId}`);
+    }
+  });
+
+  for (const unit of units) {
+    const unitQuestions = bank.filter((question) => question.mentalUnitId === unit || question.mentalUnitId.startsWith(`${unit}-`));
+    test(`${bankId} ${unit}: key length distribution`, () => {
+      const singles = unitQuestions.filter(isSingle);
+      assert.ok(singles.length > 0, `${unit}: has single-choice questions`);
+      const { longest, shortest } = keyShares(singles);
+      assert.ok(longest <= LIMITS.keyLongestShare, `${unit}: key is the longest option in ${(longest * 100).toFixed(0)}% of questions (limit 30%)`);
+      assert.ok(shortest <= LIMITS.keyShortestShare, `${unit}: key is the shortest option in ${(shortest * 100).toFixed(0)}% of questions (limit 40%)`);
+    });
+    test(`${bankId} ${unit}: no authoring cue in any question`, () => {
+      const failures = [];
+      for (const question of unitQuestions.filter(isSingle)) {
+        const defects = questionDefects(question, indexes);
+        if (defects.length) failures.push(`${question.questionId}: ${defects.join(", ")}`);
+      }
+      assert.deepEqual(failures, [], `${unit}: ${failures.length} question(s) with cues`);
+    });
+  }
+}

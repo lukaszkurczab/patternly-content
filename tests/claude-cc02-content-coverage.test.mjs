@@ -18,11 +18,11 @@ const { questions: allCanonical, byId: canonicalById } = await loadCurrentQuesti
 const expectedAnswers = [
   [
     "CCARP-D01-O07-scenario-01",
-    "Treat generated names as uncertain; resolve docket IDs against an authoritative registry and evaluate exact-match errors across representative cases."
+    "Treat generated names as uncertain; resolve docket IDs against an authoritative registry and measure exact-match errors."
   ],
   [
     "CCARP-D01-O07-scenario-02",
-    "Evaluate repeated runs across representative long and short cases, track omission variance, and set a release threshold for the risky fields."
+    "Evaluate repeated runs on long and short cases, track omission variance, and set a release threshold for risky fields."
   ],
   [
     "CCARP-D01-O07-scenario-03",
@@ -42,7 +42,7 @@ const expectedAnswers = [
   ],
   [
     "CCARP-D01-O08-scenario-03",
-    "Keep the verified route active; map app-owned tenant identity and route policy, require each platform/security owner to verify the exact alternate configuration and contracts, assign audit/incident ownership, and test the fallback before approval."
+    "Keep the verified route; map tenant identity and route policy, have each owner verify the exact alternate configuration, assign audit ownership, and test the fallback before approval."
   ],
   [
     "CCARP-D01-O08-scenario-04",
@@ -54,15 +54,15 @@ const expectedAnswers = [
   ],
   [
     "CCARP-D01-O09-scenario-02",
-    [/authoritative lookup/, /Assign eligibility to deterministic rule enforcement/, /model interpretation and explanation under review/]
+    [/authoritative lookup/, /Assign eligibility to deterministic rule enforcement/, /model interpretation under review/]
   ],
   [
     "CCARP-D01-O09-scenario-03",
-    "Set a language-specific minimum on the exact action outcome; test route/model or deterministic controls for that slice and keep it out of autonomous action until it clears the boundary."
+    "Set a language-specific minimum on the action outcome, test controls for that slice, and keep it out of autonomous action until it clears."
   ],
   [
     "CCARP-D01-O09-scenario-04",
-    "Size the routine and exception populations separately; keep the proven one-call routine path and test whether the exception workflow can meet its distinct cost, context, and latency boundaries before expanding it."
+    "Size routine and exception populations separately; keep the one-call routine path and test the exception workflow against its own limits."
   ],
   [
     "CCARP-D03-O09-scenario-01",

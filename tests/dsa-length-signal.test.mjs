@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 // Quality regression: in reviewed DSA families the accepted option of a
 // single-choice question must not stand out by length (December 2026 audit).
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'content', 'coding-interview-dsa-problem-solving');
-const REVIEWED = { contrast_binary_search_vs_linear_scan: 2, contrast_two_pointers_vs_sliding_window: 2 };
+const REVIEWED = { greedy_intro: 3, contrast_binary_search_vs_linear_scan: 2, contrast_two_pointers_vs_sliding_window: 2 };
 
 function* questions(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {

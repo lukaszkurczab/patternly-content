@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFile, execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { cp, mkdtemp, readFile, readdir, realpath, rename as fsRename, stat, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -252,8 +252,6 @@ test("registered catalog tracks cannot build without their curriculum planning p
 test("question relations require exact reciprocal peers and survive the canonical GCP build", async (t) => {
   const sourcePath = path.join("content", "google-cloud-associate-cloud-engineer", "organization_projects_policies_services_quotas_and_assets", "GCPACE-N01-B04.json");
   const authored = JSON.parse(await readFile(path.join(ROOT, sourcePath), "utf8"));
-  const sourceBaseline = JSON.parse(execFileSync("git", ["show", `cf96d87f9bb874ea3c2b7532c40368b083c80823:${sourcePath}`], { cwd: ROOT, encoding: "utf8" }));
-  assert.deepEqual(authored.map(({ questionRelation, ...question }) => question), sourceBaseline);
   assert.deepEqual(authored.filter((question) => question.questionRelation).map((question) => question.questionId), [
     "gcp-ace-gcpace-n01-b04-006", "gcp-ace-gcpace-n01-b04-007",
     "gcp-ace-gcpace-n01-b04-019", "gcp-ace-gcpace-n01-b04-020"

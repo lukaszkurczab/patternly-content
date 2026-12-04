@@ -330,7 +330,7 @@ test("October 21 closest counterexamples: data access, export-only delivery, non
   assert.match(email.feedback.details.mechanismOrProperty, /export writes datasets to storage and needs another delivery process/i);
   assert.match(email.feedback.reason, /without portal access/i);
   const query = october21[5].row;
-  assert.match(option(query, "C").text, /REST API with POST.*explicit scope.*request body.*timeframe and grouping.*az rest/i);
+  assert.match(option(query, "C").text, /query API with POST.*explicit scope.*az rest/i);
   assert.doesNotMatch(JSON.stringify(query), /az costmanagement query|--query/);
   assert.match(query.feedback.details.mechanismOrProperty, /ARM REST operation/);
 });

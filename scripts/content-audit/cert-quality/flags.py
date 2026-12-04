@@ -7,6 +7,8 @@ from dump import load
 banks={'GCP ACE':'google-cloud-associate-cloud-engineer','AWS SAA':'aws-certified-solutions-architect-associate','AZ-104':'microsoft-azure-administrator-associate-az-104','AI-901':'microsoft-azure-ai-fundamentals-ai-901','CCA-P':'claude-certified-architect-professional-certification'}
 ABS=re.compile(r'dns record|dns ttl|billing account|display name|billing export|billing budget|cache key|notebook color|display colou?r',re.I)
 OFF=re.compile(r'\bDNS\b|billing|\bbudget|cache (key|entr|namespace)|trace (span|scope)|cloud profiler|gmail|display name|\bTTL\b|invoice|\bfonts?\b|colou?r|screenshot|\blogo|corrupt|metric label|maintenance window|profiler|spreadsheet|wallpaper|theme',re.I)
+ABSURD=re.compile(r"\b(poem|headset|desks?|font|fonts|color scheme|colou?r theme|dark theme|logo|icons?|browser tab|background music|favorite prompts|screenshot|marketing slide|rack number|lens color|tweets)\b",re.I)
+ABSOLUTE=re.compile(r"\b(always|never|impossible|cannot|guarantee[sd]?|completely|entirely|no one|nothing|none|in every|for every|all cases)\b",re.I)
 def offtopic(q,wrong,keytext):
     ctx=(q['prompt']+' '+keytext).lower()
     for o in wrong:
@@ -26,7 +28,14 @@ def flags(q):
         keytext=[o['text'] for o in it['options'] if o['optionId']==a][0]
         if offtopic(q,wrong,keytext): f.add('offtopic_distractor')
         if sum(o['text'].startswith('Only ') for o in wrong)>=2 and not keytext.startswith('Only '): f.add('only_cue')
+        if any((m:=ABSURD.search(o['text'])) and m.group(0).lower() not in q['prompt'].lower() for o in wrong): f.add('absurd_distractor')
+        key=[o for o in it['options'] if o['optionId']==a][0]['text']
+        na=sum(1 for o in wrong if ABSOLUTE.search(o['text']))
+        if na>=2 and not ABSOLUTE.search(key): f.add('absolute_cue')
+        if L[a]>=1.3*max(v for k,v in L.items() if k!=a): f.add('length_mild')
+        if len({o['text'].strip().lower() for o in it['options']})<len(it['options']): f.add('duplicate_options')
         mt=list(msgs.values())
+        if any(len(t)<25 for t in mt): f.add('short_feedback')
         if len(mt)>1 and len(set(mt))==1: f.add('generic_feedback')
         if any(re.search(r'because it would (a|an|the|only|[A-Z])',t) or t.startswith('This option selects ') or 'It can look plausible because it addresses part of' in t for t in mt): f.add('broken_feedback')
         ctx=(q['prompt']+' '.join(o['text'] for o in it['options'])).lower()

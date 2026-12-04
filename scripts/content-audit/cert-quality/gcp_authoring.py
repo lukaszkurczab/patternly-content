@@ -10,7 +10,7 @@ Patch format, blocks separated by blank lines, unit header lines start with '#':
   - distractor | message
   - distractor | message
   - distractor | message
-Distractors replace the three wrong options in order; messages become the wrong-option feedback."""
+Distractors replace the three wrong options in order ('=' as text keeps the option text; '=' as message keeps the message); messages become the wrong-option feedback."""
 import json,glob,os,re,sys
 LEN=1.3
 def unit_file(root,unit):
@@ -54,9 +54,11 @@ def apply(root,path):
                     if o['optionId']==k: o['text']=ch['K']
             wrong=[o for o in opts if o['optionId']!=k]
             if ch['d']:
-                msgs=[]
+                msgs=[]; oldm={x['targetId']:x['text'] for x in q['feedback'].get('messages',[])}
                 for o,(t,m) in zip(wrong,ch['d']):
-                    o['text']=t; msgs.append({'kind':'wrong_option','targetId':o['optionId'],'text':m})
+                    if t!='=': o['text']=t
+                    if m=='=': m=oldm[o['optionId']]
+                    msgs.append({'kind':'wrong_option','targetId':o['optionId'],'text':m})
                 q['feedback']['messages']=msgs
             key=[o['text'] for o in opts if o['optionId']==k][0]
             L=[len(o['text']) for o in wrong]

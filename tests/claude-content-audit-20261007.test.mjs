@@ -8,12 +8,12 @@ const message = (q, id, kind = 'wrong_option') => q.feedback.messages.find(m => 
 
 const targetedKeySemantics = [
   ['CCARP-D01-O02-expansion-01', 'a', 'b', 'Validate fields before retrieval', 'dashboard finds correction patterns after the fact'],
-  ['CCARP-D01-O02-expansion-02', 'c', 'a', 'Resolve the device, then retrieve its applicable manual revision', 'newest manual may not apply'],
+  ['CCARP-D01-O02-expansion-02', 'c', 'a', 'Resolve the device first, then retrieve its applicable manual revision', 'newest manual may not apply'],
   ['CCARP-D01-O02-expansion-04', 'b', 'c', 'Return a typed vendor rejection', 'Hiding the ERP rejection'],
   ['CCARP-D01-O02-expansion-05', 'd', 'latest_threshold_p01r1', 'Refresh the reading and authoritative applicable threshold', 'not proven applicable'],
   ['CCARP-D01-O02-expansion-06', 'b', 'a', 'Revise, gather evidence, or stop based on review', 'second call on every answer'],
   ['CCARP-D01-O02-expansion-07', 'b', 'd', 'Persist the intent and key', 'Account history does not reveal'],
-  ['CCARP-D01-O04-expansion-03', 'c', 'd', 'Keep status partial until required evidence is resolved', 'discards completed work'],
+  ['CCARP-D01-O04-expansion-03', 'c', 'd', 'Keep the status partial until the required evidence is resolved', 'discards completed work'],
   ['CCARP-D01-O04-expansion-04', 'b', 'c', 'Follow one bounded evidence path', 'Time slices do not correspond'],
   ['CCARP-D01-O04-expansion-06', 'b', 'a', 'Enforce the two-level and 12-call limits', 'no deterministic stopping bound'],
   ['CCARP-D01-O04-expansion-08', 'b', 'c', 'Publish the validated required sections', 'plausible inference from another packet'],
@@ -38,7 +38,7 @@ const targetedKeySemantics = [
   ['CCARP-D01-O05-expansion-01', 'a', 'b', 'Run independent changes first', 'Equal-sized batches can combine dependent tasks'],
   ['CCARP-D01-O05-expansion-02', 'b', 'a', 'Group related files by shared definitions', 'Equal counts preserve the boundary'],
   ['CCARP-D01-O05-expansion-03', 'b', 'd', 'Route uncertain or safety-related messages to deeper review', 'Removing route provenance'],
-  ['CCARP-D01-O05-expansion-04', 'b', 'c', 'Assign independent evidence tasks', 'context budget can constrain the design'],
+  ['CCARP-D01-O05-expansion-04', 'b', 'c', 'Which evidence tasks are independent', 'context budget can constrain the design'],
   ['CCARP-D01-O05-expansion-06', 'b', 'c', 'Run extraction, then registry validation', 'One serial agent is not required'],
   ['CCARP-D01-O01-expansion-01', 'a', 'b', 'Separate status and policy paths', 'source for live account facts'],
   ['CCARP-D01-O01-expansion-02', 'b', 'a', 'Set separate outcome targets, owners, and refund-loss guardrails', 'Response speed omits'],

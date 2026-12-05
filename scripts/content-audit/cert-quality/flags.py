@@ -55,7 +55,68 @@ def flags2(q):
     if len(key)>=1.3*len(near) or len(key)<=0.75*len(near): f.add('length_near')
     if sum(bool(ABS2.search(w)) for w in wrong)>=2 and not ABS2.search(key): f.add('abs2_cue')
     return f
+ABS3=re.compile(r"\b(is not|are not|cannot|can't|neither|nor|alone|mandatory|required to|must be replaced|free of charge|only|always|never|every|any|all|none|impossible|guarantee[sd]?|completely|entirely|regardless)\b",re.I)
+STOCK=re.compile(r"\b(temperature|max(imum)? tokens?|top[- ]p|deployment name)\b",re.I)
+def key_stats(qs):
+    """Per unit: share of choice questions whose key is the strictly longest / strictly shortest option."""
+    from collections import defaultdict
+    U=defaultdict(lambda:[0,0,0])
+    for q in qs:
+        if q['interaction']['type']!='choice_single': continue
+        L={o['optionId']:len(o['text']) for o in q['interaction']['options']}; a=q['answer']['optionId']
+        oth=[v for k,v in L.items() if k!=a]; u=U[q['mentalUnitId']]
+        u[0]+=1; u[1]+=L[a]>max(oth); u[2]+=L[a]<min(oth)
+    return {k:{'n':v[0],'key_longest_share':v[1]/v[0],'key_shortest_share':v[2]/v[0]} for k,v in U.items()}
+def common_prefix(q):
+    """>=3 options (distractors only) opening with the same two words while the key does not."""
+    it=q['interaction']
+    if it['type']!='choice_single': return False
+    a=q['answer']['optionId']; pre=lambda t:' '.join(t.lower().split()[:2])
+    from collections import Counter
+    c=Counter(pre(o['text']) for o in it['options'] if o['optionId']!=a); key=pre([o['text'] for o in it['options'] if o['optionId']==a][0])
+    return any(n>=3 and k!=key for k,n in c.items())
+CONTRAST=[set(g.split()) for g in ("receipt invoice contract passport","image video audio text document speech","metadata color colour profile","translation transcription synthesis","classification detection segmentation","embedding chat completion","speech vision language","sentiment entity phrase summary")]
+def feedback_noun_mismatch(q):
+    """A wrong-option message names a noun from a contrast group that the option does not, while the option names another noun of that group (receipt vs invoice)."""
+    it=q['interaction']
+    if it['type']!='choice_single': return False
+    opt={o['optionId']:o['text'].lower() for o in it['options']}
+    for m in q['feedback'].get('messages',[]):
+        t=opt.get(m['targetId']); 
+        if t is None: continue
+        mw=set(re.findall(r'[a-z]+',m['text'].lower())); ow=set(re.findall(r'[a-z]+',t))
+        for g in CONTRAST:
+            if (ow&g) and (mw&g) and not (ow&g)&(mw&g) and not (mw&g)&set(re.findall(r'[a-z]+',q['prompt'].lower())): return True
+    return False
+def stock_counts(qs):
+    """How many questions use each stock phrase as a distractor (phrase absent from the stem)."""
+    from collections import Counter
+    c=Counter()
+    for q in qs:
+        it=q['interaction']
+        if it['type']!='choice_single': continue
+        a=q['answer']['optionId']; seen=set()
+        for o in it['options']:
+            if o['optionId']==a: continue
+            for m in STOCK.finditer(o['text']):
+                if m.group(0).lower() not in q['prompt'].lower(): seen.add(m.group(0).lower())
+        c.update(seen)
+    return c
+def flags3(q):
+    f=set(); it=q['interaction']
+    if it['type']!='choice_single': return f
+    a=q['answer']['optionId']; opts=it['options']
+    key=[o['text'] for o in opts if o['optionId']==a][0]; wrong=[o['text'] for o in opts if o['optionId']!=a]
+    if sum(bool(ABS3.search(w)) for w in wrong)>=2 and not ABS3.search(key): f.add('abs3_cue')
+    if common_prefix(q): f.add('common_prefix')
+    if feedback_noun_mismatch(q): f.add('feedback_mismatch')
+    if len(q['feedback'].get('reason','').split())<=4: f.add('short_reason')
+    return f
 if __name__=='__main__':
+    if len(sys.argv)>1 and sys.argv[1]=='keystats':
+        qs=load(banks['AI-901']); tot=0
+        for u,v in sorted(key_stats(qs).items()): print(u,v['n'],f"{v['key_longest_share']:.0%} {v['key_shortest_share']:.0%}")
+        print('stock',dict(stock_counts(qs))); sys.exit()
     which=sys.argv[1] if len(sys.argv)>1 else 'sample'
     for name,t in banks.items():
         qs=load(t)

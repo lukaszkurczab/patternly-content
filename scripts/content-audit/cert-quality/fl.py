@@ -17,15 +17,17 @@ Combines flags.py with the rules a rule-only scan used to miss (see the AI-901 i
   short_reason (reason <= 4 words), plus flags2 (punct_mismatch, length_near, abs2_cue)
   stock_distractor   a distractor names temperature / max tokens / top-p / deployment name while the stem and key do not
                      (stems that ask about a parameter or setting are exempt)
-  round 4 (2026-12-05, AI-901 third sample; on by default for AI-901 only, FL_ROUND4=0/1 overrides; same rules as
+  round 4 (2026-12-05, AI-901 third sample; on by default for AI-901 and GCP ACE, FL_ROUND4=0/1 overrides; same rules as
   tests/helpers/quality-ratchet-detectors.mjs):
   caricature_phrase   a distractor hides/deletes/fakes something or names a nonsense mechanism (time zone, backup, rate itself...)
   distractor_template the same paraphrase family or 4 content words in a row are a distractor in >= 3 questions of the bank
+                      (a product or resource name such as 'Compute Engine' or 'service account' counts as one word)
   failure_marker      >= 2 distractors announce their own failure ('without review', 'skip', 'later', 'full access', 'exact', 'same'...)
                       while the key has no such marker; markers used by the stem do not count (round 6; 'exact', 'safely', 'same'
-                      also join the absolute_multi word list for the round-4 banks; round 7 adds unreviewed, unlabeled,
-                      'without a plan / other checks', 'as given', 'trust that')
-  grammar_form_cue    round 7: the key is the only noun phrase among imperative options, or the only imperative among noun phrases
+                      also join the absolute_multi word list; on by default for AI-901 only, FL_ROUND6=0/1 overrides;
+                      round 7 adds unreviewed, unlabeled, 'without a plan / other checks', 'as given', 'trust that')
+  grammar_form_cue    round 7 (with ROUND6): the key is the only noun phrase among imperative options, or the only imperative
+                      among noun phrases
 Unit metric (python3 fl.py share): share of questions whose key is the longest / shortest option (target <= 30%).
 Usage (QROOT=<checkout root> to scan another worktree; default is this checkout):
   python3 fl.py scan [unit-prefix ...]       per-unit counts and total
@@ -41,11 +43,13 @@ from flags import flags as base_flags, flags2, flags3, STOCK
 TRACK=os.environ.get('TRACK','google-cloud-associate-cloud-engineer')  # e.g. TRACK=microsoft-azure-ai-fundamentals-ai-901
 # Round-3 extras are on by default for banks other than GCP ACE (keeps the GCP metric comparable); FL_ROUND3=0/1 overrides.
 ROUND3=os.environ.get('FL_ROUND3','0' if TRACK=='google-cloud-associate-cloud-engineer' else '1')=='1'
-ROUND4=os.environ.get('FL_ROUND4','1' if TRACK=='microsoft-azure-ai-fundamentals-ai-901' else '0')=='1'
+ROUND4=os.environ.get('FL_ROUND4','1' if TRACK in ('microsoft-azure-ai-fundamentals-ai-901','google-cloud-associate-cloud-engineer') else '0')=='1'
+# Round-6 additions (failure_marker, wider absolute words) follow the banks that opted in; FL_ROUND6=0/1 overrides.
+ROUND6=os.environ.get('FL_ROUND6','1' if TRACK=='microsoft-azure-ai-fundamentals-ai-901' else '0')=='1'
 def unit_of(q): return q['mentalUnitId'].split('-',1)[1]
 ABS_WORDS=re.compile(r"\b(always|never|every|only|any|all|none|no|entirely|completely|automatically|guarantee[sd]?|impossible|cannot|must)\b",re.I)
 # Round 6 (2026-12-05, fifth AI-901 sample): 'exact', 'safely' and 'same' stood in distractors only; added for the round-4 banks.
-if ROUND4: ABS_WORDS=re.compile(ABS_WORDS.pattern[:-4]+r"|exact|exactly|safely|same)\b",re.I)
+if ROUND6: ABS_WORDS=re.compile(ABS_WORDS.pattern[:-4]+r"|exact|exactly|safely|same)\b",re.I)
 def norm(t): return re.sub(r'\s+',' ',t.strip().lower().rstrip('.'))
 def term(t): return t.strip()[-1:] if t.strip()[-1:] in '.?!;' else ''
 def repeated_index(qs):
@@ -59,7 +63,7 @@ def repeated_index(qs):
 # Bare Google Cloud product name (e.g. 'Cloud Run services', 'A GKE Standard cluster'): <= 4 words, no final punctuation,
 # names a product, and every other word is capitalised (part of the name) or a product-shape noun. Keep in step with
 # isBareProductName in tests/helpers/quality-ratchet-detectors.mjs.
-GCP_PRODUCT=re.compile(r"\b(Cloud|Compute Engine|App Engine|GKE|Google Kubernetes Engine|Kubernetes Engine|BigQuery|Spanner|Firestore|Bigtable|Pub/Sub|Dataflow|Dataproc|Memorystore|Filestore|AlloyDB|Artifact Registry|Batch|Vertex AI|Eventarc|Workflows|Persistent Disk|Hyperdisk|Local SSD|Secret Manager)\b")
+GCP_PRODUCT=re.compile(r"\b(Cloud|Compute Engine|App Engine|GKE|Google Kubernetes Engine|Kubernetes Engine|BigQuery|Spanner|Firestore|Bigtable|Pub/Sub|Dataflow|Dataproc|Memorystore|Filestore|AlloyDB|Artifact Registry|Batch|Vertex AI|Eventarc|Workflows|Persistent Disk|Hyperdisk|Local SSD|Secret Manager|Agent Platform|Agent Runtime)\b")
 SHAPE_WORDS=set("a an service services job jobs function functions cluster clusters pool pools group groups instance instances task tasks node nodes worker standard flexible mode".split())
 NOT_NAME=set("use deploy create run migrate enable configure set add grant move store keep put choose select build".split())
 def bare_product(t):
@@ -116,8 +120,13 @@ FAMILIES=[(n,re.compile(a,re.I),re.compile(b,re.I)) for n,a,b in (
   ('complaints',r"\bcomplain",r"\bcomplain"),('boolean_field',r"\bboolean\b",r"\bboolean\b"),
   ('self_rating',r"\b(rates?|grades?|scores?|judges?) (itself|its own|their own)\b|\bwhich (answer|reply|one) it prefers\b",r"\bself[- ]"))]
 TSTOP=set("a an the of to for and or in on at by with from is are be it its this that so as into each their them they can was were will would should than then your you any all not no".split())
+# Product and resource names count as one word, and a possessive 's is dropped, so a 4-gram is a repeated idea and not a
+# repeated name (the bare_product exception of repeated_distractor, applied to templates; 2026-12-05). Keep in step with
+# TERM_NAMES in tests/helpers/quality-ratchet-detectors.mjs.
+TERM_NAMES=re.compile(r"\b(compute engine|app engine|cloud (storage|run|sql|dns|nat|router|logging|monitoring|build|functions|armor|interconnect|vpn|shell|scheduler|tasks|cdn|kms|deploy)|google kubernetes engine|kubernetes engine|artifact registry|secret manager|resource manager|vertex ai|pub/sub|(managed|unmanaged) instance groups?|instance templates?|service accounts?|service agents?|(proxy |passthrough )?(network|application) load balancers?|load balancers?|horizontal pod autoscaler|vertical pod autoscaler|cluster autoscaler|node pools?|workload identity( federation)?( pools?)?|identity providers?|control plane|release channels?|(liveness|readiness|startup) probes?|boot disks?|persistent disks?|machine types?|external ip( address(es)?)?|internal ip( address(es)?)?|iam (policy|policies|roles?)|lifecycle rules?|firewall rules?|backend services?|health checks?|dns records?|api quotas?|display names?|access keys?|vpc networks?|subnets?|container images?|storage class(es)?|buckets?)\b",re.I)
+def collapse_terms(t): return TERM_NAMES.sub(lambda m:re.sub(r"\W+","_",m.group(0).lower()),re.sub(r"['’]s\b"," ",t))
 def grams4(t):
-    w=[x for x in re.findall(r"[a-z0-9]+",t.lower()) if x not in TSTOP]
+    w=[x for x in re.findall(r"[a-z0-9_]+",collapse_terms(t).lower()) if x not in TSTOP]
     return {' '.join(w[i:i+4]) for i in range(len(w)-3)}
 def kw(q):
     a=q['answer']['optionId']; o=q['interaction']['options']
@@ -161,8 +170,8 @@ def round4(q,tidx):
     key,wrong=kw(q); ctx=q['prompt']+' '+key
     if any(p.search(w) and not p.search(ctx) for w in wrong for p in CARICATURE): f.add('caricature_phrase')
     if template_ids(q)&set(tidx): f.add('distractor_template')
-    if failure_marker(q): f.add('failure_marker')
-    if grammar_form_cue(q): f.add('grammar_form_cue')
+    if ROUND6 and failure_marker(q): f.add('failure_marker')
+    if ROUND6 and grammar_form_cue(q): f.add('grammar_form_cue')
     return f
 def share(qs):
     by=defaultdict(lambda:[0,0,0])

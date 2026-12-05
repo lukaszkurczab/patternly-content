@@ -157,17 +157,16 @@ export const SELF_REFUTING = [
 const SEQUENCE_STEM = /\b(sequence|order(ed)? of|in which order|what order|correct order|steps?)\b/iu;
 const VERIFY_TAIL = /\b(then|and|before|after) (verify|validate|confirm|test|monitor|check|review)\w*\b[^,;]*\.?$/iu;
 export const stepCount = (text) => text.split(/[,;]\s*|\s+then\s+|\s+and then\s+/u).filter((part) => part.trim()).length;
-// padding_tail: a clause glued on to even out option lengths.
+// padding_tail: a clause glued on to even out option lengths. Explicit list of the tails found in the AZ-104 bank (round 4);
+// natural endings ("...afterwards.", "...at once.", "...later on.") are not flagged (coordinator decision 2026-12-05).
 export const PADDING_TAILS = [
-  /\bmove on to the next\b/iu,
+  /\b(and )?(then )?move on to the next (change|item|task|ticket)( in the backlog)?\b/iu,
   /\bnext change in the backlog\b/iu,
   /\b(after|following) a nightly check\b/iu,
-  /\b(check|review) the result in the activity log afterwards\b/iu,
-  /\bat once\.?$/iu,
-  /\bbefore changing anything else\b/iu,
-  /\bfor future (image )?builds\b/iu,
-  /\b(afterwards|later on|from then on|next time)\.?$/iu,
-  /\band (then )?(see|wait and see|watch) (what|whether|if)\b/iu,
+  /\b(and )?check the result in the activity log afterwards\b/iu,
+  /\b(and )?review the last successful run before changing anything else\b/iu,
+  /\bfor future image builds\b/iu,
+  /\band (then )?(wait and see|see what happens)\b/iu,
 ];
 // repeated_motif: stock AZ-104 distractor ideas (resize, move to another resource group, redeploy, backup redundancy or policy frequency)
 // used where the stem and key are not about them.

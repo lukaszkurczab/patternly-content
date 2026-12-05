@@ -186,8 +186,8 @@ test("all 102 N02-B01/B02 distractors are proposals, not pre-submit explanations
   assert.match(location.prompt, /metadata location is West Europe/i);
   assert.match(location.prompt, /VM .*North Europe/i);
   assert.equal(location.answer.optionId, "D");
-  assert.match(option(location, "C").text, /separate subscription/i);
-  assert.match(location.feedback.details.errorCorrection, /remains in the same subscription/i);
+  assert.match(option(location, "C").text, /second resource group per region/i);
+  assert.match(location.feedback.details.errorCorrection, /resources from several regions/i);
 
   for (const suffix of ["007", "008", "009", "011", "014"]) {
     const move = question(governance, "AZ104-N02-B02.json", suffix);

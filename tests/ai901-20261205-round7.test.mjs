@@ -23,6 +23,11 @@ const REPAIRED = [
   "N01-B09-Q101", "N01-B09-Q102", "N01-B09-Q105", "N01-B09-Q109", "N01-B10-Q101", "N01-B10-Q102", "N01-B10-Q106", "N01-B10-Q107",
   "N01-B10-Q108", "N01-B10-Q109", "N01-B10-Q112", "N01-B11-Q014", "N01-B11-Q101", "N01-B12-Q014", "N01-B12-Q101", "N01-B12-Q106",
   "N01-B12-Q107", "N01-B12-Q108", "N05-B04-Q109",
+  "N02-B01-Q106", "N02-B01-Q113", "N02-B02-Q104", "N02-B02-Q106", "N02-B02-Q109", "N02-B02-Q110", "N02-B02-Q111", "N02-B03-Q101",
+  "N02-B03-Q104", "N02-B03-Q106", "N02-B03-Q108", "N02-B03-Q109", "N02-B04-Q107", "N02-B05-Q109", "N02-B05-Q113", "N02-B06-Q111",
+  "N02-B06-Q112", "N02-B07-Q106", "N02-B07-Q108", "N02-B07-Q109", "N02-B07-Q112", "N02-B08-Q106", "N02-B08-Q109", "N02-B08-Q110",
+  "N02-B08-Q111", "N02-B09-Q104", "N02-B09-Q108", "N02-B09-Q109", "N02-B09-Q110", "N02-B10-Q103", "N02-B10-Q105", "N02-B10-Q106",
+  "N02-B10-Q107", "N02-B10-Q110", "N02-B10-Q112",
 ].map((id) => `AI901-${id}`);
 
 test("round 7: repaired questions stay valid, keep one key, and explain each wrong option", () => {
@@ -54,4 +59,11 @@ test("round 7: former twins no longer share a distractor set", () => {
   assert.notEqual(set("AI901-N01-B04-Q101"), set("AI901-N01-B04-Q014"));
   assert.doesNotMatch(wrong(get("AI901-N01-B05-Q101")).map((option) => option.text).join(" "), /most common user group|fairness metrics and skip/iu);
   assert.doesNotMatch(wrong(get("AI901-N01-B09-Q101")).map((option) => option.text).join(" "), /^Overfitting|Tokenization,|Latency,/mu);
+});
+
+test("round 7: N02 sample defects and to-verify items are resolved", () => {
+  assert.match(text(get("AI901-N02-B02-Q111"), get("AI901-N02-B02-Q111").answer.optionId), /before patients see/iu);
+  assert.doesNotMatch(wrong(get("AI901-N02-B02-Q109")).map((option) => option.text).join(" "), /too few training epochs/iu);
+  assert.doesNotMatch(wrong(get("AI901-N02-B08-Q109")).map((option) => option.text).join(" "), /skipped|custom model for each guest/iu);
+  assert.doesNotMatch(wrong(get("AI901-N02-B09-Q104")).map((option) => option.text).join(" "), /for later review|without image input/iu);
 });

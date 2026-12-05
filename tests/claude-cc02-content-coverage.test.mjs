@@ -134,7 +134,7 @@ const expectedAnswers = [
   ],
   [
     "CCARP-D05-O06-scenario-01",
-    [/application authorization before each household-record read/]
+    [/application authorization, checked before each household-record read/]
   ],
   [
     "CCARP-D05-O06-scenario-02",
@@ -142,11 +142,11 @@ const expectedAnswers = [
   ],
   [
     "CCARP-D05-O06-scenario-03",
-    [/Authenticate the clinician/, /authorize each patient read before retrieval/]
+    [/Authenticate the clinician/, /authorize each patient-record read before retrieval/]
   ],
   [
     "CCARP-D05-O06-scenario-04",
-    [/Screen advice/, /redact identifiers/, /withhold exports that fail validation/]
+    [/Screen the advice/, /redact identifiers/, /withhold exports that fail validation/]
   ],
   [
     "CCARP-D05-O07-scenario-01",
@@ -162,11 +162,11 @@ const expectedAnswers = [
   ],
   [
     "CCARP-D05-O07-scenario-04",
-    [/Keep the amount gate/, /hold for the unavailable fraud screen/]
+    [/Keep the amount gate/, /hold the transfer for review/, /fraud screen is unavailable/]
   ],
   [
     "CCARP-D05-O08-scenario-01",
-    [/Trace data, extraction, examples, and routing by group/]
+    [/Trace the data, extraction, examples, and routing steps separately for each language group/]
   ],
   [
     "CCARP-D05-O08-scenario-02",
@@ -174,11 +174,11 @@ const expectedAnswers = [
   ],
   [
     "CCARP-D05-O08-scenario-03",
-    [/versioned examples/, /group-level routing outcomes/]
+    [/versioned few-shot examples/, /group-level routing outcomes/]
   ],
   [
     "CCARP-D05-O08-scenario-04",
-    [/Audit corpus and labels/, /evaluate the affected dialect/]
+    [/Audit corpus coverage and labels/, /evaluate quality on the affected dialect/]
   ],
   [
     "CCARP-D05-O09-scenario-01",
@@ -186,7 +186,7 @@ const expectedAnswers = [
   ],
   [
     "CCARP-D05-O09-scenario-02",
-    [/governed per-decision evidence and version links/]
+    [/governed per-decision evidence with links to rule, model, and prompt versions/]
   ],
   [
     "CCARP-D05-O09-scenario-03",

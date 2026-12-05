@@ -9,11 +9,13 @@ import { loadCurrentQuestionBank } from "./helpers/current-question-bank.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const trackId = "microsoft-azure-ai-fundamentals-ai-901";
 const units = ["B01", "B02", "B03"];
-const successorIds = units.flatMap((unit) => Array.from({ length: 12 }, (_, i) => `AI901-N01-${unit}-Q${String(i + 13).padStart(3, "0")}`));
+const renumbered = { B02: { 13: 113, 14: 114, 15: 115, 17: 117, 19: 119, 20: 120, 21: 121, 22: 122, 23: 123, 24: 124 }, B03: { 22: 122 } };
+const successorNumbers = (unit) => Array.from({ length: 12 }, (_, i) => renumbered[unit]?.[i + 13] ?? i + 13);
+const successorIds = units.flatMap((unit) => successorNumbers(unit).map((n) => `AI901-N01-${unit}-Q${String(n).padStart(3, "0")}`));
 const scenarioAnchors = {
   B01: [/applicant appeals/i, /required fields are missing/i, /unsupported/i, /wrong queue/i, /sensor replacement/i, /client application/i, /patient messages/i, /approved source/i, /false positives/i, /language variety/i, /find compliant/i, /form change/i],
-  B02: [/20%/, /18%/, /91%/, /61%/, /16%/, /accessibility pathway/i, /93%/, /11 of 100/, /15%/, /91%/, /12%/, /14%/],
-  B03: [/low-confidence/i, /missing the required eligibility field/i, /unsupported by its transcription operation/i, /no complaint text/i, /low quality/i, /times out/i, /duration of symptoms/i, /cannot be verified/i, /queue capacity/i, /confidence falls below/i, /becomes unavailable/i, /omits the required claim-status field/i]
+  B02: [/judge/i, /public assistant/i, /94%/, /61%/, /300 cases/i, /accessibility pathway/i, /spam filter/i, /support chatbot/i, /claims model/i, /product-category classifier/i, /dark-blue/i, /loan application/i],
+  B03: [/low-confidence/i, /missing the required eligibility field/i, /unsupported by its transcription operation/i, /no complaint text/i, /low quality/i, /times out/i, /duration of symptoms/i, /cannot be verified/i, /queue capacity/i, /OCR confidence/i, /becomes unavailable/i, /omits the required claim-status field/i]
 };
 
 const bank = await loadCurrentQuestionBank(trackId);
@@ -34,7 +36,7 @@ test("each current successor presents its distinct case facts, conceals the key,
     assert.ok(question, id);
     assert.equal(question.questionId, id);
     const unit = id.slice("AI901-N01-".length, "AI901-N01-".length + 3);
-    const ordinal = Number(id.slice(-3)) - 13;
+    const ordinal = successorNumbers(unit).indexOf(Number(id.slice(-3)));
     assert.match(question.prompt, scenarioAnchors[unit][ordinal], id);
     assert.equal(question.questionRelation, undefined, `${id}: identity does not expose lineage in the learner question`);
     assert.equal(question.constraints.some((constraint) => /primary mental unit/i.test(constraint)), false, id);

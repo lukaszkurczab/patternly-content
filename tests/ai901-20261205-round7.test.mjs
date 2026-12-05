@@ -17,7 +17,7 @@ const message = (question, optionId) => question.feedback.messages.find((candida
 const wrong = (question) => question.interaction.options.filter(({ optionId }) => optionId !== question.answer.optionId);
 
 const REPAIRED = [
-  "N01-B01-Q019", "N01-B01-Q020", "N01-B01-Q021", "N01-B01-Q022", "N01-B02-Q019", "N01-B02-Q020", "N01-B03-Q014", "N01-B03-Q015",
+  "N01-B01-Q019", "N01-B01-Q020", "N01-B01-Q021", "N01-B01-Q022", "N01-B02-Q119", "N01-B02-Q120", "N01-B03-Q014", "N01-B03-Q015",
   "N01-B03-Q019", "N01-B03-Q023", "N01-B03-Q024", "N01-B04-Q014", "N01-B04-Q108", "N01-B05-Q101", "N01-B05-Q103", "N01-B05-Q106",
   "N01-B05-Q108", "N01-B06-Q014", "N01-B06-Q104", "N01-B06-Q105", "N01-B06-Q112", "N01-B07-Q108", "N01-B07-Q112", "N01-B08-Q106",
   "N01-B09-Q101", "N01-B09-Q102", "N01-B09-Q105", "N01-B09-Q109", "N01-B10-Q101", "N01-B10-Q102", "N01-B10-Q106", "N01-B10-Q207",

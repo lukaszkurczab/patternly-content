@@ -52,7 +52,7 @@ test("round 5: 'to verify' items no longer depend on a disputed fact", () => {
 
 test("round 5: N01 Q013-Q024 families use each distractor motif in at most two questions", () => {
   for (const unit of ["AI901-N01-B01", "AI901-N01-B02", "AI901-N01-B03"]) {
-    const family = bank.questions.filter(({ mentalUnitId, questionId }) => mentalUnitId === unit && /-Q0(1[3-9]|2[0-4])$/u.test(questionId));
+    const family = bank.questions.filter(({ mentalUnitId, questionId }) => mentalUnitId === unit && /-Q(0(1[3-9]|2[0-4])|1(1[3-9]|2[0-4]))$/u.test(questionId));
     assert.ok(family.length >= 11, unit);
     for (const [name, pattern] of DISTRACTOR_MOTIFS) {
       const users = family.filter((question) => wrong(question).some(({ text }) => pattern.test(text)) && !pattern.test(`${question.prompt} ${option(question, question.answer.optionId).text}`));

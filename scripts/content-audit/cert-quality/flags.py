@@ -14,7 +14,11 @@ ABSOLUTE=re.compile(r"\b(always|never|impossible|cannot|guarantee[sd]?|completel
 # Keyed by trackId; offtopic/absurd/implausible detectors ignore these matches for that track only.
 TRACK_VOCAB={'frontend-system-design-interview':re.compile(
     r'^(colou?rs?|colou?r (scheme|theme)|dark theme|themes?|fonts?|icons?|logo|browser tab|screenshot|'
-    r'cache (key|entr|namespace)|dns( record| ttl)?|ttl|display colou?r|budget|profiler)$',re.I)}
+    r'cache (key|entr|namespace)|dns( record| ttl)?|ttl|display colou?r|budget|profiler)$',re.I),
+  # AZ-104 (2026-12-05): Azure DNS and TTLs, billing and budgets (cost management), Entra display names and corrupted
+  # VM agents/OS disks are exam subject matter; the generic detectors flagged real misconceptions built on them.
+  'microsoft-azure-administrator-associate-az-104':re.compile(
+    r'^(dns( record| ttl)?|ttl|billing( account| export| budget)?|budgets?|display name|corrupt)$',re.I)}
 def domain_term(q,word):
     p=TRACK_VOCAB.get(q.get('trackId'))
     return bool(p and p.match(word.strip()))

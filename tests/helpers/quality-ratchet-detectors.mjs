@@ -83,6 +83,51 @@ export function questionDefects(question, indexes) {
   return defects;
 }
 
+// Opt-in rules (listed in a ratchet file as "rules": [...]) added after the second AI-901 sample (2026-12-05).
+export const EXTRA_RULES = ["shared_opening", "feedback_mismatch", "stock_distractor", "short_reason", "cue_words_extended"];
+const ARTICLES = new Set(["a", "an", "the"]);
+const firstWord = (text) => (words(text.toLowerCase())[0] ?? "").replace(/[^a-z0-9]/gu, "");
+// Narrow groups of sibling nouns (the modality groups of flags.py were too noisy): "receipt" option, "invoice" message.
+const CONTRAST = ["receipt receipts invoice invoices contract contracts passport passports", "metadata color colour"].map((group) => new Set(group.split(" ")));
+const STOCK = /\b(temperature|max(imum)? tokens?|top[- ]p|deployment name)\b/giu;
+const CUE_EXTENDED = /\b(must|nor|regardless|required to|free of charge|either)\b/giu;
+const tokens = (text = "") => new Set(text.toLowerCase().match(/[a-z]+/gu) ?? []);
+const intersect = (left, right) => [...left].filter((item) => right.has(item));
+
+/** Extra per-question defects for the rules a bank opts into. */
+export function extraDefects(question, rules = []) {
+  const defects = [];
+  const { key, wrong } = split(question);
+  if (rules.includes("shared_opening")) {
+    const openings = wrong.map((option) => firstWord(option.text));
+    if (openings[0] && !ARTICLES.has(openings[0]) && openings.every((opening) => opening === openings[0]) && firstWord(key.text) !== openings[0]) defects.push("shared_opening");
+  }
+  if (rules.includes("feedback_mismatch")) {
+    const prompt = tokens(question.prompt);
+    for (const message of question.feedback?.messages ?? []) {
+      const option = wrong.find((candidate) => candidate.optionId === message.targetId);
+      if (!option) continue;
+      const optionWords = tokens(option.text);
+      const messageWords = tokens(message.text);
+      for (const group of CONTRAST) {
+        const inOption = intersect(optionWords, group);
+        const inMessage = intersect(messageWords, group);
+        if (inOption.length && inMessage.length && !inOption.some((word) => inMessage.includes(word)) && !inMessage.some((word) => prompt.has(word))) defects.push(`feedback_mismatch:${option.optionId}`);
+      }
+    }
+  }
+  if (rules.includes("stock_distractor")) {
+    const context = `${question.prompt ?? ""} ${key.text}`.toLowerCase();
+    if (wrong.some((option) => [...option.text.matchAll(STOCK)].some((match) => !context.includes(match[0].toLowerCase())))) defects.push("stock_distractor");
+  }
+  if (rules.includes("short_reason") && words(question.feedback?.reason ?? "").length <= 4) defects.push("short_reason");
+  if (rules.includes("cue_words_extended")) {
+    const keyCues = new Set([...key.text.matchAll(CUE_EXTENDED)].map((match) => match[0].toLowerCase()));
+    if (wrong.some((option) => [...option.text.matchAll(CUE_EXTENDED)].some((match) => !keyCues.has(match[0].toLowerCase())))) defects.push("cue_word_only_in_distractors");
+  }
+  return [...new Set(defects)];
+}
+
 /** Unit-level key length shares (unique longest / unique shortest option). */
 export function keyShares(unitQuestions) {
   let longest = 0;

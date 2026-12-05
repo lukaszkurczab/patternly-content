@@ -99,7 +99,7 @@ export function questionDefects(question, indexes) {
 }
 
 // Opt-in rules (listed in a ratchet file as "rules": [...]) added after the second AI-901 sample (2026-12-05).
-export const EXTRA_RULES = ["shared_opening", "feedback_mismatch", "stock_distractor", "short_reason", "cue_words_extended", "distractor_template", "caricature_phrase", "self_refuting_phrase", "sequence_cue", "padding_tail", "repeated_motif", "feedback_drift", "exam_meta", "distractor_motif", "failure_marker", "grammar_form_cue", "rationale_tail_cue", "stem_phrase_key_only"];
+export const EXTRA_RULES = ["shared_opening", "feedback_mismatch", "stock_distractor", "short_reason", "cue_words_extended", "distractor_template", "caricature_phrase", "self_refuting_phrase", "sequence_cue", "padding_tail", "repeated_motif", "feedback_drift", "exam_meta", "distractor_motif", "failure_marker", "grammar_form_cue", "rationale_tail_cue", "stem_phrase_key_only", "self_contradiction"];
 const ARTICLES = new Set(["a", "an", "the"]);
 const firstWord = (text) => (words(text.toLowerCase())[0] ?? "").replace(/[^a-z0-9]/gu, "");
 // Narrow groups of sibling nouns (the modality groups of flags.py were too noisy): "receipt" option, "invoice" message.
@@ -172,6 +172,22 @@ export const PADDING_TAILS = [
   /\b(and )?review the last successful run before changing anything else\b/iu,
   /\bfor future image builds\b/iu,
   /\band (then )?(wait and see|see what happens)\b/iu,
+];
+// self_contradiction (fifth AZ-104 sample, 2026-12-05): a distractor holds a pair of opposite words that cancel each other
+// ("permanently delete ... restore", "ReadOnly ... allows updates", "CanNotDelete ... changes are blocked", "disabled ... as registered").
+// Anyone who knows general IT rejects it from the wording alone. A stem with the same phrase exempts the question.
+export const SELF_CONTRADICTION = [
+  /\bpermanently delet\w*\b[^.;]*\b(restor|recover|undelet)\w*/iu,
+  /\bread-?only\b[^.;]*\b(permit|allow|let)s?( \w+){0,2} (updat|chang|writ|modif|delet|edit)\w*/iu,
+  /\bread-?only\b[^.;]*\b(updat|chang|writ|modif|edit)\w* (stay|remain)s? (allowed|possible|open)\b/iu,
+  /\bcannotdelete\b[^.;]*\b(permit|allow)s?( \w+){0,2} delet\w*/iu,
+  /\bcannotdelete\b[^.;]*\b(chang|updat|modif)\w* (are|is) blocked\b/iu,
+  /\bdisabled\b[^.;]*\bas (registered|enabled|active|usable)\b/iu,
+  /\bdelet\w*\b[^.;]*\bkeeps? (it |them |the \w+ )?active\b/iu,
+  /\bpublic (ip|address)\b[^.;]*\bas the private (ip|address)\b|\bprivate (ip|address)\b[^.;]*\bas the public (ip|address)\b/iu,
+  /\bowner\b[^.;]*\bread-?only\b/iu,
+  /\b(single|one)\b[^.;]*\bcounted twice\b/iu,
+  /\bdeny (effect|assignment|rule)s?\b[^.;]*\b(that|which) (allow|permit)s?\b/iu,
 ];
 // repeated_motif: stock AZ-104 distractor ideas (resize, move to another resource group, redeploy, backup redundancy or policy frequency)
 // used where the stem and key are not about them.
@@ -405,6 +421,10 @@ export function extraDefects(question, rules = [], templateIndex = new Map(), mo
   if (rules.includes("self_refuting_phrase")) {
     const context = `${question.prompt ?? ""} ${key.text}`;
     if (wrong.some((option) => SELF_REFUTING.some((pattern) => pattern.test(option.text) && !pattern.test(context)))) defects.push("self_refuting_phrase");
+  }
+  if (rules.includes("self_contradiction")) {
+    const prompt = question.prompt ?? "";
+    if (wrong.some((option) => SELF_CONTRADICTION.some((pattern) => pattern.test(option.text) && !pattern.test(prompt)))) defects.push("self_contradiction");
   }
   if (rules.includes("sequence_cue") && SEQUENCE_STEM.test(question.prompt ?? "")) {
     const keySteps = stepCount(key.text);

@@ -4,7 +4,7 @@
 // File format: {"bankId": "<track dir>", "units": ["<mentalUnitId>", ...], "rules": [optional extra rules]}  (a unit entry also matches "<entry>-..." ids).
 // Extra rules are opt-in per bank: shared_opening, feedback_mismatch, stock_distractor, short_reason, cue_words_extended,
 // distractor_template, caricature_phrase, self_refuting_phrase, sequence_cue, padding_tail, repeated_motif, feedback_drift, exam_meta,
-// distractor_motif, failure_marker, grammar_form_cue, rationale_tail_cue, stem_phrase_key_only. Optional "ruleUnits": {"<rule>": ["<unit prefix>", ...]} limits a rule to some units
+// distractor_motif, failure_marker, grammar_form_cue, rationale_tail_cue, stem_phrase_key_only, self_contradiction. Optional "ruleUnits": {"<rule>": ["<unit prefix>", ...]} limits a rule to some units
 // while a bank is being cleaned node by node (a rule without an entry applies to every unit).
 // Optional "nodeRules": ["node_key_length_floor"] checks each node (question.nodeId) of the whole bank: the key is strictly the
 // longest option in >= 10% and strictly the shortest option in >= 10% of its choice_single questions.
@@ -131,6 +131,30 @@ test("detectors fire on synthetic cues and stay quiet on a clean question", () =
   const motif = synthetic("Read the extension status on the VM", ["Resize the VM so that the extension has more memory", "Reinstall the agent", "Restart the VM"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
   motif.prompt = "An extension failed to install.";
   assert.deepEqual(extraDefects(motif, ["repeated_motif"]), ["repeated_motif:resize"]);
+});
+
+test("self_contradiction flags a distractor whose own words cancel each other", () => {
+  const msgs = [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"];
+  const cases = [
+    "Apply a ReadOnly lock so updates stay allowed while deletion is blocked.",
+    "Permanently delete the object to release the UPN, restore it, then validate it.",
+    "Apply a CanNotDelete lock so that changes are blocked in the same way as deletes.",
+    "Enable the methods, have users register, then count disabled methods as registered.",
+    "Attach a static public IP and have clients use it as the private address.",
+    "The single registered method is counted twice to meet the requirement.",
+  ];
+  for (const text of cases) {
+    const question = synthetic("Apply a CanNotDelete lock on the database", [text, "Assign the Reader role", "Turn on soft delete"], msgs);
+    question.prompt = "Operators may update a database, but deletion must be blocked.";
+    assert.deepEqual(extraDefects(question, ["self_contradiction"]), ["self_contradiction"], text);
+  }
+  // Plausible but false claims stay quiet: a lock blocking the wrong plane, ReadOnly permitting reads, a key with the pair.
+  const plausible = synthetic("ReadOnly permits reads while blocking control-plane updates and deletes", ["ReadOnly protects the data inside the resource rather than its settings", "ReadOnly permits reads but blocks control-plane updates for non-owners", "CanNotDelete stays on the resource it is set on"], msgs);
+  plausible.prompt = "What does a ReadOnly lock do?";
+  assert.deepEqual(extraDefects(plausible, ["self_contradiction"]), []);
+  const stemExempt = synthetic("Explain that the object cannot return", ["Permanently delete the object, then restore it", "Wait for retention", "Recreate it"], msgs);
+  stemExempt.prompt = "A teammate plans to permanently delete the object and then restore it. What happens?";
+  assert.deepEqual(extraDefects(stemExempt, ["self_contradiction"]), []);
 });
 
 test("stem_phrase_key_only flags a rare stem word that only the key repeats", () => {

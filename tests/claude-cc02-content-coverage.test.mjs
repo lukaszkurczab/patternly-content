@@ -70,11 +70,11 @@ const expectedAnswers = [
   ],
   [
     "CCARP-D03-O09-scenario-02",
-    [/Claude Code on the workstations/, /scoped permissions/, /test\/diff verification/]
+    [/Claude Code on the engineers’ existing workstations/, /scoped permissions/, /test and diff verification/]
   ],
   [
     "CCARP-D03-O09-scenario-03",
-    [/Share tools through MCP/, /identity and tenant access in the trusted service/]
+    [/Share the tools through one MCP server/, /identity and tenant access in the trusted service/]
   ],
   [
     "CCARP-D03-O09-scenario-04",
@@ -82,7 +82,7 @@ const expectedAnswers = [
   ],
   [
     "CCARP-D03-O09-scenario-05",
-    [/Agent SDK in the company-operated process/, /approved tools/, /backend identity checks/]
+    [/Agent SDK in a company-operated process/, /approved tools/, /backend identity and access checks/]
   ],
   [
     "CCARP-D03-O10-scenario-01",
@@ -134,7 +134,7 @@ const expectedAnswers = [
   ],
   [
     "CCARP-D05-O06-scenario-01",
-    [/application authorization before each household-record read/]
+    [/application authorization, checked before each household-record read/]
   ],
   [
     "CCARP-D05-O06-scenario-02",
@@ -142,11 +142,11 @@ const expectedAnswers = [
   ],
   [
     "CCARP-D05-O06-scenario-03",
-    [/Authenticate the clinician/, /authorize each patient read before retrieval/]
+    [/Authenticate the clinician/, /authorize each patient-record read before retrieval/]
   ],
   [
     "CCARP-D05-O06-scenario-04",
-    [/Screen advice/, /redact identifiers/, /withhold exports that fail validation/]
+    [/Screen the advice/, /redact identifiers/, /withhold exports that fail validation/]
   ],
   [
     "CCARP-D05-O07-scenario-01",
@@ -162,11 +162,11 @@ const expectedAnswers = [
   ],
   [
     "CCARP-D05-O07-scenario-04",
-    [/Keep the amount gate/, /hold for the unavailable fraud screen/]
+    [/Keep the amount gate/, /hold the transfer for review/, /fraud screen is unavailable/]
   ],
   [
     "CCARP-D05-O08-scenario-01",
-    [/Trace data, extraction, examples, and routing by group/]
+    [/Trace the data, extraction, examples, and routing steps separately for each language group/]
   ],
   [
     "CCARP-D05-O08-scenario-02",
@@ -174,11 +174,11 @@ const expectedAnswers = [
   ],
   [
     "CCARP-D05-O08-scenario-03",
-    [/versioned examples/, /group-level routing outcomes/]
+    [/versioned few-shot examples/, /group-level routing outcomes/]
   ],
   [
     "CCARP-D05-O08-scenario-04",
-    [/Audit corpus and labels/, /evaluate the affected dialect/]
+    [/Audit corpus coverage and labels/, /evaluate quality on the affected dialect/]
   ],
   [
     "CCARP-D05-O09-scenario-01",
@@ -186,7 +186,7 @@ const expectedAnswers = [
   ],
   [
     "CCARP-D05-O09-scenario-02",
-    [/governed per-decision evidence and version links/]
+    [/governed per-decision evidence with links to rule, model, and prompt versions/]
   ],
   [
     "CCARP-D05-O09-scenario-03",
@@ -266,7 +266,7 @@ const expectedAnswers = [
   ],
   [
     "CCARP-D07-O02-cc02-04",
-    [/AI drafting and checks/, /required peer approval/]
+    [/AI for drafting and checks/, /required peer approval/]
   ],
   [
     "CCARP-D07-O03-cc02-01",
@@ -294,7 +294,7 @@ const expectedAnswers = [
   ],
   [
     "CCARP-D07-O04-scenario-03",
-    [/Release and verify the update/, /remove obsolete active versions/]
+    [/Release the update, verify installations/, /remove the obsolete active versions/]
   ],
   [
     "CCARP-D07-O04-scenario-04",
@@ -322,7 +322,7 @@ const expectedAnswers = [
   ],
   [
     "CCARP-D07-O06-scenario-02",
-    [/Allocate budgets/, /earlier alerts and response owners/]
+    [/Allocate budgets/, /earlier alerts and name response owners/]
   ],
   [
     "CCARP-D07-O06-scenario-03",

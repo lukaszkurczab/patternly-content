@@ -99,7 +99,7 @@ export function questionDefects(question, indexes) {
 }
 
 // Opt-in rules (listed in a ratchet file as "rules": [...]) added after the second AI-901 sample (2026-12-05).
-export const EXTRA_RULES = ["shared_opening", "feedback_mismatch", "stock_distractor", "short_reason", "cue_words_extended", "distractor_template", "caricature_phrase", "self_refuting_phrase", "sequence_cue", "padding_tail", "repeated_motif", "feedback_drift", "exam_meta", "distractor_motif"];
+export const EXTRA_RULES = ["shared_opening", "feedback_mismatch", "stock_distractor", "short_reason", "cue_words_extended", "distractor_template", "caricature_phrase", "self_refuting_phrase", "sequence_cue", "padding_tail", "repeated_motif", "feedback_drift", "exam_meta", "distractor_motif", "failure_marker"];
 const ARTICLES = new Set(["a", "an", "the"]);
 const firstWord = (text) => (words(text.toLowerCase())[0] ?? "").replace(/[^a-z0-9]/gu, "");
 // Narrow groups of sibling nouns (the modality groups of flags.py were too noisy): "receipt" option, "invoice" message.
@@ -242,6 +242,8 @@ export const DISTRACTOR_MOTIFS = [
   ["threshold_shift", /\b(raise|lower|move|change|increase)\b[\w\s-]{0,20}\bthreshold/iu],
   ["retrain", /\bretrain/iu],
 ];
+// distractor_motif matches option text, never optionId: AI-901 N01 option ids still carry names of replaced options
+// (e.g. b02_19_overall_accuracy is now the precision option), so id suffixes are not evidence of a motif.
 const motifsOf = (question) => {
   const { key, wrong } = split(question);
   const context = `${question.prompt ?? ""} ${key.text}`;
@@ -259,6 +261,18 @@ export function buildMotifIndex(questions) {
     }
   }
   return index;
+}
+
+// failure_marker (fifth AI-901 sample of 300, 2026-12-05): >= 2 distractors carry a phrase that announces the option fails
+// ("without review", "skip", "later", "no other controls", "full access", "and hope") or an absolute ("exact", "safely",
+// "same"), while the key carries none. A marker that the stem itself uses does not count.
+export const FAILURE_MARKERS = /\bwithout (review|reviewing|checking|comparing|testing)\b|\bskip(s|ped|ping)?\b|\blater\b|\bafter launch\b|\bno other controls?\b|\bfull access\b|\bexact(ly)?\b|\bsafely\b|\bsame\b|\bignor(e|es|ed|ing)\b|\bassum(e|es|ed|ing)\b|\bby hand\b|\band hope\b/giu;
+export const failureMarkers = (text = "") => new Set([...text.matchAll(FAILURE_MARKERS)].map((match) => match[0].toLowerCase()));
+export function hasFailureMarkerCue(question) {
+  const { key, wrong } = split(question);
+  const stem = failureMarkers(question.prompt);
+  if (failureMarkers(key.text).size) return false;
+  return wrong.filter((option) => [...failureMarkers(option.text)].some((marker) => !stem.has(marker))).length >= 2;
 }
 
 /** Extra per-question defects for the rules a bank opts into (templateIndex is needed by distractor_template). */
@@ -311,6 +325,7 @@ export function extraDefects(question, rules = [], templateIndex = new Map(), mo
   }
   if (rules.includes("exam_meta") && explanationTexts(question).some((text) => EXAM_META.test(text))) defects.push("exam_meta");
   if (rules.includes("distractor_motif") && motifsOf(question).some((motif) => (motifIndex.get(`${question.mentalUnitId} ${motif}`)?.size ?? 0) >= LIMITS.repeatedQuestions)) defects.push("distractor_motif");
+  if (rules.includes("failure_marker") && hasFailureMarkerCue(question)) defects.push("failure_marker");
   if (rules.includes("self_refuting_phrase")) {
     const context = `${question.prompt ?? ""} ${key.text}`;
     if (wrong.some((option) => SELF_REFUTING.some((pattern) => pattern.test(option.text) && !pattern.test(context)))) defects.push("self_refuting_phrase");

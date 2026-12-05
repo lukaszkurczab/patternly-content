@@ -32,6 +32,9 @@ Combines flags.py with the rules a rule-only scan used to miss (see the AI-901 i
                       with a justification tail (', since / while / because / as / so that ...') and the key has none, or only the
                       key has one; a key with its own second clause (';', ', which / but / so / then ...', 'unless', 'Yes, / No,')
                       is not judged in the first direction
+  repeated_key_motif  round 9 (eighth AI-901 sample; on by default for AI-901 only, FL_ROUND9=0/1 overrides): the same or nearly the
+                      same key text in >= 3 questions of the bank (content-word stems of 6 letters; Jaccard or LCS ratio >= 0.6;
+                      similar keys are linked into groups and each question of a group of >= 3 is flagged)
 Unit metric (python3 fl.py share): share of questions whose key is the longest / shortest option (target <= 30%).
 Usage (QROOT=<checkout root> to scan another worktree; default is this checkout):
   python3 fl.py scan [unit-prefix ...]       per-unit counts and total
@@ -52,6 +55,8 @@ ROUND4=os.environ.get('FL_ROUND4','1' if TRACK in ('microsoft-azure-ai-fundament
 ROUND6=os.environ.get('FL_ROUND6','1' if TRACK=='microsoft-azure-ai-fundamentals-ai-901' else '0')=='1'
 # Round 8 (seventh AI-901 sample): rationale_tail_cue; FL_ROUND8=0/1 overrides.
 ROUND8=os.environ.get('FL_ROUND8','1' if TRACK=='microsoft-azure-ai-fundamentals-ai-901' else '0')=='1'
+# Round 9 (eighth AI-901 sample): repeated_key_motif; FL_ROUND9=0/1 overrides.
+ROUND9=os.environ.get('FL_ROUND9','1' if TRACK=='microsoft-azure-ai-fundamentals-ai-901' else '0')=='1'
 def unit_of(q): return q['mentalUnitId'].split('-',1)[1]
 ABS_WORDS=re.compile(r"\b(always|never|every|only|any|all|none|no|entirely|completely|automatically|guarantee[sd]?|impossible|cannot|must)\b",re.I)
 # Round 6 (2026-12-05, fifth AI-901 sample): 'exact', 'safely' and 'same' stood in distractors only; added for the round-4 banks.
@@ -177,6 +182,33 @@ def rationale_tail_cue(q):
     key,wrong=kw(q); tails=sum(1 for w in wrong if RATIONALE_TAIL.search(w))
     if RATIONALE_TAIL.search(key): return tails==0
     return tails>=2 and not KEY_CLAUSE.search(key)
+# Round 9: repeated_key_motif, keep in step with buildKeyMotifIndex / keySimilarity in tests/helpers/quality-ratchet-detectors.mjs.
+KEY_STOP=set("a an the of to for and or in on at by with from is are be it its this that so as into each their them they can which then".split())
+def key_stems(t): return [w[:6] for w in re.findall(r"[a-z0-9]+",t.lower()) if w not in KEY_STOP]
+def lcs_len(a,b):
+    p=[0]*(len(b)+1)
+    for x in a:
+        c=[0]
+        for j,y in enumerate(b): c.append(p[j]+1 if x==y else max(p[j+1],c[j]))
+        p=c
+    return p[-1]
+def stem_sim(a,b):
+    if len(a)<2 or len(b)<2: return 0
+    return max(len(set(a)&set(b))/len(set(a)|set(b)),2*lcs_len(a,b)/(len(a)+len(b)))
+def key_motif_index(qs):
+    s=[q for q in qs if q['interaction']['type']=='choice_single']; st=[key_stems(kw(q)[0]) for q in s]; par=list(range(len(s)))
+    def find(i):
+        while par[i]!=i: par[i]=par[par[i]]; i=par[i]
+        return i
+    by=defaultdict(list)
+    for i,l in enumerate(st):
+        for x in set(l): by[x].append(i)
+    for i,l in enumerate(st):
+        for j in {j for x in set(l) for j in by[x] if j>i}:
+            if stem_sim(l,st[j])>=0.6: par[find(i)]=find(j)
+    g=defaultdict(set)
+    for i,q in enumerate(s): g[find(i)].add(q['questionId'])
+    return {x for m in g.values() if len(m)>=3 for x in m}
 def round4(q,tidx):
     f=set()
     if q['interaction']['type']!='choice_single': return f
@@ -198,7 +230,8 @@ def all_flags(qs):
     rep=repeated_index(qs); stock=stock_index(qs); tidx=template_index(qs) if ROUND4 else {}
     r3=lambda q:(flags2(q)|flags3(q)|({'stock_distractor'} if stock_distractor(q) else set())) if ROUND3 else set()
     r4=lambda q:round4(q,tidx) if ROUND4 else set()
-    return {q['questionId']:(base_flags(q)|extra(q,rep)|extra2(q,stock)|r3(q)|r4(q)) for q in qs}
+    kidx=key_motif_index(qs) if ROUND9 else set()
+    return {q['questionId']:(base_flags(q)|extra(q,rep)|extra2(q,stock)|r3(q)|r4(q)|({'repeated_key_motif'} if q['questionId'] in kidx else set())) for q in qs}
 def main():
     cmd=sys.argv[1] if len(sys.argv)>1 else 'scan'; qs=load(TRACK)
     if cmd=='share': return share(qs)

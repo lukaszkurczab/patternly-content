@@ -166,7 +166,7 @@ const expectedAnswers = [
   ],
   [
     "CCARP-D05-O08-scenario-01",
-    [/Trace the data, extraction, examples, and routing steps separately for each language group/]
+    [/The data, extraction, examples, and routing steps, traced separately for each language group/]
   ],
   [
     "CCARP-D05-O08-scenario-02",
@@ -186,7 +186,7 @@ const expectedAnswers = [
   ],
   [
     "CCARP-D05-O09-scenario-02",
-    [/governed per-decision evidence with links to rule, model, and prompt versions/]
+    [/Governed per-decision evidence with links to the rule, model, and prompt versions/]
   ],
   [
     "CCARP-D05-O09-scenario-03",
@@ -274,7 +274,7 @@ const expectedAnswers = [
   ],
   [
     "CCARP-D07-O03-cc02-02",
-    [/Classify credential and policy failures/, /route each to its owner/]
+    [/Distinct credential and policy failure paths/, /each with its owner/]
   ],
   [
     "CCARP-D07-O03-cc02-03",

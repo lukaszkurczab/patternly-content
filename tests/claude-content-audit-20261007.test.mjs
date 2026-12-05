@@ -11,7 +11,7 @@ const targetedKeySemantics = [
   ['CCARP-D01-O02-expansion-02', 'c', 'a', 'Resolve the device first, then retrieve its applicable manual revision', 'newest manual may not apply'],
   ['CCARP-D01-O02-expansion-04', 'b', 'c', 'Return a typed vendor rejection', 'Hiding the ERP rejection'],
   ['CCARP-D01-O02-expansion-05', 'd', 'latest_threshold_p01r1', 'Refresh the reading and authoritative applicable threshold', 'not proven applicable'],
-  ['CCARP-D01-O02-expansion-06', 'b', 'a', 'Revise, gather evidence, or stop based on review', 'second call on every answer'],
+  ['CCARP-D01-O02-expansion-06', 'b', 'a', 'review-driven revise, gather, or stop step', 'second call on every answer'],
   ['CCARP-D01-O02-expansion-07', 'b', 'd', 'Persist the intent and key', 'Account history does not reveal'],
   ['CCARP-D01-O04-expansion-03', 'c', 'd', 'Keep the status partial until the required evidence is resolved', 'discards completed work'],
   ['CCARP-D01-O04-expansion-04', 'b', 'c', 'Follow one bounded evidence path', 'Time slices do not correspond'],

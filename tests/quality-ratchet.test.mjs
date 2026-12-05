@@ -3,13 +3,14 @@
 // The ratchet only prevents regressions; it does not replace reading the questions.
 // File format: {"bankId": "<track dir>", "units": ["<mentalUnitId>", ...], "rules": [optional extra rules]}  (a unit entry also matches "<entry>-..." ids).
 // Extra rules are opt-in per bank: shared_opening, feedback_mismatch, stock_distractor, short_reason, cue_words_extended,
-// distractor_template, caricature_phrase, self_refuting_phrase, sequence_cue, padding_tail, repeated_motif. Optional "ruleUnits": {"<rule>": ["<unit prefix>", ...]} limits a rule to some units
+// distractor_template, caricature_phrase, self_refuting_phrase, sequence_cue, padding_tail, repeated_motif, feedback_drift, exam_meta,
+// distractor_motif, failure_marker. Optional "ruleUnits": {"<rule>": ["<unit prefix>", ...]} limits a rule to some units
 // while a bank is being cleaned node by node (a rule without an entry applies to every unit).
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
-import { EXTRA_RULES, LIMITS, ROOT, buildIndexes, isBareProductName, buildTemplateIndex, extraDefects, isSingle, keyShares, loadBank, questionDefects, rulesForUnit } from "./helpers/quality-ratchet-detectors.mjs";
+import { EXTRA_RULES, LIMITS, ROOT, buildIndexes, buildMotifIndex, isBareProductName, buildTemplateIndex, extraDefects, isSingle, keyShares, loadBank, questionDefects, rulesForUnit } from "./helpers/quality-ratchet-detectors.mjs";
 
 const RATCHET_DIR = path.join(ROOT, "config", "quality-ratchet");
 
@@ -42,7 +43,8 @@ test("detectors fire on synthetic cues and stay quiet on a clean question", () =
   const found = questionDefects(punct, empty);
   assert.ok(found.includes("punct_mismatch") && found.includes("short_feedback:B"));
   assert.deepEqual(keyShares([clean, longKey]), { longest: 1, shortest: 0 });
-  assert.deepEqual(extraDefects(clean, EXTRA_RULES).filter((defect) => defect !== "short_reason"), []);
+  // The generic synthetic message mentions none of its option's words, so feedback_drift is checked separately below.
+  assert.deepEqual(extraDefects(clean, EXTRA_RULES).filter((defect) => defect !== "short_reason" && !defect.startsWith("feedback_drift")), []);
   const opening = synthetic("Grant the role on the project", ["Agreed; bind it at the folder", "Agreed; assign it to the bucket", "Agreed; use the editor role"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
   assert.ok(extraDefects(opening, ["shared_opening"]).includes("shared_opening"));
   const mismatch = synthetic("Use the invoice analyzer", ["Use the receipt analyzer", "Use a layout model", "Use a read model"], ["An invoice analyzer extracts the wrong fields for this kind of document.", GOOD_MESSAGE, GOOD_MESSAGE + " also"]);
@@ -61,6 +63,26 @@ test("detectors fire on synthetic cues and stay quiet on a clean question", () =
   assert.deepEqual(rulesForUnit({ rules: ["caricature_phrase", "short_reason"], ruleUnits: { caricature_phrase: ["X-N01"] } }, "X-N02-B01"), ["short_reason"]);
   const must = synthetic("Grant the role on the project", ["The role must be granted on the folder", "Grant it on the bucket", "Use the editor role"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
   assert.ok(extraDefects(must, ["cue_words_extended"]).includes("cue_word_only_in_distractors"));
+  // Round-5 rules (fourth AI-901 sample): a message left over from a replaced option, exam meta-comments, unit motif families.
+  const drift = synthetic("Information kept between turns", ["The number of messages a user may send per minute", "The agent's tool list", "The reply token cap"], ["A color theme is a display preference of the interface; agent state is information carried across turns so later requests make sense.", GOOD_MESSAGE + " tool", GOOD_MESSAGE + " token"]);
+  drift.prompt = "What does state mean for a conversational agent?";
+  assert.ok(extraDefects(drift, ["feedback_drift"]).includes("feedback_drift:B"));
+  const onTopic = synthetic("Information kept between turns", ["The number of messages a user may send per minute", "The agent's tool list", "The reply token cap"], ["A message rate limit is a usage quota; agent state is information carried across turns so later requests make sense.", "The tool list is configuration, not what the agent remembers between turns.", "A reply token cap is a generation setting, not state."]);
+  onTopic.prompt = drift.prompt;
+  assert.deepEqual(extraDefects(onTopic, ["feedback_drift"]), []);
+  const meta = synthetic("Grant the role on the project", ["Bind it at the folder level", "Assign it to the bucket", "Use the basic editor role"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  meta.feedback.details = { boundaryOrTradeoff: "Expect questions to test selection, not parameter tuning." };
+  assert.ok(extraDefects(meta, ["exam_meta"]).includes("exam_meta"));
+  assert.deepEqual(extraDefects(clean, ["exam_meta"]), []);
+  const motifQuestions = [1, 2, 3].map((index) => ({ ...synthetic("Name an owner who reviews the flagged cases", [`Let the model vendor handle case ${index}`, `Check the bucket ${index}`, `Use the editor role ${index}`], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]), questionId: `synthetic-01${index}`, prompt: "Who reviews the flagged cases?" }));
+  assert.ok(extraDefects(motifQuestions[0], ["distractor_motif"], new Map(), buildMotifIndex(motifQuestions)).includes("distractor_motif"));
+  assert.deepEqual(extraDefects(motifQuestions[0], ["distractor_motif"], new Map(), buildMotifIndex(motifQuestions.slice(0, 2))), []);
+  // Round-6 rule (fifth AI-901 sample): >= 2 distractors announce their own failure while the key does not.
+  const marked = synthetic("Review flagged alerts and tune the threshold", ["Detections are exact in clear photos", "Discard low scores and skip the review", "Use a larger camera sensor"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  marked.prompt = "Which statement about detections is realistic?";
+  assert.ok(extraDefects(marked, ["failure_marker"]).includes("failure_marker"));
+  assert.deepEqual(extraDefects({ ...marked, prompt: "Detections are never exact. Which step should the team skip?" }, ["failure_marker"]), []);
+  assert.deepEqual(extraDefects(clean, ["failure_marker"]), []);
   const selfRefuting = synthetic("Read the job log, then rerun the failed copy", ["Rerun the copy without reading the job log", "Raise the copy bandwidth cap", "Recreate the destination container"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
   selfRefuting.prompt = "A copy job failed.";
   assert.ok(extraDefects(selfRefuting, ["self_refuting_phrase"]).includes("self_refuting_phrase"));
@@ -97,6 +119,7 @@ for (const name of ratchetFiles) {
   const bank = await loadBank(bankId);
   const indexes = buildIndexes(bank);
   const templateIndex = buildTemplateIndex(bank);
+  const motifIndex = buildMotifIndex(bank);
 
   test(`${bankId}: ratchet file is well formed and units exist`, () => {
     assert.equal(bankId, name.replace(/\.json$/u, ""), "file name equals bankId");
@@ -121,7 +144,7 @@ for (const name of ratchetFiles) {
     test(`${bankId} ${unit}: no authoring cue in any question`, () => {
       const failures = [];
       for (const question of unitQuestions.filter(isSingle)) {
-        const defects = [...questionDefects(question, indexes), ...extraDefects(question, rulesForUnit(spec, unit), templateIndex)];
+        const defects = [...questionDefects(question, indexes), ...extraDefects(question, rulesForUnit(spec, unit), templateIndex, motifIndex)];
         if (defects.length) failures.push(`${question.questionId}: ${defects.join(", ")}`);
       }
       assert.deepEqual(failures, [], `${unit}: ${failures.length} question(s) with cues`);

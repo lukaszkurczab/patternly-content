@@ -168,7 +168,9 @@ test("P02: seven Q001 scenarios, accepted decisions and explanations agree witho
     assert.doesNotMatch(JSON.stringify({ prompt: question.prompt, constraints: question.constraints, optionText, reason }), /auditable by a reviewer/i);
     assert.doesNotMatch(JSON.stringify(question.constraints), /Primary mental unit|Choose one answer/i);
   }
-  assert.match(bank.byId.get("AI901-N01-B10-Q101").prompt, /Representative batch measurements show that the smallest candidate also has the lowest resource cost/i);
+  // 2026-12-05 (round 3): the stem no longer hands over the answer (which candidate is cheapest); it keeps the cost objective.
+  assert.match(bank.byId.get("AI901-N01-B10-Q101").prompt, /must minimize resource cost/i);
+  assert.doesNotMatch(bank.byId.get("AI901-N01-B10-Q101").prompt, /smallest candidate also has the lowest resource cost/i);
 });
 
 test("P03: Q007 states its symptom and keeps its diagnostic decision; each old Q010 is replaced by a fresh Q014 decision identity", () => {

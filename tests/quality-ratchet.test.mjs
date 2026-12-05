@@ -3,13 +3,13 @@
 // The ratchet only prevents regressions; it does not replace reading the questions.
 // File format: {"bankId": "<track dir>", "units": ["<mentalUnitId>", ...], "rules": [optional extra rules]}  (a unit entry also matches "<entry>-..." ids).
 // Extra rules are opt-in per bank: shared_opening, feedback_mismatch, stock_distractor, short_reason, cue_words_extended,
-// distractor_template, caricature_phrase. Optional "ruleUnits": {"<rule>": ["<unit prefix>", ...]} limits a rule to some units
+// distractor_template, caricature_phrase, self_refuting_phrase, sequence_cue, padding_tail, repeated_motif. Optional "ruleUnits": {"<rule>": ["<unit prefix>", ...]} limits a rule to some units
 // while a bank is being cleaned node by node (a rule without an entry applies to every unit).
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
-import { EXTRA_RULES, LIMITS, ROOT, buildIndexes, buildMotifIndex, buildTemplateIndex, extraDefects, isSingle, keyShares, loadBank, questionDefects, rulesForUnit } from "./helpers/quality-ratchet-detectors.mjs";
+import { EXTRA_RULES, LIMITS, ROOT, buildIndexes, buildMotifIndex, isBareProductName, buildTemplateIndex, extraDefects, isSingle, keyShares, loadBank, questionDefects, rulesForUnit } from "./helpers/quality-ratchet-detectors.mjs";
 
 const RATCHET_DIR = path.join(ROOT, "config", "quality-ratchet");
 
@@ -73,9 +73,35 @@ test("detectors fire on synthetic cues and stay quiet on a clean question", () =
   meta.feedback.details = { boundaryOrTradeoff: "Expect questions to test selection, not parameter tuning." };
   assert.ok(extraDefects(meta, ["exam_meta"]).includes("exam_meta"));
   assert.deepEqual(extraDefects(clean, ["exam_meta"]), []);
-  const motif = [1, 2, 3].map((index) => ({ ...synthetic("Name an owner who reviews the flagged cases", [`Let the model vendor handle case ${index}`, `Check the bucket ${index}`, `Use the editor role ${index}`], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]), questionId: `synthetic-01${index}`, prompt: "Who reviews the flagged cases?" }));
-  assert.ok(extraDefects(motif[0], ["distractor_motif"], new Map(), buildMotifIndex(motif)).includes("distractor_motif"));
-  assert.deepEqual(extraDefects(motif[0], ["distractor_motif"], new Map(), buildMotifIndex(motif.slice(0, 2))), []);
+  const motifQuestions = [1, 2, 3].map((index) => ({ ...synthetic("Name an owner who reviews the flagged cases", [`Let the model vendor handle case ${index}`, `Check the bucket ${index}`, `Use the editor role ${index}`], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]), questionId: `synthetic-01${index}`, prompt: "Who reviews the flagged cases?" }));
+  assert.ok(extraDefects(motifQuestions[0], ["distractor_motif"], new Map(), buildMotifIndex(motifQuestions)).includes("distractor_motif"));
+  assert.deepEqual(extraDefects(motifQuestions[0], ["distractor_motif"], new Map(), buildMotifIndex(motifQuestions.slice(0, 2))), []);
+  const selfRefuting = synthetic("Read the job log, then rerun the failed copy", ["Rerun the copy without reading the job log", "Raise the copy bandwidth cap", "Recreate the destination container"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  selfRefuting.prompt = "A copy job failed.";
+  assert.ok(extraDefects(selfRefuting, ["self_refuting_phrase"]).includes("self_refuting_phrase"));
+  assert.deepEqual(extraDefects(clean, ["self_refuting_phrase", "padding_tail", "repeated_motif"]), []);
+  const sequence = synthetic("Create the vault, enable protection, run a backup, then verify the restore point", ["Create the vault and run a backup", "Enable protection on the VM", "Run a backup from the VM blade"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  sequence.prompt = "What sequence protects the VM?";
+  assert.deepEqual(extraDefects(sequence, ["sequence_cue"]), ["sequence_cue:steps", "sequence_cue:verify"]);
+  const balanced = synthetic("Create the vault, enable protection, run a backup, then verify the restore point", ["Enable protection, create the vault, run a backup, then verify the restore point", "Create the vault, run a backup, enable protection, then confirm the job", "Create the vault, enable protection, skip the first backup, then review the policy"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  balanced.prompt = "What sequence protects the VM?";
+  assert.deepEqual(extraDefects(balanced, ["sequence_cue"]), []);
+  const padded = synthetic("Grant the role on the project", ["Grant it on the bucket, and then move on to the next change in the backlog", "Grant it on the folder", "Use the editor role"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  assert.ok(extraDefects(padded, ["padding_tail"]).includes("padding_tail"));
+  const motif = synthetic("Read the extension status on the VM", ["Resize the VM so that the extension has more memory", "Reinstall the agent", "Restart the VM"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  motif.prompt = "An extension failed to install.";
+  assert.deepEqual(extraDefects(motif, ["repeated_motif"]), ["repeated_motif:resize"]);
+});
+
+test("repeated bare product names are allowed only when the key is also a bare product name", () => {
+  assert.ok(isBareProductName("Cloud Run services") && isBareProductName("A GKE Standard cluster") && isBareProductName("Compute Engine MIGs"));
+  assert.ok(!isBareProductName("Use Cloud Run services") && !isBareProductName("Compute Engine with startup scripts") && !isBareProductName("Cloud Run services.") && !isBareProductName("A managed instance group"));
+  const product = (id, key) => ({ ...synthetic(key, ["Cloud Run services", "Compute Engine MIGs", "GKE Autopilot"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]), questionId: id });
+  const bank = [product("p-1", "GKE Standard"), product("p-2", "App Engine standard"), product("p-3", "Cloud Run jobs")];
+  const indexes = buildIndexes(bank);
+  assert.ok(!questionDefects(bank[0], indexes).includes("repeated_distractor"));
+  const sentenceKey = product("p-4", "Run the API on GKE Standard");
+  assert.ok(questionDefects(sentenceKey, buildIndexes([...bank, sentenceKey])).includes("repeated_distractor"));
 });
 
 for (const name of ratchetFiles) {

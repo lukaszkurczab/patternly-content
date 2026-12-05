@@ -60,6 +60,20 @@ export function buildIndexes(questions) {
   return { exact, stock };
 }
 
+// Bare Google Cloud product name (e.g. "Cloud Run services", "A GKE Standard cluster"): <= 4 words, no final punctuation,
+// names a product, and every other word is capitalised (part of the name) or a product-shape noun. A repeated distractor of
+// this form is not a defect when the key has the same form ("which product?" questions reuse product names by design).
+// Keep in step with bare_product in scripts/content-audit/cert-quality/fl.py.
+const GCP_PRODUCT = /\b(Cloud|Compute Engine|App Engine|GKE|Google Kubernetes Engine|Kubernetes Engine|BigQuery|Spanner|Firestore|Bigtable|Pub\/Sub|Dataflow|Dataproc|Memorystore|Filestore|AlloyDB|Artifact Registry|Batch|Vertex AI|Eventarc|Workflows|Persistent Disk|Hyperdisk|Local SSD|Secret Manager)\b/u;
+const SHAPE_WORDS = new Set("a an service services job jobs function functions cluster clusters pool pools group groups instance instances task tasks node nodes worker standard flexible mode".split(" "));
+const NOT_NAME = new Set("use deploy create run migrate enable configure set add grant move store keep put choose select build".split(" "));
+export function isBareProductName(text) {
+  const trimmed = text.trim();
+  const list = words(trimmed);
+  if (list.length < 1 || list.length > 4 || /[.?!;:,]$/u.test(trimmed) || !GCP_PRODUCT.test(trimmed) || NOT_NAME.has(list[0].toLowerCase())) return false;
+  return list.every((word) => /^[A-Z0-9]/u.test(word) || SHAPE_WORDS.has(word.toLowerCase()));
+}
+
 /** Per-question defects; the ids are shared with fl.py where a detector exists there. */
 export function questionDefects(question, indexes) {
   const defects = [];
@@ -73,7 +87,8 @@ export function questionDefects(question, indexes) {
   if (wrong.some((option) => [...cueSet(option.text)].some((cue) => !keyCues.has(cue)))) defects.push("cue_word_only_in_distractors");
   const prefixes = wrong.map((option) => words(norm(option.text)).slice(0, 3).join(" "));
   if (new Set(prefixes).size < prefixes.length) defects.push("shared_prefix");
-  if (wrong.some((option) => (indexes.exact.get(norm(option.text))?.size ?? 0) >= LIMITS.repeatedQuestions)) defects.push("repeated_distractor");
+  const productQuestion = isBareProductName(key.text);
+  if (wrong.some((option) => (indexes.exact.get(norm(option.text))?.size ?? 0) >= LIMITS.repeatedQuestions && !(productQuestion && isBareProductName(option.text)))) defects.push("repeated_distractor");
   if (wrong.some((option) => (indexes.stock.get(words(norm(option.text)).slice(0, 5).join(" "))?.size ?? 0) > LIMITS.stockQuestions)) defects.push("stock_phrase");
   if (new Set(options.map((option) => norm(option.text))).size < options.length) defects.push("duplicate_options");
   const messages = new Map((question.feedback?.messages ?? []).map((message) => [message.targetId, message.text]));
@@ -84,7 +99,7 @@ export function questionDefects(question, indexes) {
 }
 
 // Opt-in rules (listed in a ratchet file as "rules": [...]) added after the second AI-901 sample (2026-12-05).
-export const EXTRA_RULES = ["shared_opening", "feedback_mismatch", "stock_distractor", "short_reason", "cue_words_extended", "distractor_template", "caricature_phrase", "feedback_drift", "exam_meta", "distractor_motif"];
+export const EXTRA_RULES = ["shared_opening", "feedback_mismatch", "stock_distractor", "short_reason", "cue_words_extended", "distractor_template", "caricature_phrase", "self_refuting_phrase", "sequence_cue", "padding_tail", "repeated_motif", "feedback_drift", "exam_meta", "distractor_motif"];
 const ARTICLES = new Set(["a", "an", "the"]);
 const firstWord = (text) => (words(text.toLowerCase())[0] ?? "").replace(/[^a-z0-9]/gu, "");
 // Narrow groups of sibling nouns (the modality groups of flags.py were too noisy): "receipt" option, "invoice" message.
@@ -125,6 +140,44 @@ const grams = (text, size = 4) => {
   const list = (text.toLowerCase().match(/[a-z0-9]+/gu) ?? []).filter((word) => !STOP.has(word));
   return new Set(list.slice(0, Math.max(0, list.length - size + 1)).map((_, index) => list.slice(index, index + size).join(" ")));
 };
+
+// Rules added after the first AZ-104 sample of 300 (2026-12-05).
+// self_refuting_phrase: a distractor announces its own flaw ("without checking", "assume", "and hope", "ignore", "by hand").
+export const SELF_REFUTING = [
+  /\bwithout (first )?(checking|reading|looking|reviewing|inventorying|considering|testing|verifying|confirming|validating|investigating|understanding|asking)\b/iu,
+  /\bassum(e|es|ing)\b/iu,
+  /\b(and|then) hope\b|\bhoping\b|\bhope (that|it|the)\b/iu,
+  /\bignor(e|es|ing)\b/iu,
+  /\bby hand\b/iu,
+  /\bnobody (watches|reads|checks|monitors|looks)\b/iu,
+  /\b(and|then) (expect|trust) (it|that|the)\b/iu,
+  /\bjust in case\b|\bto be safe\b|\bwhatever (it|the|its)\b/iu,
+];
+// sequence_cue: in a stem about order or sequence, the key has more steps than every distractor, or it alone ends with "then verify".
+const SEQUENCE_STEM = /\b(sequence|order(ed)? of|in which order|what order|correct order|steps?)\b/iu;
+const VERIFY_TAIL = /\b(then|and|before|after) (verify|validate|confirm|test|monitor|check|review)\w*\b[^,;]*\.?$/iu;
+export const stepCount = (text) => text.split(/[,;]\s*|\s+then\s+|\s+and then\s+/u).filter((part) => part.trim()).length;
+// padding_tail: a clause glued on to even out option lengths.
+export const PADDING_TAILS = [
+  /\bmove on to the next\b/iu,
+  /\bnext change in the backlog\b/iu,
+  /\b(after|following) a nightly check\b/iu,
+  /\b(check|review) the result in the activity log afterwards\b/iu,
+  /\bat once\.?$/iu,
+  /\bbefore changing anything else\b/iu,
+  /\bfor future (image )?builds\b/iu,
+  /\b(afterwards|later on|from then on|next time)\.?$/iu,
+  /\band (then )?(see|wait and see|watch) (what|whether|if)\b/iu,
+];
+// repeated_motif: stock AZ-104 distractor ideas (resize, move to another resource group, redeploy, backup redundancy or policy frequency)
+// used where the stem and key are not about them.
+export const MOTIFS = [
+  ["resize", /\bresiz(e|es|ed|ing)\b|\blarger (vm )?size\b|\bbigger (vm )?size\b/iu, /\b(resiz|size|sku|vcpu)/iu],
+  ["move_rg", /\bmov(e|es|ing) (it|them|the [\w -]{1,40}?) (in)?to (another|a new|a different|a separate) resource group\b/iu, /\b(move|moving|moved)\b/iu],
+  ["redeploy", /\bredeploy(s|ing|ed)?\b/iu, /\bredeploy/iu],
+  ["backup_redundancy", /\b(LRS|GRS|ZRS|vault redundancy|storage redundancy)\b/iu, /\b(LRS|GRS|ZRS|redundan|cross[- ]region restore|secondary region)/iu],
+  ["policy_frequency", /\b(backup|policy) (frequency|schedule)\b|\b(daily|weekly|hourly) (backup )?polic(y|ies)\b/iu, /\b(frequen|schedul|daily|weekly|hourly|retention|RPO)/iu],
+];
 
 /** Bank-wide template index for distractor_template: template id -> set of question ids that use it as a distractor. */
 export function buildTemplateIndex(questions) {
@@ -258,6 +311,25 @@ export function extraDefects(question, rules = [], templateIndex = new Map(), mo
   }
   if (rules.includes("exam_meta") && explanationTexts(question).some((text) => EXAM_META.test(text))) defects.push("exam_meta");
   if (rules.includes("distractor_motif") && motifsOf(question).some((motif) => (motifIndex.get(`${question.mentalUnitId} ${motif}`)?.size ?? 0) >= LIMITS.repeatedQuestions)) defects.push("distractor_motif");
+  if (rules.includes("self_refuting_phrase")) {
+    const context = `${question.prompt ?? ""} ${key.text}`;
+    if (wrong.some((option) => SELF_REFUTING.some((pattern) => pattern.test(option.text) && !pattern.test(context)))) defects.push("self_refuting_phrase");
+  }
+  if (rules.includes("sequence_cue") && SEQUENCE_STEM.test(question.prompt ?? "")) {
+    const keySteps = stepCount(key.text);
+    const verifyOnlyKey = VERIFY_TAIL.test(key.text) && !wrong.some((option) => VERIFY_TAIL.test(option.text));
+    if (keySteps >= 3 && wrong.every((option) => stepCount(option.text) < keySteps)) defects.push("sequence_cue:steps");
+    if (verifyOnlyKey) defects.push("sequence_cue:verify");
+  }
+  if (rules.includes("padding_tail")) {
+    const context = `${question.prompt ?? ""} ${key.text}`;
+    if (wrong.some((option) => PADDING_TAILS.some((pattern) => pattern.test(option.text) && !pattern.test(context)))) defects.push("padding_tail");
+  }
+  if (rules.includes("repeated_motif")) {
+    const context = `${question.prompt ?? ""} ${key.text}`;
+    for (const [name, pattern, exempt] of MOTIFS) if (wrong.some((option) => pattern.test(option.text)) && !exempt.test(context)) defects.push(`repeated_motif:${name}`);
+  }
+
   return [...new Set(defects)];
 }
 

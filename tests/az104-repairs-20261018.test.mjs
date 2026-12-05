@@ -135,7 +135,7 @@ test("the three reviewed option sets avoid answer-length cues and remain one-dec
   assert.match(subnet.prompt, /peered VNet/i);
   assert.match(subnet.prompt, /new address-space range/i);
   assert.match(option(subnet, "A").text, /connected prefixes, add a nonoverlapping VNet range and subnet/i);
-  assert.match(option(subnet, "B").text, /only this VNet’s existing subnets, add a range and subnet/i);
+  assert.match(option(subnet, "B").text, /this VNet’s own subnets, add a range and subnet/i);
   assert.match(wrongFeedback(subnet, "B").text, /checked against connected prefixes/i);
   assert.match(option(subnet, "C").text, /before attaching security and routes/i);
   assert.match(option(subnet, "D").text, /\/25 for the initial 120 instances/i);

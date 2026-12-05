@@ -1,0 +1,69 @@
+// AI-901 round 7 (2026-12-05): full manual read of all 752 questions after the sixth independent 300-question sample.
+// Wording-only repairs (same question ids): sample defects, scan hits, "to verify" items and defects found while reading.
+import assert from "node:assert/strict";
+import test from "node:test";
+import { scoreQuestion, validateQuestion } from "../scripts/content/question-contract.mjs";
+import { loadCurrentQuestionBank } from "./helpers/current-question-bank.mjs";
+import { hasFailureMarkerCue, hasGrammarFormCue } from "./helpers/quality-ratchet-detectors.mjs";
+
+const bank = await loadCurrentQuestionBank("microsoft-azure-ai-fundamentals-ai-901");
+const get = (id) => {
+  const question = bank.byId.get(id);
+  assert.ok(question, `${id} exists`);
+  return question;
+};
+const text = (question, optionId) => question.interaction.options.find((candidate) => candidate.optionId === optionId).text;
+const message = (question, optionId) => question.feedback.messages.find((candidate) => candidate.targetId === optionId).text;
+const wrong = (question) => question.interaction.options.filter(({ optionId }) => optionId !== question.answer.optionId);
+
+const REPAIRED = [
+  "N01-B01-Q019", "N01-B01-Q020", "N01-B01-Q021", "N01-B01-Q022", "N01-B02-Q019", "N01-B02-Q020", "N01-B03-Q014", "N01-B03-Q015",
+  "N01-B03-Q019", "N01-B03-Q023", "N01-B03-Q024", "N01-B04-Q014", "N01-B04-Q108", "N01-B05-Q101", "N01-B05-Q103", "N01-B05-Q106",
+  "N01-B05-Q108", "N01-B06-Q014", "N01-B06-Q104", "N01-B06-Q105", "N01-B06-Q112", "N01-B07-Q108", "N01-B07-Q112", "N01-B08-Q106",
+  "N01-B09-Q101", "N01-B09-Q102", "N01-B09-Q105", "N01-B09-Q109", "N01-B10-Q101", "N01-B10-Q102", "N01-B10-Q106", "N01-B10-Q107",
+  "N01-B10-Q108", "N01-B10-Q109", "N01-B10-Q112", "N01-B11-Q014", "N01-B11-Q101", "N01-B12-Q014", "N01-B12-Q101", "N01-B12-Q106",
+  "N01-B12-Q107", "N01-B12-Q108", "N05-B04-Q109",
+  "N02-B01-Q106", "N02-B01-Q113", "N02-B02-Q104", "N02-B02-Q106", "N02-B02-Q109", "N02-B02-Q110", "N02-B02-Q111", "N02-B03-Q101",
+  "N02-B03-Q104", "N02-B03-Q106", "N02-B03-Q108", "N02-B03-Q109", "N02-B04-Q107", "N02-B05-Q109", "N02-B05-Q113", "N02-B06-Q111",
+  "N02-B06-Q112", "N02-B07-Q106", "N02-B07-Q108", "N02-B07-Q109", "N02-B07-Q112", "N02-B08-Q106", "N02-B08-Q109", "N02-B08-Q110",
+  "N02-B08-Q111", "N02-B09-Q104", "N02-B09-Q108", "N02-B09-Q109", "N02-B09-Q110", "N02-B10-Q103", "N02-B10-Q105", "N02-B10-Q106",
+  "N02-B10-Q107", "N02-B10-Q110", "N02-B10-Q112",
+].map((id) => `AI901-${id}`);
+
+test("round 7: repaired questions stay valid, keep one key, and explain each wrong option", () => {
+  for (const id of REPAIRED) {
+    const question = get(id);
+    assert.equal(validateQuestion(question).valid, true, id);
+    const correct = question.interaction.options.filter(({ optionId }) => scoreQuestion(question, { type: "choice_single", optionId }).status === "correct");
+    assert.deepEqual(correct.map(({ optionId }) => optionId), [question.answer.optionId], id);
+    for (const option of wrong(question)) assert.ok(message(question, option.optionId).split(/\s+/u).length >= 8, `${id} ${option.optionId}`);
+    assert.equal(hasFailureMarkerCue(question), false, id);
+    assert.equal(hasGrammarFormCue(question), false, id);
+  }
+});
+
+test("round 7: sixth-sample scan hits no longer announce their own failure", () => {
+  const scan = /\bunreviewed\b|\bunlabell?ed\b|\bwithout (a plan|other checks|individual labels|explaining)\b|\bask customers later\b|\bskip checking\b/iu;
+  for (const id of ["N01-B03-Q015", "N01-B04-Q108", "N01-B05-Q106", "N05-B04-Q109"].map((value) => `AI901-${value}`)) {
+    for (const option of wrong(get(id))) assert.doesNotMatch(option.text, scan, id);
+  }
+});
+
+test("round 7: stems no longer forbid exactly what every distractor does", () => {
+  assert.doesNotMatch(get("AI901-N01-B03-Q023").prompt, /avoid removing posts/iu);
+  assert.doesNotMatch(get("AI901-N01-B09-Q105").prompt, /must answer only/iu);
+});
+
+test("round 7: former twins no longer share a distractor set", () => {
+  const set = (id) => wrong(get(id)).map((option) => option.text).sort().join("|");
+  assert.notEqual(set("AI901-N01-B04-Q101"), set("AI901-N01-B04-Q014"));
+  assert.doesNotMatch(wrong(get("AI901-N01-B05-Q101")).map((option) => option.text).join(" "), /most common user group|fairness metrics and skip/iu);
+  assert.doesNotMatch(wrong(get("AI901-N01-B09-Q101")).map((option) => option.text).join(" "), /^Overfitting|Tokenization,|Latency,/mu);
+});
+
+test("round 7: N02 sample defects and to-verify items are resolved", () => {
+  assert.match(text(get("AI901-N02-B02-Q111"), get("AI901-N02-B02-Q111").answer.optionId), /before patients see/iu);
+  assert.doesNotMatch(wrong(get("AI901-N02-B02-Q109")).map((option) => option.text).join(" "), /too few training epochs/iu);
+  assert.doesNotMatch(wrong(get("AI901-N02-B08-Q109")).map((option) => option.text).join(" "), /skipped|custom model for each guest/iu);
+  assert.doesNotMatch(wrong(get("AI901-N02-B09-Q104")).map((option) => option.text).join(" "), /for later review|without image input/iu);
+});

@@ -3,7 +3,8 @@
 // The ratchet only prevents regressions; it does not replace reading the questions.
 // File format: {"bankId": "<track dir>", "units": ["<mentalUnitId>", ...], "rules": [optional extra rules]}  (a unit entry also matches "<entry>-..." ids).
 // Extra rules are opt-in per bank: shared_opening, feedback_mismatch, stock_distractor, short_reason, cue_words_extended,
-// distractor_template, caricature_phrase, self_refuting_phrase, sequence_cue, padding_tail, repeated_motif. Optional "ruleUnits": {"<rule>": ["<unit prefix>", ...]} limits a rule to some units
+// distractor_template, caricature_phrase, self_refuting_phrase, sequence_cue, padding_tail, repeated_motif, feedback_drift, exam_meta,
+// distractor_motif, failure_marker, grammar_form_cue. Optional "ruleUnits": {"<rule>": ["<unit prefix>", ...]} limits a rule to some units
 // while a bank is being cleaned node by node (a rule without an entry applies to every unit).
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
@@ -76,6 +77,24 @@ test("detectors fire on synthetic cues and stay quiet on a clean question", () =
   const motifQuestions = [1, 2, 3].map((index) => ({ ...synthetic("Name an owner who reviews the flagged cases", [`Let the model vendor handle case ${index}`, `Check the bucket ${index}`, `Use the editor role ${index}`], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]), questionId: `synthetic-01${index}`, prompt: "Who reviews the flagged cases?" }));
   assert.ok(extraDefects(motifQuestions[0], ["distractor_motif"], new Map(), buildMotifIndex(motifQuestions)).includes("distractor_motif"));
   assert.deepEqual(extraDefects(motifQuestions[0], ["distractor_motif"], new Map(), buildMotifIndex(motifQuestions.slice(0, 2))), []);
+  // Round-6 rule (fifth AI-901 sample): >= 2 distractors announce their own failure while the key does not.
+  const marked = synthetic("Review flagged alerts and tune the threshold", ["Detections are exact in clear photos", "Discard low scores and skip the review", "Use a larger camera sensor"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  marked.prompt = "Which statement about detections is realistic?";
+  assert.ok(extraDefects(marked, ["failure_marker"]).includes("failure_marker"));
+  assert.deepEqual(extraDefects({ ...marked, prompt: "Detections are never exact. Which step should the team skip?" }, ["failure_marker"]), []);
+  assert.deepEqual(extraDefects(clean, ["failure_marker"]), []);
+  // Round-7 markers (sixth AI-901 sample): "later" plus "without other checks" now counts as two marked distractors.
+  const later = synthetic("Check purpose and consent, and mask personal details", ["Upload the emails first and ask customers later", "Remove names and then use the emails without other checks", "Confirm the storage region"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  later.prompt = "Which step should come first?";
+  assert.ok(extraDefects(later, ["failure_marker"]).includes("failure_marker"));
+  // grammar_form_cue: the key is the only noun phrase among imperatives (and the reverse); dual-use words need a determiner.
+  const nounKey = synthetic("A retention policy that deletes chats after 30 days", ["Keep chats indefinitely", "Encrypt the chats at rest", "Anonymize the chats weekly"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  assert.ok(extraDefects(nounKey, ["grammar_form_cue"]).includes("grammar_form_cue"));
+  const verbKey = synthetic("Ground it in the real policy", ["A larger model", "Examples of good replies", "A disclaimer under each answer"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  assert.ok(extraDefects(verbKey, ["grammar_form_cue"]).includes("grammar_form_cue"));
+  const adjective = synthetic("Lower latency and cost for a narrow task", ["Answers to open-ended questions", "The newest world knowledge", "Better free-form chat"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  assert.deepEqual(extraDefects(adjective, ["grammar_form_cue"]), []);
+  assert.deepEqual(extraDefects(clean, ["grammar_form_cue"]), []);
   const selfRefuting = synthetic("Read the job log, then rerun the failed copy", ["Rerun the copy without reading the job log", "Raise the copy bandwidth cap", "Recreate the destination container"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
   selfRefuting.prompt = "A copy job failed.";
   assert.ok(extraDefects(selfRefuting, ["self_refuting_phrase"]).includes("self_refuting_phrase"));
@@ -88,6 +107,11 @@ test("detectors fire on synthetic cues and stay quiet on a clean question", () =
   assert.deepEqual(extraDefects(balanced, ["sequence_cue"]), []);
   const padded = synthetic("Grant the role on the project", ["Grant it on the bucket, and then move on to the next change in the backlog", "Grant it on the folder", "Use the editor role"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
   assert.ok(extraDefects(padded, ["padding_tail"]).includes("padding_tail"));
+  // Natural endings are not padding: only the explicit glued tails count.
+  const natural = synthetic("Grant the role on the project", ["Grant it on the bucket and remove the old assignment afterwards.", "Change the default tier and expect the blob to move at once.", "Issue the token so the operator can reuse it later on."], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  assert.deepEqual(extraDefects(natural, ["padding_tail"]), []);
+  const nightly = synthetic("Grant the role on the project", ["Grant it on the folder, and move the app after a nightly check", "Grant it on the bucket", "Use the editor role"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  assert.ok(extraDefects(nightly, ["padding_tail"]).includes("padding_tail"));
   const motif = synthetic("Read the extension status on the VM", ["Resize the VM so that the extension has more memory", "Reinstall the agent", "Restart the VM"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
   motif.prompt = "An extension failed to install.";
   assert.deepEqual(extraDefects(motif, ["repeated_motif"]), ["repeated_motif:resize"]);

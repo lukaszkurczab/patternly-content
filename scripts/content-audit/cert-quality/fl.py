@@ -24,7 +24,7 @@ Combines flags.py with the rules a rule-only scan used to miss (see the AI-901 i
                       (a product or resource name such as 'Compute Engine' or 'service account' counts as one word)
   failure_marker      >= 2 distractors announce their own failure ('without review', 'skip', 'later', 'full access', 'exact', 'same'...)
                       while the key has no such marker; markers used by the stem do not count (round 6; 'exact', 'safely', 'same'
-                      also join the absolute_multi word list for the round-4 banks)
+                      also join the absolute_multi word list; on by default for AI-901 only, FL_ROUND6=0/1 overrides)
 Unit metric (python3 fl.py share): share of questions whose key is the longest / shortest option (target <= 30%).
 Usage (QROOT=<checkout root> to scan another worktree; default is this checkout):
   python3 fl.py scan [unit-prefix ...]       per-unit counts and total
@@ -41,10 +41,12 @@ TRACK=os.environ.get('TRACK','google-cloud-associate-cloud-engineer')  # e.g. TR
 # Round-3 extras are on by default for banks other than GCP ACE (keeps the GCP metric comparable); FL_ROUND3=0/1 overrides.
 ROUND3=os.environ.get('FL_ROUND3','0' if TRACK=='google-cloud-associate-cloud-engineer' else '1')=='1'
 ROUND4=os.environ.get('FL_ROUND4','1' if TRACK in ('microsoft-azure-ai-fundamentals-ai-901','google-cloud-associate-cloud-engineer') else '0')=='1'
+# Round-6 additions (failure_marker, wider absolute words) follow the banks that opted in; FL_ROUND6=0/1 overrides.
+ROUND6=os.environ.get('FL_ROUND6','1' if TRACK=='microsoft-azure-ai-fundamentals-ai-901' else '0')=='1'
 def unit_of(q): return q['mentalUnitId'].split('-',1)[1]
 ABS_WORDS=re.compile(r"\b(always|never|every|only|any|all|none|no|entirely|completely|automatically|guarantee[sd]?|impossible|cannot|must)\b",re.I)
 # Round 6 (2026-12-05, fifth AI-901 sample): 'exact', 'safely' and 'same' stood in distractors only; added for the round-4 banks.
-if ROUND4: ABS_WORDS=re.compile(ABS_WORDS.pattern[:-4]+r"|exact|exactly|safely|same)\b",re.I)
+if ROUND6: ABS_WORDS=re.compile(ABS_WORDS.pattern[:-4]+r"|exact|exactly|safely|same)\b",re.I)
 def norm(t): return re.sub(r'\s+',' ',t.strip().lower().rstrip('.'))
 def term(t): return t.strip()[-1:] if t.strip()[-1:] in '.?!;' else ''
 def repeated_index(qs):
@@ -151,7 +153,7 @@ def round4(q,tidx):
     key,wrong=kw(q); ctx=q['prompt']+' '+key
     if any(p.search(w) and not p.search(ctx) for w in wrong for p in CARICATURE): f.add('caricature_phrase')
     if template_ids(q)&set(tidx): f.add('distractor_template')
-    if failure_marker(q): f.add('failure_marker')
+    if ROUND6 and failure_marker(q): f.add('failure_marker')
     return f
 def share(qs):
     by=defaultdict(lambda:[0,0,0])

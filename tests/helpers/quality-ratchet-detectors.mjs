@@ -99,7 +99,7 @@ export function questionDefects(question, indexes) {
 }
 
 // Opt-in rules (listed in a ratchet file as "rules": [...]) added after the second AI-901 sample (2026-12-05).
-export const EXTRA_RULES = ["shared_opening", "feedback_mismatch", "stock_distractor", "short_reason", "cue_words_extended", "distractor_template", "caricature_phrase", "self_refuting_phrase", "sequence_cue", "padding_tail", "repeated_motif", "feedback_drift", "exam_meta", "distractor_motif", "failure_marker"];
+export const EXTRA_RULES = ["shared_opening", "feedback_mismatch", "stock_distractor", "short_reason", "cue_words_extended", "distractor_template", "caricature_phrase", "self_refuting_phrase", "sequence_cue", "padding_tail", "repeated_motif", "feedback_drift", "exam_meta", "distractor_motif", "failure_marker", "grammar_form_cue"];
 const ARTICLES = new Set(["a", "an", "the"]);
 const firstWord = (text) => (words(text.toLowerCase())[0] ?? "").replace(/[^a-z0-9]/gu, "");
 // Narrow groups of sibling nouns (the modality groups of flags.py were too noisy): "receipt" option, "invoice" message.
@@ -265,13 +265,37 @@ export function buildMotifIndex(questions) {
 // failure_marker (fifth AI-901 sample of 300, 2026-12-05): >= 2 distractors carry a phrase that announces the option fails
 // ("without review", "skip", "later", "no other controls", "full access", "and hope") or an absolute ("exact", "safely",
 // "same"), while the key carries none. A marker that the stem itself uses does not count.
-export const FAILURE_MARKERS = /\bwithout (review|reviewing|checking|comparing|testing)\b|\bskip(s|ped|ping)?\b|\blater\b|\bafter launch\b|\bno other controls?\b|\bfull access\b|\bexact(ly)?\b|\bsafely\b|\bsame\b|\bignor(e|es|ed|ing)\b|\bassum(e|es|ed|ing)\b|\bby hand\b|\band hope\b/giu;
+// Round 7 (sixth AI-901 sample, 2026-12-05): also "unreviewed", "unlabeled", "without a plan / other checks / individual labels",
+// "as given" and "trust that". "...ask customers later" passed before because the second marked distractor said
+// "without other checks", which the old "without (review|checking...)" form did not match.
+export const FAILURE_MARKERS = /\bwithout (a |any |other |individual )?(review|reviewing|reviews|checks?|checking|comparing|testing|plans?|labels?|labeling)\b|\bunreviewed\b|\bunlabell?ed\b|\bas given\b|\btrust(s|ed|ing)? that\b|\bskip(s|ped|ping)?\b|\blater\b|\bafter launch\b|\bno other controls?\b|\bfull access\b|\bexact(ly)?\b|\bsafely\b|\bsame\b|\bignor(e|es|ed|ing)\b|\bassum(e|es|ed|ing)\b|\bby hand\b|\band hope\b/giu;
 export const failureMarkers = (text = "") => new Set([...text.matchAll(FAILURE_MARKERS)].map((match) => match[0].toLowerCase()));
 export function hasFailureMarkerCue(question) {
   const { key, wrong } = split(question);
   const stem = failureMarkers(question.prompt);
   if (failureMarkers(key.text).size) return false;
   return wrong.filter((option) => [...failureMarkers(option.text)].some((marker) => !stem.has(marker))).length >= 2;
+}
+
+// grammar_form_cue (sixth AI-901 sample, 2026-12-05): the key is the only noun phrase among options that open with an
+// imperative verb, or the only imperative among noun phrases ("A retention policy that..." vs "Keep / Encrypt / Anonymize...").
+// Words that are also nouns or adjectives ("Lower latency", "Batch transcription", "Flag low-confidence cases") are ambiguous
+// unless a determiner follows; a question with an ambiguous opening is not judged.
+const IMPERATIVES = new Set("use ask add keep compare switch send show run choose raise remove store treat rely read retry fine-tune pick increase let move tell check assign encrypt have retrain shorten write create put give set turn assume generate make delete convert wait transcribe define allow translate split regenerate evaluate describe repeat require disclose fill reject poll include restart redact rewrite deploy copy strip validate confirm resend re-run discard submit provide auto-approve classify train collect retrieve restrict place trim drop redeploy clarify mention offer disable infer upload say resize encode replace optimize ignore build stop combine insert improve analyze share start enable summarize monitor obfuscate anonymize sort leave refuse attach inspect load try find render recalibrate release reuse instruct restore attribute hold sharpen continue recommend withhold abstain decline auto-remove grant serve identify explain follow respond provision reevaluate obtain verify locate look decide protect approve rebuild extend simplify specify tokenize correct pause calibrate get prefer open configure do parse separate ship download decode rename bind publish hard-code wrap escalate".split(" "));
+const DUAL_USE = new Set("lower batch back test record log mask label cache report review search return answer match count display flag queue segment spot map fix track change update support limit name state list hash close estimate export post filter cut call ground trust route apply mark direct echo document process request plan schedule stream index link tag rate score group design scope target sample host access need".split(" "));
+const DETERMINERS = new Set("the a an each every it them its their all this that these those only both your more fewer less one two any its".split(" "));
+function optionForm(text) {
+  const [first = "", second = ""] = words(text.toLowerCase()).map((word) => word.replace(/[^a-z0-9-]/gu, ""));
+  if (IMPERATIVES.has(first)) return "verb";
+  if (DUAL_USE.has(first)) return DETERMINERS.has(second) ? "verb" : "ambiguous";
+  return "noun";
+}
+export function hasGrammarFormCue(question) {
+  const { key, wrong } = split(question);
+  const forms = wrong.map((option) => optionForm(option.text));
+  const keyForm = optionForm(key.text);
+  if (keyForm === "ambiguous" || forms.includes("ambiguous")) return false;
+  return forms.every((form) => form === forms[0]) && keyForm !== forms[0];
 }
 
 /** Extra per-question defects for the rules a bank opts into (templateIndex is needed by distractor_template). */
@@ -325,6 +349,7 @@ export function extraDefects(question, rules = [], templateIndex = new Map(), mo
   if (rules.includes("exam_meta") && explanationTexts(question).some((text) => EXAM_META.test(text))) defects.push("exam_meta");
   if (rules.includes("distractor_motif") && motifsOf(question).some((motif) => (motifIndex.get(`${question.mentalUnitId} ${motif}`)?.size ?? 0) >= LIMITS.repeatedQuestions)) defects.push("distractor_motif");
   if (rules.includes("failure_marker") && hasFailureMarkerCue(question)) defects.push("failure_marker");
+  if (rules.includes("grammar_form_cue") && hasGrammarFormCue(question)) defects.push("grammar_form_cue");
   if (rules.includes("self_refuting_phrase")) {
     const context = `${question.prompt ?? ""} ${key.text}`;
     if (wrong.some((option) => SELF_REFUTING.some((pattern) => pattern.test(option.text) && !pattern.test(context)))) defects.push("self_refuting_phrase");

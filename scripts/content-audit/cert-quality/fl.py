@@ -23,7 +23,9 @@ Combines flags.py with the rules a rule-only scan used to miss (see the AI-901 i
   distractor_template the same paraphrase family or 4 content words in a row are a distractor in >= 3 questions of the bank
   failure_marker      >= 2 distractors announce their own failure ('without review', 'skip', 'later', 'full access', 'exact', 'same'...)
                       while the key has no such marker; markers used by the stem do not count (round 6; 'exact', 'safely', 'same'
-                      also join the absolute_multi word list for the round-4 banks)
+                      also join the absolute_multi word list for the round-4 banks; round 7 adds unreviewed, unlabeled,
+                      'without a plan / other checks', 'as given', 'trust that')
+  grammar_form_cue    round 7: the key is the only noun phrase among imperative options, or the only imperative among noun phrases
 Unit metric (python3 fl.py share): share of questions whose key is the longest / shortest option (target <= 30%).
 Usage (QROOT=<checkout root> to scan another worktree; default is this checkout):
   python3 fl.py scan [unit-prefix ...]       per-unit counts and total
@@ -134,11 +136,25 @@ def template_index(qs):
         for i in template_ids(q): used[i].add(q['questionId'])
     return {i:v for i,v in used.items() if len(v)>=3 and not (i.startswith('gram:') and i[5:] in seen)}
 # Round 6: keep in step with FAILURE_MARKERS / hasFailureMarkerCue in tests/helpers/quality-ratchet-detectors.mjs.
-FAILURE=re.compile(r"\bwithout (review|reviewing|checking|comparing|testing)\b|\bskip(s|ped|ping)?\b|\blater\b|\bafter launch\b|\bno other controls?\b|\bfull access\b|\bexact(ly)?\b|\bsafely\b|\bsame\b|\bignor(e|es|ed|ing)\b|\bassum(e|es|ed|ing)\b|\bby hand\b|\band hope\b",re.I)
+# Round 7 (sixth AI-901 sample): unreviewed, unlabeled, without a plan / other checks / individual labels, as given, trust that.
+FAILURE=re.compile(r"\bwithout (a |any |other |individual )?(review|reviewing|reviews|checks?|checking|comparing|testing|plans?|labels?|labeling)\b|\bunreviewed\b|\bunlabell?ed\b|\bas given\b|\btrust(s|ed|ing)? that\b|\bskip(s|ped|ping)?\b|\blater\b|\bafter launch\b|\bno other controls?\b|\bfull access\b|\bexact(ly)?\b|\bsafely\b|\bsame\b|\bignor(e|es|ed|ing)\b|\bassum(e|es|ed|ing)\b|\bby hand\b|\band hope\b",re.I)
 def fmarks(t): return {m.group(0).lower() for m in FAILURE.finditer(t)}
 def failure_marker(q):
     key,wrong=kw(q); stem=fmarks(q['prompt'])
     return not fmarks(key) and sum(1 for w in wrong if fmarks(w)-stem)>=2
+# Round 7: grammar_form_cue, keep in step with hasGrammarFormCue in tests/helpers/quality-ratchet-detectors.mjs.
+IMPERATIVES=set("use ask add keep compare switch send show run choose raise remove store treat rely read retry fine-tune pick increase let move tell check assign encrypt have retrain shorten write create put give set turn assume generate make delete convert wait transcribe define allow translate split regenerate evaluate describe repeat require disclose fill reject poll include restart redact rewrite deploy copy strip validate confirm resend re-run discard submit provide auto-approve classify train collect retrieve restrict place trim drop redeploy clarify mention offer disable infer upload say resize encode replace optimize ignore build stop combine insert improve analyze share start enable summarize monitor obfuscate anonymize sort leave refuse attach inspect load try find render recalibrate release reuse instruct restore attribute hold sharpen continue recommend withhold abstain decline auto-remove grant serve identify explain follow respond provision reevaluate obtain verify locate look decide protect approve rebuild extend simplify specify tokenize correct pause calibrate get prefer open configure do parse separate ship download decode rename bind publish hard-code wrap escalate".split())
+DUAL_USE=set("lower batch back test record log mask label cache report review search return answer match count display flag queue segment spot map fix track change update support limit name state list hash close estimate export post filter cut call ground trust route apply mark direct echo document process request plan schedule stream index link tag rate score group design scope target sample host access need".split())
+DETERMINERS=set("the a an each every it them its their all this that these those only both your more fewer less one two any".split())
+def form(t):
+    w=[re.sub(r'[^a-z0-9-]','',x) for x in t.lower().split()]+['','']
+    if w[0] in IMPERATIVES: return 'verb'
+    if w[0] in DUAL_USE: return 'verb' if w[1] in DETERMINERS else 'ambiguous'
+    return 'noun'
+def grammar_form_cue(q):
+    key,wrong=kw(q); f=[form(w) for w in wrong]; k=form(key)
+    if k=='ambiguous' or 'ambiguous' in f: return False
+    return len(set(f))==1 and k!=f[0]
 def round4(q,tidx):
     f=set()
     if q['interaction']['type']!='choice_single': return f
@@ -146,6 +162,7 @@ def round4(q,tidx):
     if any(p.search(w) and not p.search(ctx) for w in wrong for p in CARICATURE): f.add('caricature_phrase')
     if template_ids(q)&set(tidx): f.add('distractor_template')
     if failure_marker(q): f.add('failure_marker')
+    if grammar_form_cue(q): f.add('grammar_form_cue')
     return f
 def share(qs):
     by=defaultdict(lambda:[0,0,0])

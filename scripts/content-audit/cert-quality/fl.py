@@ -14,6 +14,7 @@ Combines flags.py with the rules a rule-only scan used to miss (see the AI-901 i
   open with the same two words, key does not), feedback_mismatch (message names receipt while option says invoice, etc.),
   short_reason (reason <= 4 words), plus flags2 (punct_mismatch, length_near, abs2_cue)
   stock_distractor   a distractor names temperature / max tokens / top-p / deployment name while the stem and key do not
+                     (stems that ask about a parameter or setting are exempt)
 Unit metric (python3 fl.py share): share of questions whose key is the longest / shortest option (target <= 30%).
 Usage (QROOT=<checkout root> to scan another worktree; default is this checkout):
   python3 fl.py scan [unit-prefix ...]       per-unit counts and total
@@ -75,7 +76,7 @@ def extra2(q,stock):
     if sum(bool(HEDGE.search(w)) for w in wrong)>=2 and not HEDGE.search(key): f.add('hedge_distractor')
     return f
 def stock_distractor(q):
-    if q['interaction']['type']!='choice_single': return False
+    if q['interaction']['type']!='choice_single' or re.search(r'\b(parameters?|settings?)\b',q['prompt'],re.I): return False
     a=q['answer']['optionId']; o=q['interaction']['options']
     ctx=(q['prompt']+' '+[x['text'] for x in o if x['optionId']==a][0]).lower()
     return any(m.group(0).lower() not in ctx for x in o if x['optionId']!=a for m in STOCK.finditer(x['text']))

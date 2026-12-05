@@ -116,7 +116,8 @@ export function extraDefects(question, rules = []) {
       }
     }
   }
-  if (rules.includes("stock_distractor")) {
+  // Questions that ask about parameters or settings may offer them as distractors.
+  if (rules.includes("stock_distractor") && !/\b(parameters?|settings?)\b/iu.test(question.prompt ?? "")) {
     const context = `${question.prompt ?? ""} ${key.text}`.toLowerCase();
     if (wrong.some((option) => [...option.text.matchAll(STOCK)].some((match) => !context.includes(match[0].toLowerCase())))) defects.push("stock_distractor");
   }

@@ -2,12 +2,14 @@
 // authoring-cue detectors (ported from scripts/content-audit/cert-quality/fl.py and flags.py).
 // The ratchet only prevents regressions; it does not replace reading the questions.
 // File format: {"bankId": "<track dir>", "units": ["<mentalUnitId>", ...], "rules": [optional extra rules]}  (a unit entry also matches "<entry>-..." ids).
-// Extra rules are opt-in per bank: shared_opening, feedback_mismatch, stock_distractor, short_reason, cue_words_extended.
+// Extra rules are opt-in per bank: shared_opening, feedback_mismatch, stock_distractor, short_reason, cue_words_extended,
+// distractor_template, caricature_phrase. Optional "ruleUnits": {"<rule>": ["<unit prefix>", ...]} limits a rule to some units
+// while a bank is being cleaned node by node (a rule without an entry applies to every unit).
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
-import { EXTRA_RULES, LIMITS, ROOT, buildIndexes, extraDefects, isSingle, keyShares, loadBank, questionDefects } from "./helpers/quality-ratchet-detectors.mjs";
+import { EXTRA_RULES, LIMITS, ROOT, buildIndexes, buildTemplateIndex, extraDefects, isSingle, keyShares, loadBank, questionDefects, rulesForUnit } from "./helpers/quality-ratchet-detectors.mjs";
 
 const RATCHET_DIR = path.join(ROOT, "config", "quality-ratchet");
 
@@ -49,6 +51,14 @@ test("detectors fire on synthetic cues and stay quiet on a clean question", () =
   const stock = synthetic("Ground the answers in the policy index", ["Lower the temperature of the model", "Fine-tune the model", "Add more examples"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
   stock.prompt = "Answers ignore the policy.";
   assert.ok(extraDefects(stock, ["stock_distractor"]).includes("stock_distractor"));
+  const caricature = synthetic("Grant the role on the project", ["Hide the audit log so that nobody sees the change", "Grant it on the bucket", "Use the editor role"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  caricature.prompt = "Who may read the data?";
+  assert.ok(extraDefects(caricature, ["caricature_phrase"]).includes("caricature_phrase"));
+  const templated = [1, 2, 3].map((index) => ({ ...synthetic("Grant the role on the project", ["Send the audit logs to several extra services", "Grant it on the bucket", "Use the editor role"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]), questionId: `synthetic-00${index}`, prompt: "Who may read the data?" }));
+  const templateIndex = buildTemplateIndex(templated);
+  assert.ok(extraDefects(templated[0], ["distractor_template"], templateIndex).includes("distractor_template"));
+  assert.deepEqual(extraDefects(templated[0], ["distractor_template"], buildTemplateIndex(templated.slice(0, 2))), []);
+  assert.deepEqual(rulesForUnit({ rules: ["caricature_phrase", "short_reason"], ruleUnits: { caricature_phrase: ["X-N01"] } }, "X-N02-B01"), ["short_reason"]);
   const must = synthetic("Grant the role on the project", ["The role must be granted on the folder", "Grant it on the bucket", "Use the editor role"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
   assert.ok(extraDefects(must, ["cue_words_extended"]).includes("cue_word_only_in_distractors"));
 });
@@ -60,12 +70,14 @@ for (const name of ratchetFiles) {
   const rules = Array.isArray(spec) ? [] : spec.rules ?? [];
   const bank = await loadBank(bankId);
   const indexes = buildIndexes(bank);
+  const templateIndex = buildTemplateIndex(bank);
 
   test(`${bankId}: ratchet file is well formed and units exist`, () => {
     assert.equal(bankId, name.replace(/\.json$/u, ""), "file name equals bankId");
     assert.ok(Array.isArray(units), "units is a list (it may be empty while the bank has no finished unit)");
     assert.equal(new Set(units).size, units.length, "no duplicate units");
     assert.ok(rules.every((rule) => EXTRA_RULES.includes(rule)), `unknown rule in ${rules.join(", ")}`);
+    assert.ok(Object.keys(spec.ruleUnits ?? {}).every((rule) => rules.includes(rule)), "ruleUnits names only listed rules");
     for (const unit of units) {
       assert.ok(bank.some((question) => question.mentalUnitId === unit || question.mentalUnitId.startsWith(`${unit}-`)), `${unit}: no questions found in ${bankId}`);
     }
@@ -83,7 +95,7 @@ for (const name of ratchetFiles) {
     test(`${bankId} ${unit}: no authoring cue in any question`, () => {
       const failures = [];
       for (const question of unitQuestions.filter(isSingle)) {
-        const defects = [...questionDefects(question, indexes), ...extraDefects(question, rules)];
+        const defects = [...questionDefects(question, indexes), ...extraDefects(question, rulesForUnit(spec, unit), templateIndex)];
         if (defects.length) failures.push(`${question.questionId}: ${defects.join(", ")}`);
       }
       assert.deepEqual(failures, [], `${unit}: ${failures.length} question(s) with cues`);

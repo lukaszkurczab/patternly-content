@@ -84,7 +84,7 @@ export function questionDefects(question, indexes) {
 }
 
 // Opt-in rules (listed in a ratchet file as "rules": [...]) added after the second AI-901 sample (2026-12-05).
-export const EXTRA_RULES = ["shared_opening", "feedback_mismatch", "stock_distractor", "short_reason", "cue_words_extended"];
+export const EXTRA_RULES = ["shared_opening", "feedback_mismatch", "stock_distractor", "short_reason", "cue_words_extended", "distractor_template", "caricature_phrase"];
 const ARTICLES = new Set(["a", "an", "the"]);
 const firstWord = (text) => (words(text.toLowerCase())[0] ?? "").replace(/[^a-z0-9]/gu, "");
 // Narrow groups of sibling nouns (the modality groups of flags.py were too noisy): "receipt" option, "invoice" message.
@@ -94,8 +94,73 @@ const CUE_EXTENDED = /\b(must|nor|regardless|required to|free of charge|either)\
 const tokens = (text = "") => new Set(text.toLowerCase().match(/[a-z]+/gu) ?? []);
 const intersect = (left, right) => [...left].filter((item) => right.has(item));
 
-/** Extra per-question defects for the rules a bank opts into. */
-export function extraDefects(question, rules = []) {
+// Rules added after the third AI-901 sample (2026-12-05): caricature distractors a candidate rejects without topic knowledge.
+// caricature_phrase: a distractor proposes hiding, deleting or faking something, or a nonsense mechanism (unless the stem or key uses the same phrase).
+export const CARICATURE = [
+  /\b(quietly|secretly)\b/iu,
+  /\bwithout telling\b/iu,
+  /\bno longer (shown|visible|seen|reported|noticed)\b/iu,
+  /\btime zones?\b/iu,
+  /\b(sounds?|feels?) (more )?(human|like an? (expert|person))\b/iu,
+  /\b(for (a )?backup|backed up)\b/iu,
+  /\b(after|until|once) (the |a )?(customers?|users?|patients?|applicants?|employees?) (complain|report)/iu,
+  /\b(rates?|grades?|scores?) (itself|its own|their own)\b|\bwhich (answer|reply|one) it prefers\b/iu,
+  /\b(hide|hides|hiding|delete|deletes|deleting)\b[^.;]*\bso (that )?/iu,
+  /\b(invent|invents|fabricate|fabricates|pretend|pretends)\b/iu,
+  /\bto reduce (noise|clutter)\b/iu,
+];
+// distractor_template: the same template is a distractor in >= 3 questions of the bank. A template is either a family of
+// paraphrases (below; a question is exempt when its stem or key matches the family's context) or any 4 content words in a
+// row that never occur in a key or stem of the bank.
+export const TEMPLATE_FAMILIES = [
+  ["image_generation", /\b(image[- ]generation|generat\w* (an |new )?(images?|pictures?)|redraws?|redrawing|draws? (a |new )?(pictures?|images?))\b/iu, /\b(image|picture|photo|draw|visual|illustrat)/iu],
+  ["hide", /\b(hide|hides|hiding)\b/iu, /\bhid(e|es|ing|den)\b/iu],
+  ["more_tools_backup", /\b(backup|backed up|more (tools|services))\b/iu, /\b(backup|more tools)\b/iu],
+  ["complaints", /\bcomplain/iu, /\bcomplain/iu],
+  ["boolean_field", /\bboolean\b/iu, /\bboolean\b/iu],
+  ["self_rating", /\b(rates?|grades?|scores?|judges?) (itself|its own|their own)\b|\bwhich (answer|reply|one) it prefers\b/iu, /\bself[- ]/iu],
+];
+const STOP = new Set("a an the of to for and or in on at by with from is are be it its this that so as into each their them they can was were will would should than then your you any all not no".split(" "));
+const grams = (text, size = 4) => {
+  const list = (text.toLowerCase().match(/[a-z0-9]+/gu) ?? []).filter((word) => !STOP.has(word));
+  return new Set(list.slice(0, Math.max(0, list.length - size + 1)).map((_, index) => list.slice(index, index + size).join(" ")));
+};
+
+/** Bank-wide template index for distractor_template: template id -> set of question ids that use it as a distractor. */
+export function buildTemplateIndex(questions) {
+  const seen = new Set();
+  const used = new Map();
+  const add = (id, questionId) => {
+    if (!used.has(id)) used.set(id, new Set());
+    used.get(id).add(questionId);
+  };
+  for (const question of questions.filter(isSingle)) {
+    const { key, wrong } = split(question);
+    for (const gram of [...grams(question.prompt ?? ""), ...grams(key.text)]) seen.add(gram);
+    const context = `${question.prompt ?? ""} ${key.text}`;
+    for (const option of wrong) {
+      for (const gram of grams(option.text)) add(`gram:${gram}`, question.questionId);
+      for (const [name, pattern, exempt] of TEMPLATE_FAMILIES) if (pattern.test(option.text) && !exempt.test(context)) add(`family:${name}`, question.questionId);
+    }
+  }
+  for (const id of [...used.keys()]) if (id.startsWith("gram:") && seen.has(id.slice(5))) used.delete(id);
+  return used;
+}
+
+/** Template ids that the question's distractors share with >= 3 questions of the bank. */
+export function templateHits(question, templateIndex) {
+  const { key, wrong } = split(question);
+  const context = `${question.prompt ?? ""} ${key.text}`;
+  const ids = new Set();
+  for (const option of wrong) {
+    for (const gram of grams(option.text)) ids.add(`gram:${gram}`);
+    for (const [name, pattern, exempt] of TEMPLATE_FAMILIES) if (pattern.test(option.text) && !exempt.test(context)) ids.add(`family:${name}`);
+  }
+  return [...ids].filter((id) => (templateIndex.get(id)?.size ?? 0) >= LIMITS.repeatedQuestions);
+}
+
+/** Extra per-question defects for the rules a bank opts into (templateIndex is needed by distractor_template). */
+export function extraDefects(question, rules = [], templateIndex = new Map()) {
   const defects = [];
   const { key, wrong } = split(question);
   if (rules.includes("shared_opening")) {
@@ -126,7 +191,19 @@ export function extraDefects(question, rules = []) {
     const keyCues = new Set([...key.text.matchAll(CUE_EXTENDED)].map((match) => match[0].toLowerCase()));
     if (wrong.some((option) => [...option.text.matchAll(CUE_EXTENDED)].some((match) => !keyCues.has(match[0].toLowerCase())))) defects.push("cue_word_only_in_distractors");
   }
+  if (rules.includes("caricature_phrase")) {
+    const context = `${question.prompt ?? ""} ${key.text}`;
+    if (wrong.some((option) => CARICATURE.some((pattern) => pattern.test(option.text) && !pattern.test(context)))) defects.push("caricature_phrase");
+  }
+  if (rules.includes("distractor_template") && templateHits(question, templateIndex).length) defects.push("distractor_template");
   return [...new Set(defects)];
+}
+
+/** Rules of a ratchet spec that apply to one unit ("ruleUnits" may limit a rule to some unit prefixes). */
+export function rulesForUnit(spec, unit) {
+  const rules = Array.isArray(spec) ? [] : spec.rules ?? [];
+  const scopes = Array.isArray(spec) ? {} : spec.ruleUnits ?? {};
+  return rules.filter((rule) => !scopes[rule] || scopes[rule].some((prefix) => unit === prefix || unit.startsWith(`${prefix}-`)));
 }
 
 /** Unit-level key length shares (unique longest / unique shortest option). */

@@ -15,6 +15,10 @@ Combines flags.py with the rules a rule-only scan used to miss (see the AI-901 i
   short_reason (reason <= 4 words), plus flags2 (punct_mismatch, length_near, abs2_cue)
   stock_distractor   a distractor names temperature / max tokens / top-p / deployment name while the stem and key do not
                      (stems that ask about a parameter or setting are exempt)
+  round 4 (2026-12-05, AI-901 third sample; on by default for AI-901 only, FL_ROUND4=0/1 overrides; same rules as
+  tests/helpers/quality-ratchet-detectors.mjs):
+  caricature_phrase   a distractor hides/deletes/fakes something or names a nonsense mechanism (time zone, backup, rate itself...)
+  distractor_template the same paraphrase family or 4 content words in a row are a distractor in >= 3 questions of the bank
 Unit metric (python3 fl.py share): share of questions whose key is the longest / shortest option (target <= 30%).
 Usage (QROOT=<checkout root> to scan another worktree; default is this checkout):
   python3 fl.py scan [unit-prefix ...]       per-unit counts and total
@@ -30,6 +34,7 @@ from flags import flags as base_flags, flags2, flags3, STOCK
 TRACK=os.environ.get('TRACK','google-cloud-associate-cloud-engineer')  # e.g. TRACK=microsoft-azure-ai-fundamentals-ai-901
 # Round-3 extras are on by default for banks other than GCP ACE (keeps the GCP metric comparable); FL_ROUND3=0/1 overrides.
 ROUND3=os.environ.get('FL_ROUND3','0' if TRACK=='google-cloud-associate-cloud-engineer' else '1')=='1'
+ROUND4=os.environ.get('FL_ROUND4','1' if TRACK=='microsoft-azure-ai-fundamentals-ai-901' else '0')=='1'
 def unit_of(q): return q['mentalUnitId'].split('-',1)[1]
 ABS_WORDS=re.compile(r"\b(always|never|every|only|any|all|none|no|entirely|completely|automatically|guarantee[sd]?|impossible|cannot|must)\b",re.I)
 def norm(t): return re.sub(r'\s+',' ',t.strip().lower().rstrip('.'))
@@ -80,6 +85,44 @@ def stock_distractor(q):
     a=q['answer']['optionId']; o=q['interaction']['options']
     ctx=(q['prompt']+' '+[x['text'] for x in o if x['optionId']==a][0]).lower()
     return any(m.group(0).lower() not in ctx for x in o if x['optionId']!=a for m in STOCK.finditer(x['text']))
+# Round 4: keep in step with CARICATURE / TEMPLATE_FAMILIES in tests/helpers/quality-ratchet-detectors.mjs.
+CARICATURE=[re.compile(x,re.I) for x in (r"\b(quietly|secretly)\b",r"\bwithout telling\b",r"\bno longer (shown|visible|seen|reported|noticed)\b",
+  r"\btime zones?\b",r"\b(sounds?|feels?) (more )?(human|like an? (expert|person))\b",r"\b(for (a )?backup|backed up)\b",
+  r"\b(after|until|once) (the |a )?(customers?|users?|patients?|applicants?|employees?) (complain|report)",
+  r"\b(rates?|grades?|scores?) (itself|its own|their own)\b|\bwhich (answer|reply|one) it prefers\b",
+  r"\b(hide|hides|hiding|delete|deletes|deleting)\b[^.;]*\bso (that )?",r"\b(invent|invents|fabricate|fabricates|pretend|pretends)\b",r"\bto reduce (noise|clutter)\b")]
+FAMILIES=[(n,re.compile(a,re.I),re.compile(b,re.I)) for n,a,b in (
+  ('image_generation',r"\b(image[- ]generation|generat\w* (an |new )?(images?|pictures?)|redraws?|redrawing|draws? (a |new )?(pictures?|images?))\b",r"\b(image|picture|photo|draw|visual|illustrat)"),
+  ('hide',r"\b(hide|hides|hiding)\b",r"\bhid(e|es|ing|den)\b"),('more_tools_backup',r"\b(backup|backed up|more (tools|services))\b",r"\b(backup|more tools)\b"),
+  ('complaints',r"\bcomplain",r"\bcomplain"),('boolean_field',r"\bboolean\b",r"\bboolean\b"),
+  ('self_rating',r"\b(rates?|grades?|scores?|judges?) (itself|its own|their own)\b|\bwhich (answer|reply|one) it prefers\b",r"\bself[- ]"))]
+TSTOP=set("a an the of to for and or in on at by with from is are be it its this that so as into each their them they can was were will would should than then your you any all not no".split())
+def grams4(t):
+    w=[x for x in re.findall(r"[a-z0-9]+",t.lower()) if x not in TSTOP]
+    return {' '.join(w[i:i+4]) for i in range(len(w)-3)}
+def kw(q):
+    a=q['answer']['optionId']; o=q['interaction']['options']
+    return [x['text'] for x in o if x['optionId']==a][0],[x['text'] for x in o if x['optionId']!=a]
+def template_ids(q):
+    key,wrong=kw(q); ctx=q['prompt']+' '+key; ids=set()
+    for w in wrong:
+        ids|={'gram:'+g for g in grams4(w)}
+        ids|={'family:'+n for n,p,e in FAMILIES if p.search(w) and not e.search(ctx)}
+    return ids
+def template_index(qs):
+    seen=set(); used=defaultdict(set)
+    for q in qs:
+        if q['interaction']['type']!='choice_single': continue
+        key,_=kw(q); seen|=grams4(q['prompt'])|grams4(key)
+        for i in template_ids(q): used[i].add(q['questionId'])
+    return {i:v for i,v in used.items() if len(v)>=3 and not (i.startswith('gram:') and i[5:] in seen)}
+def round4(q,tidx):
+    f=set()
+    if q['interaction']['type']!='choice_single': return f
+    key,wrong=kw(q); ctx=q['prompt']+' '+key
+    if any(p.search(w) and not p.search(ctx) for w in wrong for p in CARICATURE): f.add('caricature_phrase')
+    if template_ids(q)&set(tidx): f.add('distractor_template')
+    return f
 def share(qs):
     by=defaultdict(lambda:[0,0,0])
     for q in qs:
@@ -88,9 +131,10 @@ def share(qs):
         u=unit_of(q); by[u][0]+=1; by[u][1]+=L[a]==max(L.values()) and list(L.values()).count(L[a])==1; by[u][2]+=L[a]==min(L.values()) and list(L.values()).count(L[a])==1
     for u in sorted(by): n,l,sh=by[u]; print(u,f'longest {l/n:.0%} shortest {sh/n:.0%}','<-- over 30%' if l/n>.3 or sh/n>.3 else '')
 def all_flags(qs):
-    rep=repeated_index(qs); stock=stock_index(qs)
+    rep=repeated_index(qs); stock=stock_index(qs); tidx=template_index(qs) if ROUND4 else {}
     r3=lambda q:(flags2(q)|flags3(q)|({'stock_distractor'} if stock_distractor(q) else set())) if ROUND3 else set()
-    return {q['questionId']:(base_flags(q)|extra(q,rep)|extra2(q,stock)|r3(q)) for q in qs}
+    r4=lambda q:round4(q,tidx) if ROUND4 else set()
+    return {q['questionId']:(base_flags(q)|extra(q,rep)|extra2(q,stock)|r3(q)|r4(q)) for q in qs}
 def main():
     cmd=sys.argv[1] if len(sys.argv)>1 else 'scan'; qs=load(TRACK)
     if cmd=='share': return share(qs)

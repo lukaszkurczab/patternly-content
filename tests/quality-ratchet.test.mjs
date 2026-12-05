@@ -4,7 +4,7 @@
 // File format: {"bankId": "<track dir>", "units": ["<mentalUnitId>", ...], "rules": [optional extra rules]}  (a unit entry also matches "<entry>-..." ids).
 // Extra rules are opt-in per bank: shared_opening, feedback_mismatch, stock_distractor, short_reason, cue_words_extended,
 // distractor_template, caricature_phrase, self_refuting_phrase, sequence_cue, padding_tail, repeated_motif, feedback_drift, exam_meta,
-// distractor_motif, failure_marker, grammar_form_cue, rationale_tail_cue. Optional "ruleUnits": {"<rule>": ["<unit prefix>", ...]} limits a rule to some units
+// distractor_motif, failure_marker, grammar_form_cue, rationale_tail_cue, stem_phrase_key_only. Optional "ruleUnits": {"<rule>": ["<unit prefix>", ...]} limits a rule to some units
 // while a bank is being cleaned node by node (a rule without an entry applies to every unit).
 // Optional "nodeRules": ["node_key_length_floor"] checks each node (question.nodeId) of the whole bank: the key is strictly the
 // longest option in >= 10% and strictly the shortest option in >= 10% of its choice_single questions.
@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
-import { EXTRA_RULES, LIMITS, NODE_RULES, nodeKeyLengthFloor, ROOT, buildIndexes, buildMotifIndex, isBareProductName, buildTemplateIndex, extraDefects, isSingle, keyShares, loadBank, questionDefects, rulesForUnit } from "./helpers/quality-ratchet-detectors.mjs";
+import { EXTRA_RULES, LIMITS, NODE_RULES, nodeKeyLengthFloor, ROOT, buildIndexes, buildMotifIndex, buildStemCueIndex, stemPhraseKeyOnly, isBareProductName, buildTemplateIndex, extraDefects, isSingle, keyShares, loadBank, questionDefects, rulesForUnit } from "./helpers/quality-ratchet-detectors.mjs";
 
 const RATCHET_DIR = path.join(ROOT, "config", "quality-ratchet");
 
@@ -133,6 +133,22 @@ test("detectors fire on synthetic cues and stay quiet on a clean question", () =
   assert.deepEqual(extraDefects(motif, ["repeated_motif"]), ["repeated_motif:resize"]);
 });
 
+test("stem_phrase_key_only flags a rare stem word that only the key repeats", () => {
+  const messages = [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"];
+  const cue = { ...synthetic("The data tier is a single-zone dependency", ["Add an availability set to the web tier", "Raise the database SKU", "Fix the load balancer probe"], messages), prompt: "Web VMs are healthy, but the single-zone database is down. What is the flaw?" };
+  const filler = Array.from({ length: 6 }, (_, index) => ({ ...synthetic("Grant the role on the project", ["Bind it at the folder level", "Assign it to the bucket", "Use the basic editor role"], messages), questionId: `filler-${index}`, prompt: "Which database role fits?" }));
+  const index = buildStemCueIndex([cue, ...filler]);
+  assert.deepEqual(stemPhraseKeyOnly(cue, index), ["single-zone"]);
+  assert.ok(extraDefects(cue, ["stem_phrase_key_only"], new Map(), new Map(), index).includes("stem_phrase_key_only"));
+  // The same word in one distractor clears the cue; boundary stems and common words are not judged.
+  const shared = { ...cue, interaction: { ...cue.interaction, options: cue.interaction.options.map((option) => (option.optionId === "C" ? { ...option, text: "Raise the single-zone database SKU" } : option)) } };
+  assert.deepEqual(stemPhraseKeyOnly(shared, buildStemCueIndex([shared, ...filler])), []);
+  assert.deepEqual(stemPhraseKeyOnly({ ...cue, prompt: "What is the boundary between a single-zone and a zonal design?" }, index), []);
+  const common = Array.from({ length: 10 }, (_, i) => ({ ...cue, questionId: `common-${i}` }));
+  assert.deepEqual(stemPhraseKeyOnly(cue, buildStemCueIndex([...common, ...filler])), []);
+  assert.deepEqual(extraDefects(cue, ["stem_phrase_key_only"]), [], "without an index the rule stays quiet");
+});
+
 test("repeated bare product names are allowed only when the key is also a bare product name", () => {
   assert.ok(isBareProductName("Cloud Run services") && isBareProductName("A GKE Standard cluster") && isBareProductName("Compute Engine MIGs"));
   assert.ok(!isBareProductName("Use Cloud Run services") && !isBareProductName("Compute Engine with startup scripts") && !isBareProductName("Cloud Run services.") && !isBareProductName("A managed instance group"));
@@ -171,6 +187,7 @@ for (const name of ratchetFiles) {
   const indexes = buildIndexes(bank);
   const templateIndex = buildTemplateIndex(bank);
   const motifIndex = buildMotifIndex(bank);
+  const stemIndex = buildStemCueIndex(bank);
 
   test(`${bankId}: ratchet file is well formed and units exist`, () => {
     assert.equal(bankId, name.replace(/\.json$/u, ""), "file name equals bankId");
@@ -204,7 +221,7 @@ for (const name of ratchetFiles) {
     test(`${bankId} ${unit}: no authoring cue in any question`, () => {
       const failures = [];
       for (const question of unitQuestions.filter(isSingle)) {
-        const defects = [...questionDefects(question, indexes), ...extraDefects(question, rulesForUnit(spec, unit), templateIndex, motifIndex)];
+        const defects = [...questionDefects(question, indexes), ...extraDefects(question, rulesForUnit(spec, unit), templateIndex, motifIndex, stemIndex)];
         if (defects.length) failures.push(`${question.questionId}: ${defects.join(", ")}`);
       }
       assert.deepEqual(failures, [], `${unit}: ${failures.length} question(s) with cues`);

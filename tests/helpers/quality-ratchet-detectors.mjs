@@ -99,7 +99,7 @@ export function questionDefects(question, indexes) {
 }
 
 // Opt-in rules (listed in a ratchet file as "rules": [...]) added after the second AI-901 sample (2026-12-05).
-export const EXTRA_RULES = ["shared_opening", "feedback_mismatch", "stock_distractor", "short_reason", "cue_words_extended", "distractor_template", "caricature_phrase", "self_refuting_phrase", "sequence_cue", "padding_tail", "repeated_motif", "feedback_drift", "exam_meta", "distractor_motif", "failure_marker", "grammar_form_cue", "rationale_tail_cue"];
+export const EXTRA_RULES = ["shared_opening", "feedback_mismatch", "stock_distractor", "short_reason", "cue_words_extended", "distractor_template", "caricature_phrase", "self_refuting_phrase", "sequence_cue", "padding_tail", "repeated_motif", "feedback_drift", "exam_meta", "distractor_motif", "failure_marker", "grammar_form_cue", "rationale_tail_cue", "stem_phrase_key_only"];
 const ARTICLES = new Set(["a", "an", "the"]);
 const firstWord = (text) => (words(text.toLowerCase())[0] ?? "").replace(/[^a-z0-9]/gu, "");
 // Narrow groups of sibling nouns (the modality groups of flags.py were too noisy): "receipt" option, "invoice" message.
@@ -317,8 +317,39 @@ export function hasRationaleTailCue(question) {
   return tails >= 2 && !KEY_CLAUSE.test(key.text);
 }
 
+// stem_phrase_key_only (third AZ-104 sample, 2026-12-05): a rare word of the stem appears in the key and in no distractor,
+// so the key can be found by matching wording instead of knowledge ("single-zone database" -> "single-zone dependency").
+// Words are lower-cased whole tokens of >= 4 letters (hyphenated terms stay one token, backticks are ignored), minus a short
+// stop list. "Rare" means the word occurs in at most STEM_CUE_SHARE of the bank's questions (prompt or options), and never in
+// fewer than STEM_CUE_MIN; common domain words ("storage", "subnet") therefore do not count. Boundary or difference stems name
+// the compared concepts on purpose and are skipped.
+// Manual rule that goes with it (AZ-104 round 6, not a detector): in "Which CLI command ..." questions a distractor is a real
+// command of a neighbouring family with parameters it really has; it never attributes to a command an effect or a parameter
+// that the command does not have ("open-port ... runs the script", "slot swap --src-path"). Checked by reading, per question.
+export const STEM_CUE_SHARE = 0.005;
+export const STEM_CUE_MIN = 3;
+const STEM_STOP = new Set("which what should their there these those about after before because between could would other while where within without using through being every that with this from into must need needs needed when does have been also only than then each same still used uses once more most".split(" "));
+const BOUNDARY_STEM = /\b(boundary|difference|distinguish\w*)\b/iu;
+export const stemCueTokens = (text = "") => new Set((text.toLowerCase().replace(/`/gu, "").match(/[a-z][a-z0-9-]*[a-z0-9]/gu) ?? []).filter((word) => word.length >= 4 && !STEM_STOP.has(word)));
+/** Bank-wide document frequency of stemCueTokens over each question's prompt and options. */
+export function buildStemCueIndex(questions) {
+  const counts = new Map();
+  for (const question of questions) {
+    const seen = new Set([question.prompt, ...(question.interaction?.options ?? []).map((option) => option.text)].flatMap((text) => [...stemCueTokens(text)]));
+    for (const word of seen) counts.set(word, (counts.get(word) ?? 0) + 1);
+  }
+  return { counts, limit: Math.max(STEM_CUE_MIN, STEM_CUE_SHARE * questions.length) };
+}
+export function stemPhraseKeyOnly(question, stemIndex) {
+  if (!stemIndex || BOUNDARY_STEM.test(question.prompt ?? "")) return [];
+  const { key, wrong } = split(question);
+  const inWrong = new Set(wrong.flatMap((option) => [...stemCueTokens(option.text)]));
+  const keyWords = stemCueTokens(key.text);
+  return [...stemCueTokens(question.prompt)].filter((word) => keyWords.has(word) && !inWrong.has(word) && (stemIndex.counts.get(word) ?? 0) <= stemIndex.limit);
+}
+
 /** Extra per-question defects for the rules a bank opts into (templateIndex is needed by distractor_template). */
-export function extraDefects(question, rules = [], templateIndex = new Map(), motifIndex = new Map()) {
+export function extraDefects(question, rules = [], templateIndex = new Map(), motifIndex = new Map(), stemIndex = null) {
   const defects = [];
   const { key, wrong } = split(question);
   if (rules.includes("shared_opening")) {
@@ -370,6 +401,7 @@ export function extraDefects(question, rules = [], templateIndex = new Map(), mo
   if (rules.includes("failure_marker") && hasFailureMarkerCue(question)) defects.push("failure_marker");
   if (rules.includes("grammar_form_cue") && hasGrammarFormCue(question)) defects.push("grammar_form_cue");
   if (rules.includes("rationale_tail_cue") && hasRationaleTailCue(question)) defects.push("rationale_tail_cue");
+  if (rules.includes("stem_phrase_key_only") && stemPhraseKeyOnly(question, stemIndex).length) defects.push("stem_phrase_key_only");
   if (rules.includes("self_refuting_phrase")) {
     const context = `${question.prompt ?? ""} ${key.text}`;
     if (wrong.some((option) => SELF_REFUTING.some((pattern) => pattern.test(option.text) && !pattern.test(context)))) defects.push("self_refuting_phrase");

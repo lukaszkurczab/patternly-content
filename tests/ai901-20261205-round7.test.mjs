@@ -35,6 +35,10 @@ const REPAIRED = [
   "N04-B01-Q101", "N04-B02-Q104", "N04-B02-Q110", "N04-B04-Q101", "N04-B04-Q102", "N04-B05-Q105", "N04-B05-Q108", "N04-B05-Q111",
   "N04-B06-Q103", "N04-B06-Q106", "N04-B06-Q111", "N04-B07-Q102", "N04-B07-Q111", "N04-B08-Q105", "N04-B09-Q107", "N04-B10-Q104",
   "N04-B10-Q109", "N04-B10-Q111", "N04-B11-Q108", "N04-B11-Q109", "N04-B12-Q106", "N04-B12-Q108", "N04-B12-Q110",
+  "N05-B01-Q104", "N05-B01-Q106", "N05-B01-Q111", "N05-B02-Q101", "N05-B02-Q102", "N05-B02-Q106", "N05-B02-Q108", "N05-B02-Q109",
+  "N05-B03-Q101", "N05-B03-Q107", "N05-B05-Q109", "N05-B05-Q110", "N05-B07-Q104", "N05-B07-Q107", "N05-B07-Q108", "N05-B07-Q111",
+  "N05-B08-Q106", "N05-B08-Q108", "N05-B09-Q111", "N05-B10-Q105", "N05-B10-Q106", "N05-B10-Q107", "N05-B11-Q105", "N05-B11-Q106",
+  "N05-B12-Q103", "N05-B13-Q104", "N05-B13-Q106", "N05-B13-Q107", "N05-B13-Q109", "N05-B14-Q101", "N05-B14-Q105",
 ].map((id) => `AI901-${id}`);
 
 test("round 7: repaired questions stay valid, keep one key, and explain each wrong option", () => {
@@ -89,4 +93,12 @@ test("round 7: N04 sample defects are resolved", () => {
   const audio = get("AI901-N04-B12-Q106");
   for (const option of wrong(audio)) assert.match(option.text, /delete/iu, "each distractor now deletes the audio and fails elsewhere");
   assert.doesNotMatch(wrong(get("AI901-N04-B11-Q108")).map((option) => option.text).join(" "), /turning off/iu);
+});
+
+test("round 7: N05 sequence and to-verify items are resolved", () => {
+  const flow = get("AI901-N05-B14-Q101");
+  const steps = (value) => value.split(/,\s*(?:then\s+)?|\bthen\b/u).filter((part) => part.trim()).length;
+  for (const option of flow.interaction.options) assert.equal(steps(option.text), 4, option.text);
+  assert.doesNotMatch(wrong(get("AI901-N05-B13-Q107")).map((option) => option.text).join(" "), /verified fact/iu);
+  assert.equal(hasGrammarFormCue(get("AI901-N05-B12-Q103")), false);
 });

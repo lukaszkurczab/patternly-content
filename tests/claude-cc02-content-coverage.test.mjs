@@ -230,7 +230,7 @@ const expectedAnswers = [
   ],
   [
     "CCARP-D07-O01-expansion-16",
-    [/Honor deny/, /authorized policy-change channel/]
+    [/Honor the deny/, /authorized policy-change channel/]
   ],
   [
     "CCARP-D07-O01-expansion-20",
@@ -262,7 +262,7 @@ const expectedAnswers = [
   ],
   [
     "CCARP-D07-O02-cc02-03",
-    [/Test exact migration invariants/, /review explanation quality by rubric/]
+    [/Test exact migration invariants/, /review the explanation quality against a rubric/]
   ],
   [
     "CCARP-D07-O02-cc02-04",

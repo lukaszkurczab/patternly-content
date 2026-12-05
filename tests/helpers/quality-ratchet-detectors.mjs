@@ -84,7 +84,7 @@ export function questionDefects(question, indexes) {
 }
 
 // Opt-in rules (listed in a ratchet file as "rules": [...]) added after the second AI-901 sample (2026-12-05).
-export const EXTRA_RULES = ["shared_opening", "feedback_mismatch", "stock_distractor", "short_reason", "cue_words_extended", "distractor_template", "caricature_phrase"];
+export const EXTRA_RULES = ["shared_opening", "feedback_mismatch", "stock_distractor", "short_reason", "cue_words_extended", "distractor_template", "caricature_phrase", "self_refuting_phrase", "sequence_cue", "padding_tail", "repeated_motif"];
 const ARTICLES = new Set(["a", "an", "the"]);
 const firstWord = (text) => (words(text.toLowerCase())[0] ?? "").replace(/[^a-z0-9]/gu, "");
 // Narrow groups of sibling nouns (the modality groups of flags.py were too noisy): "receipt" option, "invoice" message.
@@ -125,6 +125,44 @@ const grams = (text, size = 4) => {
   const list = (text.toLowerCase().match(/[a-z0-9]+/gu) ?? []).filter((word) => !STOP.has(word));
   return new Set(list.slice(0, Math.max(0, list.length - size + 1)).map((_, index) => list.slice(index, index + size).join(" ")));
 };
+
+// Rules added after the first AZ-104 sample of 300 (2026-12-05).
+// self_refuting_phrase: a distractor announces its own flaw ("without checking", "assume", "and hope", "ignore", "by hand").
+export const SELF_REFUTING = [
+  /\bwithout (first )?(checking|reading|looking|reviewing|inventorying|considering|testing|verifying|confirming|validating|investigating|understanding|asking)\b/iu,
+  /\bassum(e|es|ing)\b/iu,
+  /\b(and|then) hope\b|\bhoping\b|\bhope (that|it|the)\b/iu,
+  /\bignor(e|es|ing)\b/iu,
+  /\bby hand\b/iu,
+  /\bnobody (watches|reads|checks|monitors|looks)\b/iu,
+  /\b(and|then) (expect|trust) (it|that|the)\b/iu,
+  /\bjust in case\b|\bto be safe\b|\bwhatever (it|the|its)\b/iu,
+];
+// sequence_cue: in a stem about order or sequence, the key has more steps than every distractor, or it alone ends with "then verify".
+const SEQUENCE_STEM = /\b(sequence|order(ed)? of|in which order|what order|correct order|steps?)\b/iu;
+const VERIFY_TAIL = /\b(then|and|before|after) (verify|validate|confirm|test|monitor|check|review)\w*\b[^,;]*\.?$/iu;
+export const stepCount = (text) => text.split(/[,;]\s*|\s+then\s+|\s+and then\s+/u).filter((part) => part.trim()).length;
+// padding_tail: a clause glued on to even out option lengths.
+export const PADDING_TAILS = [
+  /\bmove on to the next\b/iu,
+  /\bnext change in the backlog\b/iu,
+  /\b(after|following) a nightly check\b/iu,
+  /\b(check|review) the result in the activity log afterwards\b/iu,
+  /\bat once\.?$/iu,
+  /\bbefore changing anything else\b/iu,
+  /\bfor future (image )?builds\b/iu,
+  /\b(afterwards|later on|from then on|next time)\.?$/iu,
+  /\band (then )?(see|wait and see|watch) (what|whether|if)\b/iu,
+];
+// repeated_motif: stock AZ-104 distractor ideas (resize, move to another resource group, redeploy, backup redundancy or policy frequency)
+// used where the stem and key are not about them.
+export const MOTIFS = [
+  ["resize", /\bresiz(e|es|ed|ing)\b|\blarger (vm )?size\b|\bbigger (vm )?size\b/iu, /\b(resiz|size|sku|vcpu)/iu],
+  ["move_rg", /\bmov(e|es|ing) (it|them|the [\w -]{1,40}?) (in)?to (another|a new|a different|a separate) resource group\b/iu, /\b(move|moving|moved)\b/iu],
+  ["redeploy", /\bredeploy(s|ing|ed)?\b/iu, /\bredeploy/iu],
+  ["backup_redundancy", /\b(LRS|GRS|ZRS|vault redundancy|storage redundancy)\b/iu, /\b(LRS|GRS|ZRS|redundan|cross[- ]region restore|secondary region)/iu],
+  ["policy_frequency", /\b(backup|policy) (frequency|schedule)\b|\b(daily|weekly|hourly) (backup )?polic(y|ies)\b/iu, /\b(frequen|schedul|daily|weekly|hourly|retention|RPO)/iu],
+];
 
 /** Bank-wide template index for distractor_template: template id -> set of question ids that use it as a distractor. */
 export function buildTemplateIndex(questions) {
@@ -196,6 +234,25 @@ export function extraDefects(question, rules = [], templateIndex = new Map()) {
     if (wrong.some((option) => CARICATURE.some((pattern) => pattern.test(option.text) && !pattern.test(context)))) defects.push("caricature_phrase");
   }
   if (rules.includes("distractor_template") && templateHits(question, templateIndex).length) defects.push("distractor_template");
+  if (rules.includes("self_refuting_phrase")) {
+    const context = `${question.prompt ?? ""} ${key.text}`;
+    if (wrong.some((option) => SELF_REFUTING.some((pattern) => pattern.test(option.text) && !pattern.test(context)))) defects.push("self_refuting_phrase");
+  }
+  if (rules.includes("sequence_cue") && SEQUENCE_STEM.test(question.prompt ?? "")) {
+    const keySteps = stepCount(key.text);
+    const verifyOnlyKey = VERIFY_TAIL.test(key.text) && !wrong.some((option) => VERIFY_TAIL.test(option.text));
+    if (keySteps >= 3 && wrong.every((option) => stepCount(option.text) < keySteps)) defects.push("sequence_cue:steps");
+    if (verifyOnlyKey) defects.push("sequence_cue:verify");
+  }
+  if (rules.includes("padding_tail")) {
+    const context = `${question.prompt ?? ""} ${key.text}`;
+    if (wrong.some((option) => PADDING_TAILS.some((pattern) => pattern.test(option.text) && !pattern.test(context)))) defects.push("padding_tail");
+  }
+  if (rules.includes("repeated_motif")) {
+    const context = `${question.prompt ?? ""} ${key.text}`;
+    for (const [name, pattern, exempt] of MOTIFS) if (wrong.some((option) => pattern.test(option.text)) && !exempt.test(context)) defects.push(`repeated_motif:${name}`);
+  }
+
   return [...new Set(defects)];
 }
 

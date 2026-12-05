@@ -11,7 +11,8 @@ Combines flags.py with the rules a rule-only scan used to miss (see the AI-901 i
   stock_phrase       a distractor's first 5 words recur in > 5 questions of the bank
   hedge_distractor   >= 2 distractors use is not/cannot/neither/alone/mandatory while the key does not
 Unit metric (python3 fl.py share): share of questions whose key is the longest / shortest option (target <= 30%).
-Usage (QROOT=<checkout root> to scan another worktree; default is this checkout):
+Usage (QROOT=<checkout root> to scan another worktree; default is this checkout;
+  TRACK=<bankId> UNIT_PREFIX=<mentalUnitId prefix> for another bank, e.g. TRACK=claude-certified-architect-professional-certification UNIT_PREFIX=CCARP-):
   python3 fl.py scan [unit-prefix ...]       per-unit counts and total
   python3 fl.py show <unit-prefix> [-m]      flagged questions with option lengths and the limit for the key
   python3 fl.py list <unit-prefix>           one line per flagged question: id and flags
@@ -22,7 +23,8 @@ sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 os.environ.setdefault('QROOT',os.path.abspath(os.path.join(os.path.dirname(__file__),'../../..')))
 from dump import load
 from flags import flags as base_flags
-TRACK='google-cloud-associate-cloud-engineer'
+TRACK=os.environ.get('TRACK','google-cloud-associate-cloud-engineer')
+UNIT_PREFIX=os.environ.get('UNIT_PREFIX','GCPACE-')
 ABS_WORDS=re.compile(r"\b(always|never|every|only|any|all|none|no|entirely|completely|automatically|guarantee[sd]?|impossible|cannot|must)\b",re.I)
 def norm(t): return re.sub(r'\s+',' ',t.strip().lower().rstrip('.'))
 def term(t): return t.strip()[-1:] if t.strip()[-1:] in '.?!;' else ''
@@ -72,7 +74,7 @@ def share(qs):
     for q in qs:
         if q['interaction']['type']!='choice_single': continue
         a=q['answer']['optionId']; L={x['optionId']:len(x['text']) for x in q['interaction']['options']}
-        u=q['mentalUnitId'][7:]; by[u][0]+=1; by[u][1]+=L[a]==max(L.values()) and list(L.values()).count(L[a])==1; by[u][2]+=L[a]==min(L.values()) and list(L.values()).count(L[a])==1
+        u=q['mentalUnitId'][len(UNIT_PREFIX):]; by[u][0]+=1; by[u][1]+=L[a]==max(L.values()) and list(L.values()).count(L[a])==1; by[u][2]+=L[a]==min(L.values()) and list(L.values()).count(L[a])==1
     for u in sorted(by): n,l,sh=by[u]; print(u,f'longest {l/n:.0%} shortest {sh/n:.0%}','<-- over 30%' if l/n>.3 or sh/n>.3 else '')
 def all_flags(qs):
     rep=repeated_index(qs); stock=stock_index(qs)
@@ -82,11 +84,11 @@ def main():
     if cmd=='share': return share(qs)
     F=all_flags(qs)
     pre=[a for a in sys.argv[2:] if not a.startswith('-')]
-    sel=[q for q in qs if not pre or any(q['mentalUnitId'].startswith('GCPACE-'+p) for p in pre)]
+    sel=[q for q in qs if not pre or any(q['mentalUnitId'].startswith(UNIT_PREFIX+p) for p in pre)]
     if cmd=='scan':
         by=defaultdict(lambda:[0,0]); c=Counter()
         for q in sel:
-            u=q['mentalUnitId'][7:]; by[u][0]+=1
+            u=q['mentalUnitId'][len(UNIT_PREFIX):]; by[u][0]+=1
             if F[q['questionId']]:
                 by[u][1]+=1
                 for x in F[q['questionId']]: c[x]+=1

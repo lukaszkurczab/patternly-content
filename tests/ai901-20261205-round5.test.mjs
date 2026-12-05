@@ -17,7 +17,7 @@ const message = (question, optionId) => question.feedback.messages.find((candida
 const wrong = (question) => question.interaction.options.filter(({ optionId }) => optionId !== question.answer.optionId);
 
 const REPAIRED = [
-  "N01-B04-Q111", "N02-B03-Q107", "N02-B07-Q110", "N02-B08-Q113", "N02-B09-Q107", "N03-B01-Q205", "N03-B16-Q106",
+  "N01-B04-Q111", "N02-B03-Q107", "N02-B07-Q110", "N02-B08-Q113", "N02-B09-Q107", "N03-B01-Q305", "N03-B16-Q106",
   "N05-B05-Q205", "N05-B09-Q108", "N05-B11-Q102", "N05-B11-Q106", "N05-B11-Q107", "N05-B11-Q110", "N05-B13-Q105",
 ].map((id) => `AI901-${id}`);
 
@@ -44,7 +44,7 @@ test("round 5: hard defects from the fourth sample are gone", () => {
 
 test("round 5: 'to verify' items no longer depend on a disputed fact", () => {
   // Learn pages disagree on whether Foundry Project Manager manages models, so no option relies on that role.
-  const roles = get("AI901-N03-B01-Q205");
+  const roles = get("AI901-N03-B01-Q305");
   for (const { text } of roles.interaction.options) assert.doesNotMatch(text, /Project Manager/u);
   // Fairness across passport countries was defensible as "most direct"; the distractor is now an ownership concern.
   assert.doesNotMatch(option(get("AI901-N02-B08-Q113"), "a").text, /fairness/iu);

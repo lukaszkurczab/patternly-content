@@ -36,10 +36,12 @@ test("2026-12-04 sample audit: at most one distractor carries an absolute while 
 });
 
 test("2026-12-04 sample audit: Foundry Project Manager does not manage models", () => {
-  const q105 = bank.byId.get("AI901-N03-B01-Q205");
-  assert.ok(q105);
-  assert.match(split(q105).key, /Account Owner/u);
-  assert.equal(bank.byId.has("AI901-N03-B01-Q105"), false);
+  // 2026-12-05: Q205 (Account Owner for deployments only) retired; Learn pages disagree on deployment rights,
+  // so Q305 asks for the one role both pages give deployments plus agent building.
+  const q305 = bank.byId.get("AI901-N03-B01-Q305");
+  assert.ok(q305);
+  assert.match(split(q305).key, /^Foundry Owner$/u);
+  for (const retired of ["AI901-N03-B01-Q105", "AI901-N03-B01-Q205"]) assert.equal(bank.byId.has(retired), false, retired);
   const q111 = bank.byId.get("AI901-N03-B01-Q111");
   for (const message of q111.feedback.messages) assert.doesNotMatch(message.text, /Project Manager includes creating/u);
 });

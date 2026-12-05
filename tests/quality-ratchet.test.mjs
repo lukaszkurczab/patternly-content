@@ -1,12 +1,13 @@
 // Quality ratchet: units declared "done" in config/quality-ratchet/<bankId>.json must keep passing the
 // authoring-cue detectors (ported from scripts/content-audit/cert-quality/fl.py and flags.py).
 // The ratchet only prevents regressions; it does not replace reading the questions.
-// File format: {"bankId": "<track dir>", "units": ["<mentalUnitId>", ...]}  (a unit entry also matches "<entry>-..." ids).
+// File format: {"bankId": "<track dir>", "units": ["<mentalUnitId>", ...], "rules": [optional extra rules]}  (a unit entry also matches "<entry>-..." ids).
+// Extra rules are opt-in per bank: shared_opening, feedback_mismatch, stock_distractor, short_reason, cue_words_extended.
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
-import { LIMITS, ROOT, buildIndexes, isSingle, keyShares, loadBank, questionDefects } from "./helpers/quality-ratchet-detectors.mjs";
+import { EXTRA_RULES, LIMITS, ROOT, buildIndexes, extraDefects, isSingle, keyShares, loadBank, questionDefects } from "./helpers/quality-ratchet-detectors.mjs";
 
 const RATCHET_DIR = path.join(ROOT, "config", "quality-ratchet");
 
@@ -39,12 +40,24 @@ test("detectors fire on synthetic cues and stay quiet on a clean question", () =
   const found = questionDefects(punct, empty);
   assert.ok(found.includes("punct_mismatch") && found.includes("short_feedback:B"));
   assert.deepEqual(keyShares([clean, longKey]), { longest: 1, shortest: 0 });
+  assert.deepEqual(extraDefects(clean, EXTRA_RULES).filter((defect) => defect !== "short_reason"), []);
+  const opening = synthetic("Grant the role on the project", ["Agreed; bind it at the folder", "Agreed; assign it to the bucket", "Agreed; use the editor role"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  assert.ok(extraDefects(opening, ["shared_opening"]).includes("shared_opening"));
+  const mismatch = synthetic("Use the invoice analyzer", ["Use the receipt analyzer", "Use a layout model", "Use a read model"], ["An invoice analyzer extracts the wrong fields for this kind of document.", GOOD_MESSAGE, GOOD_MESSAGE + " also"]);
+  mismatch.prompt = "A team processes purchase documents.";
+  assert.ok(extraDefects(mismatch, ["feedback_mismatch"]).includes("feedback_mismatch:B"));
+  const stock = synthetic("Ground the answers in the policy index", ["Lower the temperature of the model", "Fine-tune the model", "Add more examples"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  stock.prompt = "Answers ignore the policy.";
+  assert.ok(extraDefects(stock, ["stock_distractor"]).includes("stock_distractor"));
+  const must = synthetic("Grant the role on the project", ["The role must be granted on the folder", "Grant it on the bucket", "Use the editor role"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  assert.ok(extraDefects(must, ["cue_words_extended"]).includes("cue_word_only_in_distractors"));
 });
 
 for (const name of ratchetFiles) {
   const spec = JSON.parse(await readFile(path.join(RATCHET_DIR, name), "utf8"));
   const bankId = spec.bankId ?? name.replace(/\.json$/u, "");
   const units = Array.isArray(spec) ? spec : spec.units;
+  const rules = Array.isArray(spec) ? [] : spec.rules ?? [];
   const bank = await loadBank(bankId);
   const indexes = buildIndexes(bank);
 
@@ -52,6 +65,7 @@ for (const name of ratchetFiles) {
     assert.equal(bankId, name.replace(/\.json$/u, ""), "file name equals bankId");
     assert.ok(Array.isArray(units), "units is a list (it may be empty while the bank has no finished unit)");
     assert.equal(new Set(units).size, units.length, "no duplicate units");
+    assert.ok(rules.every((rule) => EXTRA_RULES.includes(rule)), `unknown rule in ${rules.join(", ")}`);
     for (const unit of units) {
       assert.ok(bank.some((question) => question.mentalUnitId === unit || question.mentalUnitId.startsWith(`${unit}-`)), `${unit}: no questions found in ${bankId}`);
     }
@@ -69,7 +83,7 @@ for (const name of ratchetFiles) {
     test(`${bankId} ${unit}: no authoring cue in any question`, () => {
       const failures = [];
       for (const question of unitQuestions.filter(isSingle)) {
-        const defects = questionDefects(question, indexes);
+        const defects = [...questionDefects(question, indexes), ...extraDefects(question, rules)];
         if (defects.length) failures.push(`${question.questionId}: ${defects.join(", ")}`);
       }
       assert.deepEqual(failures, [], `${unit}: ${failures.length} question(s) with cues`);

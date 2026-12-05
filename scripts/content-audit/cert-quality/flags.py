@@ -9,11 +9,20 @@ ABS=re.compile(r'dns record|dns ttl|billing account|display name|billing export|
 OFF=re.compile(r'\bDNS\b|billing|\bbudget|cache (key|entr|namespace)|trace (span|scope)|cloud profiler|gmail|display name|\bTTL\b|invoice|\bfonts?\b|colou?r|screenshot|\blogo|corrupt|metric label|maintenance window|profiler|spreadsheet|wallpaper|theme',re.I)
 ABSURD=re.compile(r"\b(poem|headset|desks?|font|fonts|color scheme|colou?r theme|dark theme|logo|icons?|browser tab|background music|favorite prompts|screenshot|marketing slide|rack number|lens color|tweets)\b",re.I)
 ABSOLUTE=re.compile(r"\b(always|never|impossible|cannot|guarantee[sd]?|completely|entirely|no one|nothing|none|in every|for every|all cases)\b",re.I)
+# Track-dependent vocabulary (2026-12-05): words that are off-topic or absurd in a cloud/AI certification bank are
+# core subject matter in frontend banks (colours, fonts, icons, themes, browser tabs, cache keys, DNS/TTL for delivery).
+# Keyed by trackId; offtopic/absurd/implausible detectors ignore these matches for that track only.
+TRACK_VOCAB={'frontend-system-design-interview':re.compile(
+    r'^(colou?rs?|colou?r (scheme|theme)|dark theme|themes?|fonts?|icons?|logo|browser tab|screenshot|'
+    r'cache (key|entr|namespace)|dns( record| ttl)?|ttl|display colou?r|budget|profiler)$',re.I)}
+def domain_term(q,word):
+    p=TRACK_VOCAB.get(q.get('trackId'))
+    return bool(p and p.match(word.strip()))
 def offtopic(q,wrong,keytext):
     ctx=(q['prompt']+' '+keytext).lower()
     for o in wrong:
         for m in OFF.finditer(o['text']):
-            if m.group(0).lower() not in ctx: return True
+            if m.group(0).lower() not in ctx and not domain_term(q,m.group(0)): return True
     return False
 def flags(q):
     f=set(); it=q['interaction']; a=q['answer'].get('optionId')
@@ -23,12 +32,12 @@ def flags(q):
         L={o['optionId']:len(o['text']) for o in it['options']}
         if L[a]>=1.5*max(v for k,v in L.items() if k!=a): f.add('length_cue')
         wrong=[o for o in it['options'] if o['optionId']!=a]
-        if any((m:=ABS.search(o['text'])) and m.group(0).lower() not in q['prompt'].lower() for o in wrong): f.add('implausible_distractor')
+        if any((m:=ABS.search(o['text'])) and m.group(0).lower() not in q['prompt'].lower() and not domain_term(q,m.group(0)) for o in wrong): f.add('implausible_distractor')
         if any(';' in o['text'] and msgs.get(o['optionId']) and msgs[o['optionId']].rstrip('.').lower() in o['text'].lower() for o in wrong): f.add('self_refuting')
         keytext=[o['text'] for o in it['options'] if o['optionId']==a][0]
         if offtopic(q,wrong,keytext): f.add('offtopic_distractor')
         if sum(o['text'].startswith('Only ') for o in wrong)>=2 and not keytext.startswith('Only '): f.add('only_cue')
-        if any((m:=ABSURD.search(o['text'])) and m.group(0).lower() not in q['prompt'].lower() for o in wrong): f.add('absurd_distractor')
+        if any((m:=ABSURD.search(o['text'])) and m.group(0).lower() not in q['prompt'].lower() and not domain_term(q,m.group(0)) for o in wrong): f.add('absurd_distractor')
         key=[o for o in it['options'] if o['optionId']==a][0]['text']
         na=sum(1 for o in wrong if ABSOLUTE.search(o['text']))
         if na>=2 and not ABSOLUTE.search(key): f.add('absolute_cue')

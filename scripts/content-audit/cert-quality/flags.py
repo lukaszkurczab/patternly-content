@@ -75,7 +75,8 @@ def common_prefix(q):
     from collections import Counter
     c=Counter(pre(o['text']) for o in it['options'] if o['optionId']!=a); key=pre([o['text'] for o in it['options'] if o['optionId']==a][0])
     return any(n>=3 and k!=key for k,n in c.items())
-CONTRAST=[set(g.split()) for g in ("receipt invoice contract passport","image video audio text document speech","metadata color colour profile","translation transcription synthesis","classification detection segmentation","embedding chat completion","speech vision language","sentiment entity phrase summary")]
+# Narrow sibling-noun groups (2026-12-05): the modality groups (image/video/audio/speech...) flagged mostly correct contrasts.
+CONTRAST=[set(g.split()) for g in ("receipt receipts invoice invoices contract contracts passport passports","metadata color colour")]
 def feedback_noun_mismatch(q):
     """A wrong-option message names a noun from a contrast group that the option does not, while the option names another noun of that group (receipt vs invoice)."""
     it=q['interaction']

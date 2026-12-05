@@ -230,7 +230,7 @@ const expectedAnswers = [
   ],
   [
     "CCARP-D07-O01-expansion-16",
-    [/Honor deny/, /authorized policy-change channel/]
+    [/Honor the deny/, /authorized policy-change channel/]
   ],
   [
     "CCARP-D07-O01-expansion-20",
@@ -262,11 +262,11 @@ const expectedAnswers = [
   ],
   [
     "CCARP-D07-O02-cc02-03",
-    [/Test exact migration invariants/, /review explanation quality by rubric/]
+    [/Test exact migration invariants/, /review the explanation quality against a rubric/]
   ],
   [
     "CCARP-D07-O02-cc02-04",
-    [/AI drafting and checks/, /required peer approval/]
+    [/AI for drafting and checks/, /required peer approval/]
   ],
   [
     "CCARP-D07-O03-cc02-01",
@@ -294,7 +294,7 @@ const expectedAnswers = [
   ],
   [
     "CCARP-D07-O04-scenario-03",
-    [/Release and verify the update/, /remove obsolete active versions/]
+    [/Release the update, verify installations/, /remove the obsolete active versions/]
   ],
   [
     "CCARP-D07-O04-scenario-04",
@@ -322,7 +322,7 @@ const expectedAnswers = [
   ],
   [
     "CCARP-D07-O06-scenario-02",
-    [/Allocate budgets/, /earlier alerts and response owners/]
+    [/Allocate budgets/, /earlier alerts and name response owners/]
   ],
   [
     "CCARP-D07-O06-scenario-03",

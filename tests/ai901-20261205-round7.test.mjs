@@ -28,6 +28,10 @@ const REPAIRED = [
   "N02-B06-Q112", "N02-B07-Q106", "N02-B07-Q108", "N02-B07-Q109", "N02-B07-Q112", "N02-B08-Q106", "N02-B08-Q109", "N02-B08-Q110",
   "N02-B08-Q111", "N02-B09-Q104", "N02-B09-Q108", "N02-B09-Q109", "N02-B09-Q110", "N02-B10-Q103", "N02-B10-Q105", "N02-B10-Q106",
   "N02-B10-Q107", "N02-B10-Q110", "N02-B10-Q112",
+  "N03-B02-Q110", "N03-B03-Q105", "N03-B03-Q110", "N03-B05-Q106", "N03-B05-Q110", "N03-B06-Q104", "N03-B06-Q107", "N03-B06-Q112",
+  "N03-B07-Q108", "N03-B08-Q111", "N03-B09-Q105", "N03-B09-Q106", "N03-B09-Q110", "N03-B10-Q104", "N03-B10-Q108", "N03-B11-Q110",
+  "N03-B12-Q104", "N03-B12-Q106", "N03-B12-Q111", "N03-B13-Q105", "N03-B13-Q110", "N03-B14-Q102", "N03-B14-Q104", "N03-B15-Q108",
+  "N03-B15-Q112", "N03-B16-Q105", "N03-B16-Q108", "N03-B16-Q111",
 ].map((id) => `AI901-${id}`);
 
 test("round 7: repaired questions stay valid, keep one key, and explain each wrong option", () => {
@@ -66,4 +70,12 @@ test("round 7: N02 sample defects and to-verify items are resolved", () => {
   assert.doesNotMatch(wrong(get("AI901-N02-B02-Q109")).map((option) => option.text).join(" "), /too few training epochs/iu);
   assert.doesNotMatch(wrong(get("AI901-N02-B08-Q109")).map((option) => option.text).join(" "), /skipped|custom model for each guest/iu);
   assert.doesNotMatch(wrong(get("AI901-N02-B09-Q104")).map((option) => option.text).join(" "), /for later review|without image input/iu);
+});
+
+test("round 7: N03 sample defect and forbidden-type distractors are resolved", () => {
+  const q104 = get("AI901-N03-B10-Q104");
+  assert.match(text(q104, q104.answer.optionId), /^Set a retention period/u);
+  assert.equal(hasGrammarFormCue(q104), false);
+  assert.doesNotMatch(wrong(get("AI901-N03-B10-Q108")).map((option) => option.text).join(" "), /turn logging off/iu);
+  assert.doesNotMatch(wrong(get("AI901-N03-B11-Q110")).map((option) => option.text).join(" "), /restart/iu);
 });

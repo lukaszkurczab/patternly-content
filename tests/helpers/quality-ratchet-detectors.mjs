@@ -278,7 +278,30 @@ export const KEY_ONLY_TERM_QUESTIONS = 4;
 const KEY_STOP = new Set("a an the of to for and or in on at by with from is are be it its this that so as into each their them they can which then".split(" "));
 const TERM_STOP = new Set([...KEY_STOP, ..."not no only when what how who than more less also such use uses used using make makes after before about other while just one two any all both same does do has have was were will would should could may might must your you our we".split(" ")]);
 export const termStems = (text = "") => new Set((text.toLowerCase().match(/[a-z0-9]+/gu) ?? []).filter((word) => word.length >= 4 && !TERM_STOP.has(word)).map((word) => word.slice(0, 6)));
-/** questionId -> set of stems that are key-only in >= KEY_ONLY_TERM_QUESTIONS questions of its unit. */
+// Bank level (eleventh AI-901 sample, 2026-12-05): a word can also cue the key across units. "representative" was in 9 keys of
+// the bank and 0 distractors, "only" in 20 keys and 1 distractor. A stem in the key of >= KEY_ONLY_BANK_QUESTIONS questions of the
+// bank, and in distractors of at most KEY_ONLY_BANK_RATIO of that count, flags each question whose distractors lack it. "only" is
+// a stop word for the unit rule but counts here ("send only the fields..." was a key-side cue).
+export const KEY_ONLY_BANK_QUESTIONS = 6;
+export const KEY_ONLY_BANK_RATIO = 1 / 5;
+const BANK_TERM_STOP = new Set([...TERM_STOP].filter((word) => word !== "only"));
+export const bankTermStems = (text = "") => new Set((text.toLowerCase().match(/[a-z0-9]+/gu) ?? []).filter((word) => word.length >= 4 && !BANK_TERM_STOP.has(word)).map((word) => word.slice(0, 6)));
+/** stem -> { inKeys, inDistractors, keyOnly } over the single-choice questions of a bank, for the bank-level key_only_term rule. */
+export function bankKeyTermCounts(questions) {
+  const counts = new Map();
+  const entry = (stem) => counts.get(stem) ?? counts.set(stem, { inKeys: new Set(), inDistractors: new Set(), keyOnly: new Set() }).get(stem);
+  for (const question of questions.filter(isSingle)) {
+    const { key, wrong } = split(question);
+    const inDistractors = new Set(wrong.flatMap((option) => [...bankTermStems(option.text)]));
+    for (const stem of inDistractors) entry(stem).inDistractors.add(question.questionId);
+    for (const stem of bankTermStems(key.text)) {
+      entry(stem).inKeys.add(question.questionId);
+      if (!inDistractors.has(stem)) entry(stem).keyOnly.add(question.questionId);
+    }
+  }
+  return counts;
+}
+/** questionId -> set of stems that are key-only in >= KEY_ONLY_TERM_QUESTIONS questions of its unit, or key-side across the bank. */
 export function buildKeyOnlyTermIndex(questions) {
   const byUnitStem = new Map();
   for (const question of questions.filter(isSingle)) {
@@ -296,6 +319,13 @@ export function buildKeyOnlyTermIndex(questions) {
     if (members.size < KEY_ONLY_TERM_QUESTIONS) continue;
     const stem = id.slice(id.lastIndexOf(" ") + 1);
     for (const questionId of members) {
+      if (!index.has(questionId)) index.set(questionId, new Set());
+      index.get(questionId).add(stem);
+    }
+  }
+  for (const [stem, { inKeys, inDistractors, keyOnly }] of bankKeyTermCounts(questions)) {
+    if (inKeys.size < KEY_ONLY_BANK_QUESTIONS || inDistractors.size > inKeys.size * KEY_ONLY_BANK_RATIO) continue;
+    for (const questionId of keyOnly) {
       if (!index.has(questionId)) index.set(questionId, new Set());
       index.get(questionId).add(stem);
     }

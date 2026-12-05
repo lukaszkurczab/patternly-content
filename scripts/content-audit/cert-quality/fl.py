@@ -37,7 +37,9 @@ Combines flags.py with the rules a rule-only scan used to miss (see the AI-901 i
                       similar keys are linked into groups and each question of a group of >= 3 is flagged)
   key_only_term       round 10 (ninth AI-901 sample; on by default for AI-901 only, FL_ROUND10=0/1 overrides): a content word (stem of
                       6 letters, words under 4 letters and stop words dropped) is in the key of >= 4 questions of one unit and in none
-                      of their distractors ("owner" was in all 12 keys of an accountability unit); each such question is flagged
+                      of their distractors ("owner" was in all 12 keys of an accountability unit); each such question is flagged.
+                      Round 12 (eleventh sample) adds a bank level: a stem (here 'only' counts) in the key of >= 6 questions of the bank
+                      and in distractors of <= 1/5 of that count ('representative' 9 keys / 0 distractors, 'only' 20 / 1)
 Unit metric (python3 fl.py share): share of questions whose key is the longest / shortest option (target <= 30%).
 Usage (QROOT=<checkout root> to scan another worktree; default is this checkout):
   python3 fl.py scan [unit-prefix ...]       per-unit counts and total
@@ -217,6 +219,8 @@ def key_motif_index(qs):
 # Round 10: key_only_term, keep in step with buildKeyOnlyTermIndex / termStems in tests/helpers/quality-ratchet-detectors.mjs.
 TERM_STOP=KEY_STOP|set("not no only when what how who than more less also such use uses used using make makes after before about other while just one two any all both same does do has have was were will would should could may might must your you our we".split())
 def term_stems(t): return {w[:6] for w in re.findall(r"[a-z0-9]+",t.lower()) if len(w)>=4 and w not in TERM_STOP}
+BANK_TERM_STOP=TERM_STOP-{'only'}
+def bank_term_stems(t): return {w[:6] for w in re.findall(r"[a-z0-9]+",t.lower()) if len(w)>=4 and w not in BANK_TERM_STOP}
 def key_only_term_index(qs):
     g=defaultdict(set)
     for q in qs:
@@ -227,6 +231,18 @@ def key_only_term_index(qs):
     for (u,x),ids in g.items():
         if len(ids)>=4:
             for i in ids: out[i].add(x)
+    # Bank level (eleventh AI-901 sample): stem in the key of >= 6 questions of the bank and in distractors of <= 1/5 of that count;
+    # 'only' counts here. Keep in step with bankKeyTermCounts in tests/helpers/quality-ratchet-detectors.mjs.
+    K,D,KO=defaultdict(set),defaultdict(set),defaultdict(set)
+    for q in qs:
+        if q['interaction']['type']!='choice_single': continue
+        key,wrong=kw(q); ks=bank_term_stems(key); ds=set().union(*[bank_term_stems(w) for w in wrong])
+        for x in ks: K[x].add(q['questionId'])
+        for x in ds: D[x].add(q['questionId'])
+        for x in ks-ds: KO[x].add(q['questionId'])
+    for x,ids in K.items():
+        if len(ids)>=6 and len(D[x])<=len(ids)/5:
+            for i in KO[x]: out[i].add(x)
     return out
 def round4(q,tidx):
     f=set()

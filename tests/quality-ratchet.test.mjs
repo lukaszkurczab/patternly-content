@@ -131,6 +131,17 @@ test("detectors fire on synthetic cues and stay quiet on a clean question", () =
   // Groups are per unit, and short or stop words never count.
   assert.equal(buildKeyOnlyTermIndex(owners.map((question, index) => ({ ...question, mentalUnitId: `SYN-B0${index}` }))).size, 0);
   assert.equal(buildKeyOnlyTermIndex([1, 2, 3, 4].map((index) => unitKey(index, `Use it and log ${index}`))).size, 0);
+  // Bank level (eleventh AI-901 sample): a stem in the key of >= 6 questions across units and in distractors of <= 1/5 of them;
+  // "only" counts at this level although it is a stop word for the unit rule.
+  const spread = (keys, wrongs = []) => keys.map((key, index) => ({ ...unitKey(index, key, wrongs[index]), questionId: `synthetic-r${index}`, mentalUnitId: `SYN-B0${index}` }));
+  const repKeys = ["Score prompts on representative inputs", "Pick the cheapest on representative batches", "Test representative photos first", "Compare models with representative tickets", "Measure recall over representative samples", "Review representative transcripts weekly"];
+  assert.deepEqual([...buildKeyOnlyTermIndex(spread(repKeys)).get("synthetic-r0")], ["repres"]);
+  assert.equal(buildKeyOnlyTermIndex(spread(repKeys.slice(0, 5))).size, 0);
+  const repShared = ["Test on representative data after launch", "Add more routing categories", "Wait for complaints to arrive"];
+  assert.equal(buildKeyOnlyTermIndex(spread(repKeys, [repShared, repShared])).size, 0);
+  assert.equal(buildKeyOnlyTermIndex(spread(repKeys, [repShared])).size, 5);
+  const onlyKeys = ["Send only needed fields", "Retry only transient errors", "Answer only from files", "Log only error codes", "Call tools only when needed", "Keep only required data"];
+  assert.ok([...buildKeyOnlyTermIndex(spread(onlyKeys)).values()].every((stems) => stems.has("only")));
   const selfRefuting = synthetic("Read the job log, then rerun the failed copy", ["Rerun the copy without reading the job log", "Raise the copy bandwidth cap", "Recreate the destination container"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
   selfRefuting.prompt = "A copy job failed.";
   assert.ok(extraDefects(selfRefuting, ["self_refuting_phrase"]).includes("self_refuting_phrase"));

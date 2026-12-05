@@ -15,3 +15,8 @@ The owner's 2026-10-19 policy keeps one current canonical source set. Normal che
 - Merge: once `content` is green, merge. Do not rebase just because another PR merged. Branch protection does not require an up-to-date branch, and no state file can conflict. A semantic conflict in the same bank files still needs a normal rebase.
 - Old PR branches that still contain a state-file change: rebase on `master`, resolve the modify/delete conflict with `git rm --cached config/current-content-audit-state.json` (keep the file out of the commit), continue, push.
 - Reviews, if a review register is ever introduced, belong in the committed input `config/current-content-audit-input.json` (read by `npm run audit:state`), never in the derived state.
+
+## Quality ratchet (per bank, regressions only)
+
+`config/quality-ratchet/<bankId>.json` (`{"bankId": "...", "units": ["<mentalUnitId>", ...]}`) lists the units a bank thread declares done. One file per bank, so threads do not conflict. `tests/quality-ratchet.test.mjs` enforces for each listed unit: key longest in at most 30% and shortest in at most 40% of questions, no key at 1.3x or 0.75x of the nearest option, consistent end punctuation, no absolute or hedge word only in distractors, no two distractors with the same first three words, no distractor phrase repeated in more than 5 questions of the bank, wrong-option feedback of at least 8 words.
+Add a unit only after you have read its questions; check candidates with `node scripts/content-audit/cert-quality/ratchet-scan.mjs <bankId> [unit-prefix] [--list]`. The ratchet only prevents regressions and is no substitute for reading questions. Never remove a unit to make a test pass; fix the question.

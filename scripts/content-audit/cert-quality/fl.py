@@ -21,6 +21,9 @@ Combines flags.py with the rules a rule-only scan used to miss (see the AI-901 i
   tests/helpers/quality-ratchet-detectors.mjs):
   caricature_phrase   a distractor hides/deletes/fakes something or names a nonsense mechanism (time zone, backup, rate itself...)
   distractor_template the same paraphrase family or 4 content words in a row are a distractor in >= 3 questions of the bank
+  failure_marker      >= 2 distractors announce their own failure ('without review', 'skip', 'later', 'full access', 'exact', 'same'...)
+                      while the key has no such marker; markers used by the stem do not count (round 6; 'exact', 'safely', 'same'
+                      also join the absolute_multi word list for the round-4 banks)
 Unit metric (python3 fl.py share): share of questions whose key is the longest / shortest option (target <= 30%).
 Usage (QROOT=<checkout root> to scan another worktree; default is this checkout):
   python3 fl.py scan [unit-prefix ...]       per-unit counts and total
@@ -39,6 +42,8 @@ ROUND3=os.environ.get('FL_ROUND3','0' if TRACK=='google-cloud-associate-cloud-en
 ROUND4=os.environ.get('FL_ROUND4','1' if TRACK=='microsoft-azure-ai-fundamentals-ai-901' else '0')=='1'
 def unit_of(q): return q['mentalUnitId'].split('-',1)[1]
 ABS_WORDS=re.compile(r"\b(always|never|every|only|any|all|none|no|entirely|completely|automatically|guarantee[sd]?|impossible|cannot|must)\b",re.I)
+# Round 6 (2026-12-05, fifth AI-901 sample): 'exact', 'safely' and 'same' stood in distractors only; added for the round-4 banks.
+if ROUND4: ABS_WORDS=re.compile(ABS_WORDS.pattern[:-4]+r"|exact|exactly|safely|same)\b",re.I)
 def norm(t): return re.sub(r'\s+',' ',t.strip().lower().rstrip('.'))
 def term(t): return t.strip()[-1:] if t.strip()[-1:] in '.?!;' else ''
 def repeated_index(qs):
@@ -128,12 +133,19 @@ def template_index(qs):
         key,_=kw(q); seen|=grams4(q['prompt'])|grams4(key)
         for i in template_ids(q): used[i].add(q['questionId'])
     return {i:v for i,v in used.items() if len(v)>=3 and not (i.startswith('gram:') and i[5:] in seen)}
+# Round 6: keep in step with FAILURE_MARKERS / hasFailureMarkerCue in tests/helpers/quality-ratchet-detectors.mjs.
+FAILURE=re.compile(r"\bwithout (review|reviewing|checking|comparing|testing)\b|\bskip(s|ped|ping)?\b|\blater\b|\bafter launch\b|\bno other controls?\b|\bfull access\b|\bexact(ly)?\b|\bsafely\b|\bsame\b|\bignor(e|es|ed|ing)\b|\bassum(e|es|ed|ing)\b|\bby hand\b|\band hope\b",re.I)
+def fmarks(t): return {m.group(0).lower() for m in FAILURE.finditer(t)}
+def failure_marker(q):
+    key,wrong=kw(q); stem=fmarks(q['prompt'])
+    return not fmarks(key) and sum(1 for w in wrong if fmarks(w)-stem)>=2
 def round4(q,tidx):
     f=set()
     if q['interaction']['type']!='choice_single': return f
     key,wrong=kw(q); ctx=q['prompt']+' '+key
     if any(p.search(w) and not p.search(ctx) for w in wrong for p in CARICATURE): f.add('caricature_phrase')
     if template_ids(q)&set(tidx): f.add('distractor_template')
+    if failure_marker(q): f.add('failure_marker')
     return f
 def share(qs):
     by=defaultdict(lambda:[0,0,0])

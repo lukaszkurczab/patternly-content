@@ -3,7 +3,8 @@
 // The ratchet only prevents regressions; it does not replace reading the questions.
 // File format: {"bankId": "<track dir>", "units": ["<mentalUnitId>", ...], "rules": [optional extra rules]}  (a unit entry also matches "<entry>-..." ids).
 // Extra rules are opt-in per bank: shared_opening, feedback_mismatch, stock_distractor, short_reason, cue_words_extended,
-// distractor_template, caricature_phrase, self_refuting_phrase, sequence_cue, padding_tail, repeated_motif. Optional "ruleUnits": {"<rule>": ["<unit prefix>", ...]} limits a rule to some units
+// distractor_template, caricature_phrase, self_refuting_phrase, sequence_cue, padding_tail, repeated_motif, feedback_drift, exam_meta,
+// distractor_motif, failure_marker. Optional "ruleUnits": {"<rule>": ["<unit prefix>", ...]} limits a rule to some units
 // while a bank is being cleaned node by node (a rule without an entry applies to every unit).
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
@@ -76,6 +77,12 @@ test("detectors fire on synthetic cues and stay quiet on a clean question", () =
   const motifQuestions = [1, 2, 3].map((index) => ({ ...synthetic("Name an owner who reviews the flagged cases", [`Let the model vendor handle case ${index}`, `Check the bucket ${index}`, `Use the editor role ${index}`], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]), questionId: `synthetic-01${index}`, prompt: "Who reviews the flagged cases?" }));
   assert.ok(extraDefects(motifQuestions[0], ["distractor_motif"], new Map(), buildMotifIndex(motifQuestions)).includes("distractor_motif"));
   assert.deepEqual(extraDefects(motifQuestions[0], ["distractor_motif"], new Map(), buildMotifIndex(motifQuestions.slice(0, 2))), []);
+  // Round-6 rule (fifth AI-901 sample): >= 2 distractors announce their own failure while the key does not.
+  const marked = synthetic("Review flagged alerts and tune the threshold", ["Detections are exact in clear photos", "Discard low scores and skip the review", "Use a larger camera sensor"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  marked.prompt = "Which statement about detections is realistic?";
+  assert.ok(extraDefects(marked, ["failure_marker"]).includes("failure_marker"));
+  assert.deepEqual(extraDefects({ ...marked, prompt: "Detections are never exact. Which step should the team skip?" }, ["failure_marker"]), []);
+  assert.deepEqual(extraDefects(clean, ["failure_marker"]), []);
   const selfRefuting = synthetic("Read the job log, then rerun the failed copy", ["Rerun the copy without reading the job log", "Raise the copy bandwidth cap", "Recreate the destination container"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
   selfRefuting.prompt = "A copy job failed.";
   assert.ok(extraDefects(selfRefuting, ["self_refuting_phrase"]).includes("self_refuting_phrase"));

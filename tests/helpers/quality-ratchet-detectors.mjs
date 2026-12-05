@@ -413,3 +413,22 @@ export function keyShares(unitQuestions) {
   return { longest: longest / unitQuestions.length, shortest: shortest / unitQuestions.length };
 }
 
+
+// Node-level rules (listed in a ratchet file as "nodeRules": [...]); decision of 2026-12-05: in every node of a bank the key is
+// strictly the longest option in >= 10% and strictly the shortest option in >= 10% of choice_single questions, so that
+// neither "pick the longest" nor "never pick the shortest" is a usable strategy across a node.
+export const NODE_RULES = ["node_key_length_floor"];
+export const NODE_KEY_FLOOR = 0.1;
+
+/** Per-node key length shares (grouped by question.nodeId) and whether each node meets the floor. */
+export function nodeKeyLengthFloor(questions, floor = NODE_KEY_FLOOR) {
+  const byNode = new Map();
+  for (const question of questions.filter(isSingle)) {
+    if (!byNode.has(question.nodeId)) byNode.set(question.nodeId, []);
+    byNode.get(question.nodeId).push(question);
+  }
+  return [...byNode].sort(([a], [b]) => a.localeCompare(b)).map(([nodeId, nodeQuestions]) => {
+    const { longest, shortest } = keyShares(nodeQuestions);
+    return { nodeId, count: nodeQuestions.length, longest, shortest, pass: longest >= floor && shortest >= floor };
+  });
+}

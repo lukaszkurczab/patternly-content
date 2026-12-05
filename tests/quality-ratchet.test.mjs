@@ -95,6 +95,11 @@ test("detectors fire on synthetic cues and stay quiet on a clean question", () =
   assert.deepEqual(extraDefects(balanced, ["sequence_cue"]), []);
   const padded = synthetic("Grant the role on the project", ["Grant it on the bucket, and then move on to the next change in the backlog", "Grant it on the folder", "Use the editor role"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
   assert.ok(extraDefects(padded, ["padding_tail"]).includes("padding_tail"));
+  // Natural endings are not padding: only the explicit glued tails count.
+  const natural = synthetic("Grant the role on the project", ["Grant it on the bucket and remove the old assignment afterwards.", "Change the default tier and expect the blob to move at once.", "Issue the token so the operator can reuse it later on."], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  assert.deepEqual(extraDefects(natural, ["padding_tail"]), []);
+  const nightly = synthetic("Grant the role on the project", ["Grant it on the folder, and move the app after a nightly check", "Grant it on the bucket", "Use the editor role"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  assert.ok(extraDefects(nightly, ["padding_tail"]).includes("padding_tail"));
   const motif = synthetic("Read the extension status on the VM", ["Resize the VM so that the extension has more memory", "Reinstall the agent", "Restart the VM"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
   motif.prompt = "An extension failed to install.";
   assert.deepEqual(extraDefects(motif, ["repeated_motif"]), ["repeated_motif:resize"]);

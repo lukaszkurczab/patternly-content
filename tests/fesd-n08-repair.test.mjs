@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,6 +16,11 @@ const nodeId = "accessibility_internationalization_responsive_and_input_design";
 const predecessor = "0f4e6912d7d0cdb1a1c41b9d7885d7e867f80f34";
 const sizes = [19, 21, 20, 20, 21, 19, 20, 22];
 const files = sizes.map((_, index) => `content/${trackId}/${nodeId}/FESD-N08-B${String(index + 1).padStart(2, "0")}.json`);
+// Units later replaced by authored questions (2026-12 SLA round) are no longer frozen by this historical test.
+const rewrittenUnits = new Set(readdirSync(path.join(root, "tests/fixtures/design-rewrites")).filter((name) => name.endsWith(".json"))
+  .flatMap((name) => JSON.parse(readFileSync(path.join(root, "tests/fixtures/design-rewrites", name), "utf8")))
+  .filter((entry) => entry.bank === "frontend-system-design-interview").map((entry) => entry.unit));
+const isRewritten = (file) => rewrittenUnits.has(path.basename(file, ".json"));
 const read = async (file) => JSON.parse(await readFile(path.join(root, file), "utf8"));
 const selected = async () => (await Promise.all(files.map(read))).flat();
 const feedback = (q, kind, targetId) => q.feedback.messages.find((message) => message.kind === kind && message.targetId === targetId);
@@ -22,6 +28,7 @@ const feedback = (q, kind, targetId) => q.feedback.messages.find((message) => me
 test("exact 162 N08 replacements retain their identity and unrelated historical source remains unchanged", async () => {
   const sourceFiles = execFileSync("git", ["ls-tree", "-r", "--name-only", predecessor, `content/${trackId}`], { cwd: root, encoding: "utf8" }).trim().split("\n");
   let unchanged = 0;
+  let rewrittenBefore = 0;
   const originalInteractions = { choice_single: 0, ordering: 0, decision_matrix: 0 };
   for (const file of sourceFiles) {
     const before = JSON.parse(execFileSync("git", ["show", `${predecessor}:${file}`], { cwd: root, encoding: "utf8", maxBuffer: 4 * 1024 * 1024 }));
@@ -31,6 +38,7 @@ test("exact 162 N08 replacements retain their identity and unrelated historical 
       // N09 has its own bounded repair and baseline-preservation regression.
       // This historical N08 test must not freeze that subsequently repaired unit.
       if (file.includes("/security_privacy_authentication_and_untrusted_content/")) continue;
+      if (isRewritten(file)) { rewrittenBefore += before.length; continue; }
       assert.deepEqual(after, before, file);
       unchanged += before.length;
       continue;
@@ -48,7 +56,7 @@ test("exact 162 N08 replacements retain their identity and unrelated historical 
       assert.doesNotMatch(JSON.stringify(q), /Do not reduce|The accepted design must name|The the |This unit owns the primary|The client-authority, global-state, framework-first/);
     }
   }
-  assert.equal(unchanged, 1445);
+  assert.equal(unchanged + rewrittenBefore, 1445);
   assert.deepEqual(originalInteractions, { choice_single: 46, ordering: 83, decision_matrix: 33 });
 });
 

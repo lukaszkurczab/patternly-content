@@ -32,6 +32,9 @@ const REPAIRED = [
   "N03-B07-Q108", "N03-B08-Q111", "N03-B09-Q105", "N03-B09-Q106", "N03-B09-Q110", "N03-B10-Q104", "N03-B10-Q108", "N03-B11-Q110",
   "N03-B12-Q104", "N03-B12-Q106", "N03-B12-Q111", "N03-B13-Q105", "N03-B13-Q110", "N03-B14-Q102", "N03-B14-Q104", "N03-B15-Q108",
   "N03-B15-Q112", "N03-B16-Q105", "N03-B16-Q108", "N03-B16-Q111",
+  "N04-B01-Q101", "N04-B02-Q104", "N04-B02-Q110", "N04-B04-Q101", "N04-B04-Q102", "N04-B05-Q105", "N04-B05-Q108", "N04-B05-Q111",
+  "N04-B06-Q103", "N04-B06-Q106", "N04-B06-Q111", "N04-B07-Q102", "N04-B07-Q111", "N04-B08-Q105", "N04-B09-Q107", "N04-B10-Q104",
+  "N04-B10-Q109", "N04-B10-Q111", "N04-B11-Q108", "N04-B11-Q109", "N04-B12-Q106", "N04-B12-Q108", "N04-B12-Q110",
 ].map((id) => `AI901-${id}`);
 
 test("round 7: repaired questions stay valid, keep one key, and explain each wrong option", () => {
@@ -78,4 +81,12 @@ test("round 7: N03 sample defect and forbidden-type distractors are resolved", (
   assert.equal(hasGrammarFormCue(q104), false);
   assert.doesNotMatch(wrong(get("AI901-N03-B10-Q108")).map((option) => option.text).join(" "), /turn logging off/iu);
   assert.doesNotMatch(wrong(get("AI901-N03-B11-Q110")).map((option) => option.text).join(" "), /restart/iu);
+});
+
+test("round 7: N04 sample defects are resolved", () => {
+  const ner = get("AI901-N04-B01-Q101");
+  assert.doesNotMatch(message(ner, "b"), /misses many PII types like phone numbers/iu);
+  const audio = get("AI901-N04-B12-Q106");
+  for (const option of wrong(audio)) assert.match(option.text, /delete/iu, "each distractor now deletes the audio and fails elsewhere");
+  assert.doesNotMatch(wrong(get("AI901-N04-B11-Q108")).map((option) => option.text).join(" "), /turning off/iu);
 });

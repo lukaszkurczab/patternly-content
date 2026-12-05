@@ -6,11 +6,13 @@
 // distractor_template, caricature_phrase, self_refuting_phrase, sequence_cue, padding_tail, repeated_motif, feedback_drift, exam_meta,
 // distractor_motif, failure_marker, grammar_form_cue. Optional "ruleUnits": {"<rule>": ["<unit prefix>", ...]} limits a rule to some units
 // while a bank is being cleaned node by node (a rule without an entry applies to every unit).
+// Optional "nodeRules": ["node_key_length_floor"] checks each node (question.nodeId) of the whole bank: the key is strictly the
+// longest option in >= 10% and strictly the shortest option in >= 10% of its choice_single questions.
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
-import { EXTRA_RULES, LIMITS, ROOT, buildIndexes, buildMotifIndex, isBareProductName, buildTemplateIndex, extraDefects, isSingle, keyShares, loadBank, questionDefects, rulesForUnit } from "./helpers/quality-ratchet-detectors.mjs";
+import { EXTRA_RULES, LIMITS, NODE_RULES, nodeKeyLengthFloor, ROOT, buildIndexes, buildMotifIndex, isBareProductName, buildTemplateIndex, extraDefects, isSingle, keyShares, loadBank, questionDefects, rulesForUnit } from "./helpers/quality-ratchet-detectors.mjs";
 
 const RATCHET_DIR = path.join(ROOT, "config", "quality-ratchet");
 
@@ -128,11 +130,29 @@ test("repeated bare product names are allowed only when the key is also a bare p
   assert.ok(questionDefects(sentenceKey, buildIndexes([...bank, sentenceKey])).includes("repeated_distractor"));
 });
 
+test("node_key_length_floor flags a node whose key is never strictly the shortest (or longest) option", () => {
+  const messages = [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"];
+  const node = (nodeId, index, key, wrong) => ({ ...synthetic(key, wrong, messages), questionId: `synthetic-${nodeId}-${index}`, nodeId });
+  // Node "mid": the key is always a middle-length option, so neither share reaches the floor.
+  const mid = Array.from({ length: 10 }, (_, index) => node("mid", index, "Grant the role on the project", ["Use the role", "Grant the role on the whole folder", "Grant the viewer role on the bucket here"]));
+  // Node "mixed": 1 of 10 keys strictly longest, 1 of 10 strictly shortest (exactly the 10% floor), 1 tie that counts for neither.
+  const mixed = Array.from({ length: 10 }, (_, index) => node("mixed", index, "Grant the role on the project", ["Use the role", "Grant the role on the whole folder", "Grant the viewer role on the bucket here"]));
+  mixed[0] = node("mixed", 0, "Grant the role on the project and on the folder above it", ["Use the role", "Grant the role on the whole folder", "Grant the viewer role on the bucket"]);
+  mixed[1] = node("mixed", 1, "Grant it", ["Use the role", "Grant the role on the whole folder", "Grant the viewer role on the bucket here"]);
+  mixed[2] = node("mixed", 2, "Use the role", ["Use the tags", "Grant the role on the whole folder", "Grant the viewer role on the bucket here"]);
+  const report = nodeKeyLengthFloor([...mid, ...mixed]);
+  assert.deepEqual(report.map(({ nodeId, pass }) => [nodeId, pass]), [["mid", false], ["mixed", true]]);
+  assert.deepEqual(report.find(({ nodeId }) => nodeId === "mixed"), { nodeId: "mixed", count: 10, longest: 0.1, shortest: 0.1, pass: true });
+  mixed[1] = node("mixed", 1, "Use the rule", ["Use the role", "Grant the role on the whole folder", "Grant the viewer role on the bucket here"]);
+  assert.equal(nodeKeyLengthFloor(mixed)[0].pass, false, "a tie with the shortest distractor does not count as strictly shortest");
+});
+
 for (const name of ratchetFiles) {
   const spec = JSON.parse(await readFile(path.join(RATCHET_DIR, name), "utf8"));
   const bankId = spec.bankId ?? name.replace(/\.json$/u, "");
   const units = Array.isArray(spec) ? spec : spec.units;
   const rules = Array.isArray(spec) ? [] : spec.rules ?? [];
+  const nodeRules = Array.isArray(spec) ? [] : spec.nodeRules ?? [];
   const bank = await loadBank(bankId);
   const indexes = buildIndexes(bank);
   const templateIndex = buildTemplateIndex(bank);
@@ -144,10 +164,19 @@ for (const name of ratchetFiles) {
     assert.equal(new Set(units).size, units.length, "no duplicate units");
     assert.ok(rules.every((rule) => EXTRA_RULES.includes(rule)), `unknown rule in ${rules.join(", ")}`);
     assert.ok(Object.keys(spec.ruleUnits ?? {}).every((rule) => rules.includes(rule)), "ruleUnits names only listed rules");
+    assert.ok(Array.isArray(nodeRules) && nodeRules.every((rule) => NODE_RULES.includes(rule)), `unknown node rule in ${nodeRules}`);
     for (const unit of units) {
       assert.ok(bank.some((question) => question.mentalUnitId === unit || question.mentalUnitId.startsWith(`${unit}-`)), `${unit}: no questions found in ${bankId}`);
     }
   });
+
+  if (nodeRules.includes("node_key_length_floor")) {
+    for (const { nodeId, count, longest, shortest, pass } of nodeKeyLengthFloor(bank)) {
+      test(`${bankId} node ${nodeId}: key is strictly longest and strictly shortest in >= 10% of questions`, () => {
+        assert.ok(pass, `${nodeId} (n=${count}): key strictly longest in ${(longest * 100).toFixed(1)}%, strictly shortest in ${(shortest * 100).toFixed(1)}% (floor 10% each)`);
+      });
+    }
+  }
 
   for (const unit of units) {
     const unitQuestions = bank.filter((question) => question.mentalUnitId === unit || question.mentalUnitId.startsWith(`${unit}-`));

@@ -1,8 +1,9 @@
 // Per-unit report of the quality-ratchet detectors for one bank.
-// Usage: node ratchet-scan.mjs <bankId> [unit-prefix ...] [--list] [--all-rules] [--templates]
-//   --list prints defective question ids; --all-rules ignores "ruleUnits" scoping; --templates lists the repeated distractor templates.
+// Usage: node ratchet-scan.mjs <bankId> [unit-prefix ...] [--list] [--all-rules] [--templates] [--nodes]
+//   --list prints defective question ids; --all-rules ignores "ruleUnits" scoping; --templates lists the repeated distractor templates;
+//   --nodes prints the node_key_length_floor report even when the bank's ratchet file does not enable it ("nodeRules").
 import { readFile } from "node:fs/promises";
-import { ROOT, buildIndexes, buildMotifIndex, buildTemplateIndex, extraDefects, isSingle, keyShares, loadBank, questionDefects, rulesForUnit } from "../../../tests/helpers/quality-ratchet-detectors.mjs";
+import { ROOT, buildIndexes, buildMotifIndex, buildTemplateIndex, extraDefects, isSingle, keyShares, loadBank, nodeKeyLengthFloor, questionDefects, rulesForUnit } from "../../../tests/helpers/quality-ratchet-detectors.mjs";
 
 const args = process.argv.slice(2);
 const list = args.includes("--list");
@@ -31,3 +32,8 @@ for (const unit of units) {
   if (list) for (const [question, defects] of defective) console.log(`   ${question.questionId} ${defects.join(",")}`);
 }
 console.log(`TOTAL defective ${bad}/${total}`);
+if (args.includes("--nodes") || (spec.nodeRules ?? []).includes("node_key_length_floor")) {
+  const nodes = nodeKeyLengthFloor(bank);
+  for (const { nodeId, count, longest, shortest, pass } of nodes) console.log(`node ${nodeId} n=${count} longest=${(longest * 100).toFixed(1)}% shortest=${(shortest * 100).toFixed(1)}% ${pass ? "PASS" : "FAIL"}`);
+  console.log(`TOTAL nodes below the key length floor ${nodes.filter(({ pass }) => !pass).length}/${nodes.length}`);
+}

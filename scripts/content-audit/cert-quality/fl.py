@@ -28,6 +28,10 @@ Combines flags.py with the rules a rule-only scan used to miss (see the AI-901 i
                       round 7 adds unreviewed, unlabeled, 'without a plan / other checks', 'as given', 'trust that')
   grammar_form_cue    round 7 (with ROUND6): the key is the only noun phrase among imperative options, or the only imperative
                       among noun phrases
+  rationale_tail_cue  round 8 (seventh AI-901 sample; on by default for AI-901 only, FL_ROUND8=0/1 overrides): >= 2 distractors end
+                      with a justification tail (', since / while / because / as / so that ...') and the key has none, or only the
+                      key has one; a key with its own second clause (';', ', which / but / so / then ...', 'unless', 'Yes, / No,')
+                      is not judged in the first direction
 Unit metric (python3 fl.py share): share of questions whose key is the longest / shortest option (target <= 30%).
 Usage (QROOT=<checkout root> to scan another worktree; default is this checkout):
   python3 fl.py scan [unit-prefix ...]       per-unit counts and total
@@ -46,6 +50,8 @@ ROUND3=os.environ.get('FL_ROUND3','0' if TRACK=='google-cloud-associate-cloud-en
 ROUND4=os.environ.get('FL_ROUND4','1' if TRACK in ('microsoft-azure-ai-fundamentals-ai-901','google-cloud-associate-cloud-engineer') else '0')=='1'
 # Round-6 additions (failure_marker, wider absolute words) follow the banks that opted in; FL_ROUND6=0/1 overrides.
 ROUND6=os.environ.get('FL_ROUND6','1' if TRACK=='microsoft-azure-ai-fundamentals-ai-901' else '0')=='1'
+# Round 8 (seventh AI-901 sample): rationale_tail_cue; FL_ROUND8=0/1 overrides.
+ROUND8=os.environ.get('FL_ROUND8','1' if TRACK=='microsoft-azure-ai-fundamentals-ai-901' else '0')=='1'
 def unit_of(q): return q['mentalUnitId'].split('-',1)[1]
 ABS_WORDS=re.compile(r"\b(always|never|every|only|any|all|none|no|entirely|completely|automatically|guarantee[sd]?|impossible|cannot|must)\b",re.I)
 # Round 6 (2026-12-05, fifth AI-901 sample): 'exact', 'safely' and 'same' stood in distractors only; added for the round-4 banks.
@@ -164,6 +170,13 @@ def grammar_form_cue(q):
     key,wrong=kw(q); f=[form(w) for w in wrong]; k=form(key)
     if k=='ambiguous' or 'ambiguous' in f: return False
     return len(set(f))==1 and k!=f[0]
+# Round 8: rationale_tail_cue, keep in step with hasRationaleTailCue in tests/helpers/quality-ratchet-detectors.mjs.
+RATIONALE_TAIL=re.compile(r",\s+(?:since|while|because|so that|as(?=(?:\s+[\w'-]+){0,3}?\s+(?:is|are|was|were|has|have|uses?|needs?|requested|asked|does|do|can|will|keeps?|makes?)\b))\b",re.I)
+KEY_CLAUSE=re.compile(r";|,\s+(?:which|who|so|but|then|unless|not|with|without|combined|possibly|judged|about|plus|a|an)\b|\bunless\b|^(?:yes|no)\b[,.]",re.I)
+def rationale_tail_cue(q):
+    key,wrong=kw(q); tails=sum(1 for w in wrong if RATIONALE_TAIL.search(w))
+    if RATIONALE_TAIL.search(key): return tails==0
+    return tails>=2 and not KEY_CLAUSE.search(key)
 def round4(q,tidx):
     f=set()
     if q['interaction']['type']!='choice_single': return f
@@ -172,6 +185,7 @@ def round4(q,tidx):
     if template_ids(q)&set(tidx): f.add('distractor_template')
     if ROUND6 and failure_marker(q): f.add('failure_marker')
     if ROUND6 and grammar_form_cue(q): f.add('grammar_form_cue')
+    if ROUND8 and rationale_tail_cue(q): f.add('rationale_tail_cue')
     return f
 def share(qs):
     by=defaultdict(lambda:[0,0,0])

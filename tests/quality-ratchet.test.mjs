@@ -4,7 +4,7 @@
 // File format: {"bankId": "<track dir>", "units": ["<mentalUnitId>", ...], "rules": [optional extra rules]}  (a unit entry also matches "<entry>-..." ids).
 // Extra rules are opt-in per bank: shared_opening, feedback_mismatch, stock_distractor, short_reason, cue_words_extended,
 // distractor_template, caricature_phrase, self_refuting_phrase, sequence_cue, padding_tail, repeated_motif, feedback_drift, exam_meta,
-// distractor_motif, failure_marker, grammar_form_cue. Optional "ruleUnits": {"<rule>": ["<unit prefix>", ...]} limits a rule to some units
+// distractor_motif, failure_marker, grammar_form_cue, rationale_tail_cue. Optional "ruleUnits": {"<rule>": ["<unit prefix>", ...]} limits a rule to some units
 // while a bank is being cleaned node by node (a rule without an entry applies to every unit).
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
@@ -95,6 +95,20 @@ test("detectors fire on synthetic cues and stay quiet on a clean question", () =
   const adjective = synthetic("Lower latency and cost for a narrow task", ["Answers to open-ended questions", "The newest world knowledge", "Better free-form chat"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
   assert.deepEqual(extraDefects(adjective, ["grammar_form_cue"]), []);
   assert.deepEqual(extraDefects(clean, ["grammar_form_cue"]), []);
+  // rationale_tail_cue (seventh AI-901 sample): justification tails on distractors only, or on the key only.
+  const msgs = [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"];
+  const tailOnDistractors = synthetic("Supported formats at an adequate sample rate", ["Stereo files, since two channels give more accuracy", "Low-bitrate MP3, since speech needs little detail", "Very short clips of a few seconds"], msgs);
+  assert.ok(extraDefects(tailOnDistractors, ["rationale_tail_cue"]).includes("rationale_tail_cue"));
+  const tailOnKey = synthetic("Layout and Markdown output, since search needs text and structure", ["Forty separate fields per clause", "Parties and dates only", "A type label per contract"], msgs);
+  assert.ok(extraDefects(tailOnKey, ["rationale_tail_cue"]).includes("rationale_tail_cue"));
+  // False alarms handled in the detector: a key with its own second clause, a Yes/No answer, and ", as" without a verb.
+  const keyClause = synthetic("Creating a deployment is control plane; sending a chat request is data plane", ["Both are data plane, because the portal hides it", "Sending a chat request is control plane, as inference uses managed resources", "Creating a deployment is data plane"], msgs);
+  assert.deepEqual(extraDefects(keyClause, ["rationale_tail_cue"]), []);
+  const yesNo = synthetic("No, a single model call with clear instructions is enough", ["Yes, because a chatbot needs an agent loop", "Yes, because rewriting requires external tools", "No, but it needs retrieval"], msgs);
+  assert.deepEqual(extraDefects(yesNo, ["rationale_tail_cue"]), []);
+  const asNoun = synthetic("In the structured JSON result, as field values for the analyzed content", ["The Operation-Location header", "The analyzer definition", "The deployment configuration page"], msgs);
+  assert.deepEqual(extraDefects(asNoun, ["rationale_tail_cue"]), []);
+  assert.deepEqual(extraDefects(clean, ["rationale_tail_cue"]), []);
   const selfRefuting = synthetic("Read the job log, then rerun the failed copy", ["Rerun the copy without reading the job log", "Raise the copy bandwidth cap", "Recreate the destination container"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
   selfRefuting.prompt = "A copy job failed.";
   assert.ok(extraDefects(selfRefuting, ["self_refuting_phrase"]).includes("self_refuting_phrase"));

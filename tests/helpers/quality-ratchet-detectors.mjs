@@ -99,7 +99,7 @@ export function questionDefects(question, indexes) {
 }
 
 // Opt-in rules (listed in a ratchet file as "rules": [...]) added after the second AI-901 sample (2026-12-05).
-export const EXTRA_RULES = ["shared_opening", "feedback_mismatch", "stock_distractor", "short_reason", "cue_words_extended", "distractor_template", "caricature_phrase", "self_refuting_phrase", "sequence_cue", "padding_tail", "repeated_motif", "feedback_drift", "exam_meta", "distractor_motif", "failure_marker", "grammar_form_cue"];
+export const EXTRA_RULES = ["shared_opening", "feedback_mismatch", "stock_distractor", "short_reason", "cue_words_extended", "distractor_template", "caricature_phrase", "self_refuting_phrase", "sequence_cue", "padding_tail", "repeated_motif", "feedback_drift", "exam_meta", "distractor_motif", "failure_marker", "grammar_form_cue", "rationale_tail_cue"];
 const ARTICLES = new Set(["a", "an", "the"]);
 const firstWord = (text) => (words(text.toLowerCase())[0] ?? "").replace(/[^a-z0-9]/gu, "");
 // Narrow groups of sibling nouns (the modality groups of flags.py were too noisy): "receipt" option, "invoice" message.
@@ -303,6 +303,20 @@ export function hasGrammarFormCue(question) {
   return forms.every((form) => form === forms[0]) && keyForm !== forms[0];
 }
 
+// rationale_tail_cue (seventh AI-901 sample, 2026-12-05): >= 2 distractors end with a justification tail
+// (", since / while / because / as / so that ...") and the key has none, or only the key has one. A key that carries its own
+// second clause (";", ", which / but / so / then / not / with ...", "unless", a "Yes, / No," answer) is not a bare phrase, so it
+// is not judged in the first direction. ", as" counts only when a verb follows within four words ("as the user requested",
+// not "as field values").
+export const RATIONALE_TAIL = /,\s+(?:since|while|because|so that|as(?=(?:\s+[\w'-]+){0,3}?\s+(?:is|are|was|were|has|have|uses?|needs?|requested|asked|does|do|can|will|keeps?|makes?)\b))\b/iu;
+const KEY_CLAUSE = /;|,\s+(?:which|who|so|but|then|unless|not|with|without|combined|possibly|judged|about|plus|a|an)\b|\bunless\b|^(?:yes|no)\b[,.]/iu;
+export function hasRationaleTailCue(question) {
+  const { key, wrong } = split(question);
+  const tails = wrong.filter((option) => RATIONALE_TAIL.test(option.text)).length;
+  if (RATIONALE_TAIL.test(key.text)) return tails === 0;
+  return tails >= 2 && !KEY_CLAUSE.test(key.text);
+}
+
 /** Extra per-question defects for the rules a bank opts into (templateIndex is needed by distractor_template). */
 export function extraDefects(question, rules = [], templateIndex = new Map(), motifIndex = new Map()) {
   const defects = [];
@@ -355,6 +369,7 @@ export function extraDefects(question, rules = [], templateIndex = new Map(), mo
   if (rules.includes("distractor_motif") && motifsOf(question).some((motif) => (motifIndex.get(`${question.mentalUnitId} ${motif}`)?.size ?? 0) >= LIMITS.repeatedQuestions)) defects.push("distractor_motif");
   if (rules.includes("failure_marker") && hasFailureMarkerCue(question)) defects.push("failure_marker");
   if (rules.includes("grammar_form_cue") && hasGrammarFormCue(question)) defects.push("grammar_form_cue");
+  if (rules.includes("rationale_tail_cue") && hasRationaleTailCue(question)) defects.push("rationale_tail_cue");
   if (rules.includes("self_refuting_phrase")) {
     const context = `${question.prompt ?? ""} ${key.text}`;
     if (wrong.some((option) => SELF_REFUTING.some((pattern) => pattern.test(option.text) && !pattern.test(context)))) defects.push("self_refuting_phrase");

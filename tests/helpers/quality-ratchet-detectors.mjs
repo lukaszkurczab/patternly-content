@@ -84,7 +84,7 @@ export function questionDefects(question, indexes) {
 }
 
 // Opt-in rules (listed in a ratchet file as "rules": [...]) added after the second AI-901 sample (2026-12-05).
-export const EXTRA_RULES = ["shared_opening", "feedback_mismatch", "stock_distractor", "short_reason", "cue_words_extended", "distractor_template", "caricature_phrase"];
+export const EXTRA_RULES = ["shared_opening", "feedback_mismatch", "stock_distractor", "short_reason", "cue_words_extended", "distractor_template", "caricature_phrase", "feedback_drift", "exam_meta", "distractor_motif"];
 const ARTICLES = new Set(["a", "an", "the"]);
 const firstWord = (text) => (words(text.toLowerCase())[0] ?? "").replace(/[^a-z0-9]/gu, "");
 // Narrow groups of sibling nouns (the modality groups of flags.py were too noisy): "receipt" option, "invoice" message.
@@ -159,8 +159,57 @@ export function templateHits(question, templateIndex) {
   return [...ids].filter((id) => (templateIndex.get(id)?.size ?? 0) >= LIMITS.repeatedQuestions);
 }
 
+// Rules added after the fourth AI-901 sample (2026-12-05).
+// feedback_drift: a wrong-option message shares no content word (4-letter stem) with its own option and brings in at least
+// FEEDBACK_DRIFT_MIN stems that occur nowhere in the prompt, the reason or any option: the option was replaced but its message was not.
+const FEEDBACK_DRIFT_MIN = 7;
+const DRIFT_STOP = new Set("a an the of to for and or in on at by with from is are be it its this that so as into each their them they can was were will would should than then your you any all not no only one use uses using used before after without more less just when which what who how does do since because let until next add also".split(" "));
+const stems4 = (text = "") => new Set((text.toLowerCase().match(/[a-z]+/gu) ?? []).filter((word) => word.length > 2 && !DRIFT_STOP.has(word)).map((word) => word.slice(0, 4)));
+// exam_meta: an explanation field talks about the exam instead of the topic ("The exam focuses on...", "Expect questions...").
+export const EXAM_META = /\b(the exam|expect questions|on the (exam|test)|exam (focuses|tests|asks|expects|covers))\b/iu;
+const explanationTexts = (question) => {
+  const feedback = question.feedback ?? {};
+  return [feedback.reason ?? "", ...Object.values(feedback.details ?? {}).filter((value) => typeof value === "string"), ...(feedback.messages ?? []).map((message) => message.text)];
+};
+// distractor_motif: the same misconception motif is a distractor in >= 3 questions of one unit (a question is exempt when its stem or
+// key matches the motif). Motifs found in the AI-901 N01 template families (vendor hand-off, aggregate metric, dropping group data,
+// equalizing counts, waiting for reports, one-time setup, retry, most-common default) plus bank-wide fillers.
+export const DISTRACTOR_MOTIFS = [
+  ["vendor_handoff", /\b(vendor|provider|manufacturer|supplier)s?\b/iu],
+  ["aggregate_metric", /\b(aggregate|overall|combined|global|single|one|whole-population|average)\b[\w\s-]{0,25}\b(accuracy|score|rate|metric|precision|recall|average)\b/iu],
+  ["drop_group_data", /\b(remove|removes|drop|omit|delete|exclude|stop recording|avoid collecting)\b[\w\s-]{0,30}\b(field|fields|labels?|groups?|cohorts?|dialect|language|pathway|demographic)/iu],
+  ["equalize_counts", /\b(same|equal|identical|matching|match)\b[\w\s-]{0,20}\b(counts?|number|quota|rates?|flags|decisions|wording|predictions|approval)\b|\bforce\b[\w\s-]{0,30}\b(match|identical|equal)/iu],
+  ["wait_for_reports", /\b(wait|waits|waiting)\b|\bcomplain|\buntil (users|customers)\b/iu],
+  ["one_time_setup", /\b(one-time|configured? \w+ once|set up once|single acceptance|annual|initial configuration)\b/iu],
+  ["retry_repeat", /\b(retry|retries|retrying|re-?run|rerunning|repeat(edly)?)\b/iu],
+  ["most_common_default", /\bmost (common|frequent|likely)\b|\bdefault (value|category|status)/iu],
+  ["disclaimer", /\bdisclaimer|\bcaveat\b/iu],
+  ["fine_tune", /\bfine-?tun/iu],
+  ["larger_model", /\b(larger|bigger|largest) model/iu],
+  ["threshold_shift", /\b(raise|lower|move|change|increase)\b[\w\s-]{0,20}\bthreshold/iu],
+  ["retrain", /\bretrain/iu],
+];
+const motifsOf = (question) => {
+  const { key, wrong } = split(question);
+  const context = `${question.prompt ?? ""} ${key.text}`;
+  return DISTRACTOR_MOTIFS.filter(([, pattern]) => wrong.some((option) => pattern.test(option.text)) && !pattern.test(context)).map(([name]) => name);
+};
+
+/** Unit motif index for distractor_motif: "<unit> <motif>" -> set of question ids that use the motif as a distractor. */
+export function buildMotifIndex(questions) {
+  const index = new Map();
+  for (const question of questions.filter(isSingle)) {
+    for (const motif of motifsOf(question)) {
+      const id = `${question.mentalUnitId} ${motif}`;
+      if (!index.has(id)) index.set(id, new Set());
+      index.get(id).add(question.questionId);
+    }
+  }
+  return index;
+}
+
 /** Extra per-question defects for the rules a bank opts into (templateIndex is needed by distractor_template). */
-export function extraDefects(question, rules = [], templateIndex = new Map()) {
+export function extraDefects(question, rules = [], templateIndex = new Map(), motifIndex = new Map()) {
   const defects = [];
   const { key, wrong } = split(question);
   if (rules.includes("shared_opening")) {
@@ -196,6 +245,19 @@ export function extraDefects(question, rules = [], templateIndex = new Map()) {
     if (wrong.some((option) => CARICATURE.some((pattern) => pattern.test(option.text) && !pattern.test(context)))) defects.push("caricature_phrase");
   }
   if (rules.includes("distractor_template") && templateHits(question, templateIndex).length) defects.push("distractor_template");
+  if (rules.includes("feedback_drift")) {
+    const known = new Set([...stems4(question.prompt), ...stems4(question.feedback?.reason), ...question.interaction.options.flatMap((option) => [...stems4(option.text)])]);
+    for (const message of question.feedback?.messages ?? []) {
+      const option = wrong.find((candidate) => candidate.optionId === message.targetId);
+      if (!option) continue;
+      const messageStems = stems4(message.text);
+      const optionStems = stems4(option.text);
+      if ([...messageStems].some((stem) => optionStems.has(stem))) continue;
+      if ([...messageStems].filter((stem) => !known.has(stem)).length >= FEEDBACK_DRIFT_MIN) defects.push(`feedback_drift:${option.optionId}`);
+    }
+  }
+  if (rules.includes("exam_meta") && explanationTexts(question).some((text) => EXAM_META.test(text))) defects.push("exam_meta");
+  if (rules.includes("distractor_motif") && motifsOf(question).some((motif) => (motifIndex.get(`${question.mentalUnitId} ${motif}`)?.size ?? 0) >= LIMITS.repeatedQuestions)) defects.push("distractor_motif");
   return [...new Set(defects)];
 }
 

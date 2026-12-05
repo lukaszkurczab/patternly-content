@@ -50,25 +50,24 @@ test("each current successor presents its distinct case facts, conceals the key,
     assert.doesNotMatch(question.feedback.reason, /The accepted choice applies|In this scenario/i, id);
     assert.ok(!["a", "b", "c", "d"].includes(accepted.optionId), `${id}: fresh option identity`);
 
+    // 2026-12-05 (round 10): B01 keys reworded so that "owner"/"escalate" no longer appear only in keys; decisions unchanged.
     if (id === "AI901-N01-B01-Q013") {
       assert.match(accepted.text, /protected case records/i);
-      assert.match(accepted.text, /model evidence/i);
-      assert.match(accepted.text, /reviewer and decision/i);
-      assert.match(accepted.text, /appeals.*escalation/i);
+      assert.match(accepted.text, /model result/i);
+      assert.match(accepted.text, /reviewer who approved the decision/i);
     }
     if (id === "AI901-N01-B01-Q014") {
       assert.match(accepted.text, /each rejected case/i);
-      assert.match(accepted.text, /sustained increases/i);
+      assert.match(accepted.text, /caseworker/i);
     }
     if (id === "AI901-N01-B01-Q022") {
-      assert.match(accepted.text, /owner/i);
-      assert.match(accepted.text, /monitor/i);
-      assert.match(accepted.text, /escalate/i);
+      assert.match(accepted.text, /check eligibility notices/i);
+      assert.match(accepted.text, /limit its use/i);
     }
     if (id === "AI901-N01-B01-Q024") {
       assert.match(accepted.text, /threshold/i);
       assert.match(accepted.text, /recover/i);
-      assert.match(accepted.text, /escalate|rollback/i);
+      assert.match(accepted.text, /roll back/i);
     }
 
     const wrongIds = question.interaction.options.filter(({ optionId }) => optionId !== question.answer.optionId).map(({ optionId }) => optionId).sort();

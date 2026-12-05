@@ -10,7 +10,8 @@ const templateStem = /must address .* The team has a clear requirement/u;
 
 test("2026-12-04: AI-901 N01 B04-B12 template questions are replaced by authored ones", () => {
   // 2026-12-05 (round 8): B10-Q107 retired (replaced by Q207); B08-Q014 and B10-Q014 retired and replaced by Q114.
-  assert.equal(rewritten.length, 100);
+  // 2026-12-05 (round 10): B07-Q107 retired (replaced by Q207, review of a new use).
+  assert.equal(rewritten.length, 99);
   for (const question of rewritten) {
     assert.doesNotMatch(question.prompt, templateStem, question.questionId);
     for (const { text } of question.interaction.options) assert.doesNotMatch(text, /In this scenario,/u, question.questionId);

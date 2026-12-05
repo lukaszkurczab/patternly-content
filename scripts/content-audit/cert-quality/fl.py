@@ -35,6 +35,9 @@ Combines flags.py with the rules a rule-only scan used to miss (see the AI-901 i
   repeated_key_motif  round 9 (eighth AI-901 sample; on by default for AI-901 only, FL_ROUND9=0/1 overrides): the same or nearly the
                       same key text in >= 3 questions of the bank (content-word stems of 6 letters; Jaccard or LCS ratio >= 0.6;
                       similar keys are linked into groups and each question of a group of >= 3 is flagged)
+  key_only_term       round 10 (ninth AI-901 sample; on by default for AI-901 only, FL_ROUND10=0/1 overrides): a content word (stem of
+                      6 letters, words under 4 letters and stop words dropped) is in the key of >= 4 questions of one unit and in none
+                      of their distractors ("owner" was in all 12 keys of an accountability unit); each such question is flagged
 Unit metric (python3 fl.py share): share of questions whose key is the longest / shortest option (target <= 30%).
 Usage (QROOT=<checkout root> to scan another worktree; default is this checkout):
   python3 fl.py scan [unit-prefix ...]       per-unit counts and total
@@ -57,6 +60,8 @@ ROUND6=os.environ.get('FL_ROUND6','1' if TRACK=='microsoft-azure-ai-fundamentals
 ROUND8=os.environ.get('FL_ROUND8','1' if TRACK=='microsoft-azure-ai-fundamentals-ai-901' else '0')=='1'
 # Round 9 (eighth AI-901 sample): repeated_key_motif; FL_ROUND9=0/1 overrides.
 ROUND9=os.environ.get('FL_ROUND9','1' if TRACK=='microsoft-azure-ai-fundamentals-ai-901' else '0')=='1'
+# Round 10 (ninth AI-901 sample): key_only_term; FL_ROUND10=0/1 overrides.
+ROUND10=os.environ.get('FL_ROUND10','1' if TRACK=='microsoft-azure-ai-fundamentals-ai-901' else '0')=='1'
 def unit_of(q): return q['mentalUnitId'].split('-',1)[1]
 ABS_WORDS=re.compile(r"\b(always|never|every|only|any|all|none|no|entirely|completely|automatically|guarantee[sd]?|impossible|cannot|must)\b",re.I)
 # Round 6 (2026-12-05, fifth AI-901 sample): 'exact', 'safely' and 'same' stood in distractors only; added for the round-4 banks.
@@ -209,6 +214,20 @@ def key_motif_index(qs):
     g=defaultdict(set)
     for i,q in enumerate(s): g[find(i)].add(q['questionId'])
     return {x for m in g.values() if len(m)>=3 for x in m}
+# Round 10: key_only_term, keep in step with buildKeyOnlyTermIndex / termStems in tests/helpers/quality-ratchet-detectors.mjs.
+TERM_STOP=KEY_STOP|set("not no only when what how who than more less also such use uses used using make makes after before about other while just one two any all both same does do has have was were will would should could may might must your you our we".split())
+def term_stems(t): return {w[:6] for w in re.findall(r"[a-z0-9]+",t.lower()) if len(w)>=4 and w not in TERM_STOP}
+def key_only_term_index(qs):
+    g=defaultdict(set)
+    for q in qs:
+        if q['interaction']['type']!='choice_single': continue
+        key,wrong=kw(q); dis=set().union(*[term_stems(w) for w in wrong])
+        for x in term_stems(key)-dis: g[(q['mentalUnitId'],x)].add(q['questionId'])
+    out=defaultdict(set)
+    for (u,x),ids in g.items():
+        if len(ids)>=4:
+            for i in ids: out[i].add(x)
+    return out
 def round4(q,tidx):
     f=set()
     if q['interaction']['type']!='choice_single': return f
@@ -231,7 +250,8 @@ def all_flags(qs):
     r3=lambda q:(flags2(q)|flags3(q)|({'stock_distractor'} if stock_distractor(q) else set())) if ROUND3 else set()
     r4=lambda q:round4(q,tidx) if ROUND4 else set()
     kidx=key_motif_index(qs) if ROUND9 else set()
-    return {q['questionId']:(base_flags(q)|extra(q,rep)|extra2(q,stock)|r3(q)|r4(q)|({'repeated_key_motif'} if q['questionId'] in kidx else set())) for q in qs}
+    tidx10=key_only_term_index(qs) if ROUND10 else {}
+    return {q['questionId']:(base_flags(q)|extra(q,rep)|extra2(q,stock)|r3(q)|r4(q)|({'repeated_key_motif'} if q['questionId'] in kidx else set())|({'key_only_term'} if q['questionId'] in tidx10 else set())) for q in qs}
 def main():
     cmd=sys.argv[1] if len(sys.argv)>1 else 'scan'; qs=load(TRACK)
     if cmd=='share': return share(qs)

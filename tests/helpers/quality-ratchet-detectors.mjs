@@ -60,6 +60,20 @@ export function buildIndexes(questions) {
   return { exact, stock };
 }
 
+// Bare Google Cloud product name (e.g. "Cloud Run services", "A GKE Standard cluster"): <= 4 words, no final punctuation,
+// names a product, and every other word is capitalised (part of the name) or a product-shape noun. A repeated distractor of
+// this form is not a defect when the key has the same form ("which product?" questions reuse product names by design).
+// Keep in step with bare_product in scripts/content-audit/cert-quality/fl.py.
+const GCP_PRODUCT = /\b(Cloud|Compute Engine|App Engine|GKE|Google Kubernetes Engine|Kubernetes Engine|BigQuery|Spanner|Firestore|Bigtable|Pub\/Sub|Dataflow|Dataproc|Memorystore|Filestore|AlloyDB|Artifact Registry|Batch|Vertex AI|Eventarc|Workflows|Persistent Disk|Hyperdisk|Local SSD|Secret Manager)\b/u;
+const SHAPE_WORDS = new Set("a an service services job jobs function functions cluster clusters pool pools group groups instance instances task tasks node nodes worker standard flexible mode".split(" "));
+const NOT_NAME = new Set("use deploy create run migrate enable configure set add grant move store keep put choose select build".split(" "));
+export function isBareProductName(text) {
+  const trimmed = text.trim();
+  const list = words(trimmed);
+  if (list.length < 1 || list.length > 4 || /[.?!;:,]$/u.test(trimmed) || !GCP_PRODUCT.test(trimmed) || NOT_NAME.has(list[0].toLowerCase())) return false;
+  return list.every((word) => /^[A-Z0-9]/u.test(word) || SHAPE_WORDS.has(word.toLowerCase()));
+}
+
 /** Per-question defects; the ids are shared with fl.py where a detector exists there. */
 export function questionDefects(question, indexes) {
   const defects = [];
@@ -73,7 +87,8 @@ export function questionDefects(question, indexes) {
   if (wrong.some((option) => [...cueSet(option.text)].some((cue) => !keyCues.has(cue)))) defects.push("cue_word_only_in_distractors");
   const prefixes = wrong.map((option) => words(norm(option.text)).slice(0, 3).join(" "));
   if (new Set(prefixes).size < prefixes.length) defects.push("shared_prefix");
-  if (wrong.some((option) => (indexes.exact.get(norm(option.text))?.size ?? 0) >= LIMITS.repeatedQuestions)) defects.push("repeated_distractor");
+  const productQuestion = isBareProductName(key.text);
+  if (wrong.some((option) => (indexes.exact.get(norm(option.text))?.size ?? 0) >= LIMITS.repeatedQuestions && !(productQuestion && isBareProductName(option.text)))) defects.push("repeated_distractor");
   if (wrong.some((option) => (indexes.stock.get(words(norm(option.text)).slice(0, 5).join(" "))?.size ?? 0) > LIMITS.stockQuestions)) defects.push("stock_phrase");
   if (new Set(options.map((option) => norm(option.text))).size < options.length) defects.push("duplicate_options");
   const messages = new Map((question.feedback?.messages ?? []).map((message) => [message.targetId, message.text]));

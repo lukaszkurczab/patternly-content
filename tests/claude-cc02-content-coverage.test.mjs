@@ -70,11 +70,11 @@ const expectedAnswers = [
   ],
   [
     "CCARP-D03-O09-scenario-02",
-    [/Claude Code on the workstations/, /scoped permissions/, /test\/diff verification/]
+    [/Claude Code on the engineers’ existing workstations/, /scoped permissions/, /test and diff verification/]
   ],
   [
     "CCARP-D03-O09-scenario-03",
-    [/Share tools through MCP/, /identity and tenant access in the trusted service/]
+    [/Share the tools through one MCP server/, /identity and tenant access in the trusted service/]
   ],
   [
     "CCARP-D03-O09-scenario-04",
@@ -82,7 +82,7 @@ const expectedAnswers = [
   ],
   [
     "CCARP-D03-O09-scenario-05",
-    [/Agent SDK in the company-operated process/, /approved tools/, /backend identity checks/]
+    [/Agent SDK in a company-operated process/, /approved tools/, /backend identity and access checks/]
   ],
   [
     "CCARP-D03-O10-scenario-01",

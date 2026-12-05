@@ -183,8 +183,8 @@ test('MCP distinguishes protected authorization from discovery and feature suppo
   const discovery = get('CCARP-D03-O07-scenario-03');
   assert.match(discovery.prompt, /tools\/list and resources\/list/);
   assert.match(discovery.feedback.details.mechanismOrProperty, /supported feature families/);
-  assert.match(discovery.interaction.options.find(o => o.optionId === 'c').text, /Filter discovery by authenticated tenant and scopes/);
-  assert.match(discovery.interaction.options.find(o => o.optionId === 'c').text, /recheck authorization on reads and calls/);
+  assert.match(discovery.interaction.options.find(o => o.optionId === 'c').text, /Filter discovery results by authenticated tenant and scopes/);
+  assert.match(discovery.interaction.options.find(o => o.optionId === 'c').text, /recheck authorization on each read and call/);
 });
 test('rollback explanations permit containment with retained evidence', () => {
   const q = get('CCARP-D03-O04-scenario-04');

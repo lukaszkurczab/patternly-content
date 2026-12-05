@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
-import { EXTRA_RULES, LIMITS, ROOT, buildIndexes, buildTemplateIndex, extraDefects, isSingle, keyShares, loadBank, questionDefects, rulesForUnit } from "./helpers/quality-ratchet-detectors.mjs";
+import { EXTRA_RULES, LIMITS, ROOT, buildIndexes, isBareProductName, buildTemplateIndex, extraDefects, isSingle, keyShares, loadBank, questionDefects, rulesForUnit } from "./helpers/quality-ratchet-detectors.mjs";
 
 const RATCHET_DIR = path.join(ROOT, "config", "quality-ratchet");
 
@@ -61,6 +61,17 @@ test("detectors fire on synthetic cues and stay quiet on a clean question", () =
   assert.deepEqual(rulesForUnit({ rules: ["caricature_phrase", "short_reason"], ruleUnits: { caricature_phrase: ["X-N01"] } }, "X-N02-B01"), ["short_reason"]);
   const must = synthetic("Grant the role on the project", ["The role must be granted on the folder", "Grant it on the bucket", "Use the editor role"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
   assert.ok(extraDefects(must, ["cue_words_extended"]).includes("cue_word_only_in_distractors"));
+});
+
+test("repeated bare product names are allowed only when the key is also a bare product name", () => {
+  assert.ok(isBareProductName("Cloud Run services") && isBareProductName("A GKE Standard cluster") && isBareProductName("Compute Engine MIGs"));
+  assert.ok(!isBareProductName("Use Cloud Run services") && !isBareProductName("Compute Engine with startup scripts") && !isBareProductName("Cloud Run services.") && !isBareProductName("A managed instance group"));
+  const product = (id, key) => ({ ...synthetic(key, ["Cloud Run services", "Compute Engine MIGs", "GKE Autopilot"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]), questionId: id });
+  const bank = [product("p-1", "GKE Standard"), product("p-2", "App Engine standard"), product("p-3", "Cloud Run jobs")];
+  const indexes = buildIndexes(bank);
+  assert.ok(!questionDefects(bank[0], indexes).includes("repeated_distractor"));
+  const sentenceKey = product("p-4", "Run the API on GKE Standard");
+  assert.ok(questionDefects(sentenceKey, buildIndexes([...bank, sentenceKey])).includes("repeated_distractor"));
 });
 
 for (const name of ratchetFiles) {

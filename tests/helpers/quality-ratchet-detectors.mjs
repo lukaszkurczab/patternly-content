@@ -64,7 +64,7 @@ export function buildIndexes(questions) {
 // names a product, and every other word is capitalised (part of the name) or a product-shape noun. A repeated distractor of
 // this form is not a defect when the key has the same form ("which product?" questions reuse product names by design).
 // Keep in step with bare_product in scripts/content-audit/cert-quality/fl.py.
-const GCP_PRODUCT = /\b(Cloud|Compute Engine|App Engine|GKE|Google Kubernetes Engine|Kubernetes Engine|BigQuery|Spanner|Firestore|Bigtable|Pub\/Sub|Dataflow|Dataproc|Memorystore|Filestore|AlloyDB|Artifact Registry|Batch|Vertex AI|Eventarc|Workflows|Persistent Disk|Hyperdisk|Local SSD|Secret Manager)\b/u;
+const GCP_PRODUCT = /\b(Cloud|Compute Engine|App Engine|GKE|Google Kubernetes Engine|Kubernetes Engine|BigQuery|Spanner|Firestore|Bigtable|Pub\/Sub|Dataflow|Dataproc|Memorystore|Filestore|AlloyDB|Artifact Registry|Batch|Vertex AI|Eventarc|Workflows|Persistent Disk|Hyperdisk|Local SSD|Secret Manager|Agent Platform|Agent Runtime)\b/u;
 const SHAPE_WORDS = new Set("a an service services job jobs function functions cluster clusters pool pools group groups instance instances task tasks node nodes worker standard flexible mode".split(" "));
 const NOT_NAME = new Set("use deploy create run migrate enable configure set add grant move store keep put choose select build".split(" "));
 export function isBareProductName(text) {
@@ -126,7 +126,7 @@ export const CARICATURE = [
 ];
 // distractor_template: the same template is a distractor in >= 3 questions of the bank. A template is either a family of
 // paraphrases (below; a question is exempt when its stem or key matches the family's context) or any 4 content words in a
-// row that never occur in a key or stem of the bank.
+// row that never occur in a key or stem of the bank (a product or resource name counts as one word, see collapseTerms).
 export const TEMPLATE_FAMILIES = [
   ["image_generation", /\b(image[- ]generation|generat\w* (an |new )?(images?|pictures?)|redraws?|redrawing|draws? (a |new )?(pictures?|images?))\b/iu, /\b(image|picture|photo|draw|visual|illustrat)/iu],
   ["hide", /\b(hide|hides|hiding)\b/iu, /\bhid(e|es|ing|den)\b/iu],
@@ -136,8 +136,12 @@ export const TEMPLATE_FAMILIES = [
   ["self_rating", /\b(rates?|grades?|scores?|judges?) (itself|its own|their own)\b|\bwhich (answer|reply|one) it prefers\b/iu, /\bself[- ]/iu],
 ];
 const STOP = new Set("a an the of to for and or in on at by with from is are be it its this that so as into each their them they can was were will would should than then your you any all not no".split(" "));
+// Product and resource names count as one word, and a possessive 's is dropped, so a 4-gram is a repeated idea and not a
+// repeated name (the bare-product exception of repeated_distractor, applied to templates). Keep in step with TERM_NAMES in fl.py.
+const TERM_NAMES = new RegExp(String.raw`\b(compute engine|app engine|cloud (storage|run|sql|dns|nat|router|logging|monitoring|build|functions|armor|interconnect|vpn|shell|scheduler|tasks|cdn|kms|deploy)|google kubernetes engine|kubernetes engine|artifact registry|secret manager|resource manager|vertex ai|pub/sub|(managed|unmanaged) instance groups?|instance templates?|service accounts?|service agents?|(proxy |passthrough )?(network|application) load balancers?|load balancers?|horizontal pod autoscaler|vertical pod autoscaler|cluster autoscaler|node pools?|workload identity( federation)?( pools?)?|identity providers?|control plane|release channels?|(liveness|readiness|startup) probes?|boot disks?|persistent disks?|machine types?|external ip( address(es)?)?|internal ip( address(es)?)?|iam (policy|policies|roles?)|lifecycle rules?|firewall rules?|backend services?|health checks?|dns records?|api quotas?|display names?|access keys?|vpc networks?|subnets?|container images?|storage class(es)?|buckets?)\b`, "giu");
+export const collapseTerms = (text) => text.replace(/['’]s\b/gu, " ").replace(TERM_NAMES, (match) => match.toLowerCase().replace(/\W+/gu, "_"));
 const grams = (text, size = 4) => {
-  const list = (text.toLowerCase().match(/[a-z0-9]+/gu) ?? []).filter((word) => !STOP.has(word));
+  const list = (collapseTerms(text).toLowerCase().match(/[a-z0-9_]+/gu) ?? []).filter((word) => !STOP.has(word));
   return new Set(list.slice(0, Math.max(0, list.length - size + 1)).map((_, index) => list.slice(index, index + size).join(" ")));
 };
 

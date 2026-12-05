@@ -17,10 +17,11 @@ Combines flags.py with the rules a rule-only scan used to miss (see the AI-901 i
   short_reason (reason <= 4 words), plus flags2 (punct_mismatch, length_near, abs2_cue)
   stock_distractor   a distractor names temperature / max tokens / top-p / deployment name while the stem and key do not
                      (stems that ask about a parameter or setting are exempt)
-  round 4 (2026-12-05, AI-901 third sample; on by default for AI-901 only, FL_ROUND4=0/1 overrides; same rules as
+  round 4 (2026-12-05, AI-901 third sample; on by default for AI-901 and GCP ACE, FL_ROUND4=0/1 overrides; same rules as
   tests/helpers/quality-ratchet-detectors.mjs):
   caricature_phrase   a distractor hides/deletes/fakes something or names a nonsense mechanism (time zone, backup, rate itself...)
   distractor_template the same paraphrase family or 4 content words in a row are a distractor in >= 3 questions of the bank
+                      (a product or resource name such as 'Compute Engine' or 'service account' counts as one word)
 Unit metric (python3 fl.py share): share of questions whose key is the longest / shortest option (target <= 30%).
 Usage (QROOT=<checkout root> to scan another worktree; default is this checkout):
   python3 fl.py scan [unit-prefix ...]       per-unit counts and total
@@ -36,7 +37,7 @@ from flags import flags as base_flags, flags2, flags3, STOCK
 TRACK=os.environ.get('TRACK','google-cloud-associate-cloud-engineer')  # e.g. TRACK=microsoft-azure-ai-fundamentals-ai-901
 # Round-3 extras are on by default for banks other than GCP ACE (keeps the GCP metric comparable); FL_ROUND3=0/1 overrides.
 ROUND3=os.environ.get('FL_ROUND3','0' if TRACK=='google-cloud-associate-cloud-engineer' else '1')=='1'
-ROUND4=os.environ.get('FL_ROUND4','1' if TRACK=='microsoft-azure-ai-fundamentals-ai-901' else '0')=='1'
+ROUND4=os.environ.get('FL_ROUND4','1' if TRACK in ('microsoft-azure-ai-fundamentals-ai-901','google-cloud-associate-cloud-engineer') else '0')=='1'
 def unit_of(q): return q['mentalUnitId'].split('-',1)[1]
 ABS_WORDS=re.compile(r"\b(always|never|every|only|any|all|none|no|entirely|completely|automatically|guarantee[sd]?|impossible|cannot|must)\b",re.I)
 def norm(t): return re.sub(r'\s+',' ',t.strip().lower().rstrip('.'))
@@ -52,7 +53,7 @@ def repeated_index(qs):
 # Bare Google Cloud product name (e.g. 'Cloud Run services', 'A GKE Standard cluster'): <= 4 words, no final punctuation,
 # names a product, and every other word is capitalised (part of the name) or a product-shape noun. Keep in step with
 # isBareProductName in tests/helpers/quality-ratchet-detectors.mjs.
-GCP_PRODUCT=re.compile(r"\b(Cloud|Compute Engine|App Engine|GKE|Google Kubernetes Engine|Kubernetes Engine|BigQuery|Spanner|Firestore|Bigtable|Pub/Sub|Dataflow|Dataproc|Memorystore|Filestore|AlloyDB|Artifact Registry|Batch|Vertex AI|Eventarc|Workflows|Persistent Disk|Hyperdisk|Local SSD|Secret Manager)\b")
+GCP_PRODUCT=re.compile(r"\b(Cloud|Compute Engine|App Engine|GKE|Google Kubernetes Engine|Kubernetes Engine|BigQuery|Spanner|Firestore|Bigtable|Pub/Sub|Dataflow|Dataproc|Memorystore|Filestore|AlloyDB|Artifact Registry|Batch|Vertex AI|Eventarc|Workflows|Persistent Disk|Hyperdisk|Local SSD|Secret Manager|Agent Platform|Agent Runtime)\b")
 SHAPE_WORDS=set("a an service services job jobs function functions cluster clusters pool pools group groups instance instances task tasks node nodes worker standard flexible mode".split())
 NOT_NAME=set("use deploy create run migrate enable configure set add grant move store keep put choose select build".split())
 def bare_product(t):
@@ -109,8 +110,13 @@ FAMILIES=[(n,re.compile(a,re.I),re.compile(b,re.I)) for n,a,b in (
   ('complaints',r"\bcomplain",r"\bcomplain"),('boolean_field',r"\bboolean\b",r"\bboolean\b"),
   ('self_rating',r"\b(rates?|grades?|scores?|judges?) (itself|its own|their own)\b|\bwhich (answer|reply|one) it prefers\b",r"\bself[- ]"))]
 TSTOP=set("a an the of to for and or in on at by with from is are be it its this that so as into each their them they can was were will would should than then your you any all not no".split())
+# Product and resource names count as one word, and a possessive 's is dropped, so a 4-gram is a repeated idea and not a
+# repeated name (the bare_product exception of repeated_distractor, applied to templates; 2026-12-05). Keep in step with
+# TERM_NAMES in tests/helpers/quality-ratchet-detectors.mjs.
+TERM_NAMES=re.compile(r"\b(compute engine|app engine|cloud (storage|run|sql|dns|nat|router|logging|monitoring|build|functions|armor|interconnect|vpn|shell|scheduler|tasks|cdn|kms|deploy)|google kubernetes engine|kubernetes engine|artifact registry|secret manager|resource manager|vertex ai|pub/sub|(managed|unmanaged) instance groups?|instance templates?|service accounts?|service agents?|(proxy |passthrough )?(network|application) load balancers?|load balancers?|horizontal pod autoscaler|vertical pod autoscaler|cluster autoscaler|node pools?|workload identity( federation)?( pools?)?|identity providers?|control plane|release channels?|(liveness|readiness|startup) probes?|boot disks?|persistent disks?|machine types?|external ip( address(es)?)?|internal ip( address(es)?)?|iam (policy|policies|roles?)|lifecycle rules?|firewall rules?|backend services?|health checks?|dns records?|api quotas?|display names?|access keys?|vpc networks?|subnets?|container images?|storage class(es)?|buckets?)\b",re.I)
+def collapse_terms(t): return TERM_NAMES.sub(lambda m:re.sub(r"\W+","_",m.group(0).lower()),re.sub(r"['’]s\b"," ",t))
 def grams4(t):
-    w=[x for x in re.findall(r"[a-z0-9]+",t.lower()) if x not in TSTOP]
+    w=[x for x in re.findall(r"[a-z0-9_]+",collapse_terms(t).lower()) if x not in TSTOP]
     return {' '.join(w[i:i+4]) for i in range(len(w)-3)}
 def kw(q):
     a=q['answer']['optionId']; o=q['interaction']['options']

@@ -175,7 +175,8 @@ test("P02: seven Q001 scenarios, accepted decisions and explanations agree witho
 
 test("P03: Q007 states its symptom and keeps its diagnostic decision; each old Q010 is replaced by a fresh Q014 decision identity", () => {
   for (const [unit, [symptom, transfer, answerText]] of Object.entries(p03)) {
-    if (bank.byId.has(`AI901-N01-${unit}-Q107`) && !bank.byId.has(`AI901-N01-${unit}-Q007`)) continue; // 2026-12-04: Q007 retired and replaced by an authored Q107
+    // 2026-12-04: Q007 retired and replaced by an authored Q107; 2026-12-05 (round 8): B10-Q107 and B08/B10-Q014 changed decision (Q207, Q114).
+    if ((bank.byId.has(`AI901-N01-${unit}-Q107`) || bank.byId.has(`AI901-N01-${unit}-Q207`)) && !bank.byId.has(`AI901-N01-${unit}-Q007`)) continue;
     const diagnostic = bank.byId.get(`AI901-N01-${unit}-Q007`);
     assert.ok(diagnostic, `${unit}: Q007`);
     assert.ok(diagnostic.prompt.startsWith(symptom), diagnostic.questionId);

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
+import { readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,6 +23,11 @@ const node = "security_privacy_authentication_and_untrusted_content";
 const files = Array.from({ length: 8 }, (_, i) => `content/${track}/${node}/FESD-N09-B${String(i + 1).padStart(2, "0")}.json`);
 const read = async (file) => JSON.parse(await readFile(path.join(root, file), "utf8"));
 const original = (file) => JSON.parse(execFileSync("git", ["show", `${baseline}:${file}`], { cwd: root, encoding: "utf8", maxBuffer: 4 * 1024 * 1024 }));
+// Units later replaced by authored questions (2026-12 SLA round) are no longer frozen by this historical test.
+const rewrittenUnits = new Set(readdirSync(path.join(root, "tests/fixtures/design-rewrites")).filter((name) => name.endsWith(".json"))
+  .flatMap((name) => JSON.parse(readFileSync(path.join(root, "tests/fixtures/design-rewrites", name), "utf8")))
+  .filter((entry) => entry.bank === "frontend-system-design-interview").map((entry) => entry.unit));
+const isRewritten = (file) => rewrittenUnits.has(path.basename(file, ".json"));
 const questions = async () => (await Promise.all(files.map(read))).flat();
 const pin = { contentVersion: "n09-regression", artifactSha256: "a".repeat(64) };
 const retainedIntents = new Set(["fesd-n09-b05-i002", "fesd-n09-b05-i017", "fesd-n09-b07-i014"]);
@@ -34,10 +40,11 @@ function assertInitialDoesNotRevealAnswer(q) {
 
 test("N09 repairs account for exactly 159 source slots and preserve the other 1607 source objects", async () => {
   const sourceFiles = execFileSync("git", ["ls-tree", "-r", "--name-only", baseline, `content/${track}`], { cwd: root, encoding: "utf8" }).trim().split("\n");
-  let outside = 0, changed = 0;
+  let outside = 0, changed = 0, rewrittenBefore = 0;
   for (const file of sourceFiles) {
     const before = original(file), after = await read(file);
     if (!files.includes(file)) {
+      if (isRewritten(file)) { rewrittenBefore += before.length; continue; }
       assert.deepEqual(after, before, file);
       outside += before.length;
       continue;
@@ -55,7 +62,7 @@ test("N09 repairs account for exactly 159 source slots and preserve the other 16
     }
   }
   assert.equal(changed, 159);
-  assert.equal(outside, 1607);
+  assert.equal(outside + rewrittenBefore, 1607);
 });
 
 test("P01 regression detects all 88 old source-order answer leaks using the real APP presenter", () => {

@@ -94,7 +94,7 @@ test("the P1 corrections make the decisive facts explicit and preserve negative 
   const nic = question(network, "AZ104-N07-B02.json", "006");
   assert.match(nic.interaction.options.find(({ optionId }) => optionId === "D").text, /two network interfaces/i);
   assert.match(nic.feedback.reason, /one NIC can use only one subnet/i);
-  assert.match(nic.feedback.details.errorCorrection, /all IP configurations on a NIC must use that same subnet/i);
+  assert.match(nic.feedback.details.errorCorrection, /single NIC cannot span two subnets/i);
   assert.match(nic.feedback.details.scenarioApplication, /one NIC in each required subnet/i);
   assert.match(nic.feedback.details.boundaryOrTradeoff, /single NIC cannot span two subnets/i);
 
@@ -135,7 +135,7 @@ test("the three reviewed option sets avoid answer-length cues and remain one-dec
   assert.match(subnet.prompt, /peered VNet/i);
   assert.match(subnet.prompt, /new address-space range/i);
   assert.match(option(subnet, "A").text, /connected prefixes, add a nonoverlapping VNet range and subnet/i);
-  assert.match(option(subnet, "B").text, /only this VNet’s existing subnets, add a range and subnet/i);
+  assert.match(option(subnet, "B").text, /this VNet’s own subnets, add a range and subnet/i);
   assert.match(wrongFeedback(subnet, "B").text, /checked against connected prefixes/i);
   assert.match(option(subnet, "C").text, /before attaching security and routes/i);
   assert.match(option(subnet, "D").text, /\/25 for the initial 120 instances/i);

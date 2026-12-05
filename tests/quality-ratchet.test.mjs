@@ -3,7 +3,7 @@
 // The ratchet only prevents regressions; it does not replace reading the questions.
 // File format: {"bankId": "<track dir>", "units": ["<mentalUnitId>", ...], "rules": [optional extra rules]}  (a unit entry also matches "<entry>-..." ids).
 // Extra rules are opt-in per bank: shared_opening, feedback_mismatch, stock_distractor, short_reason, cue_words_extended,
-// distractor_template, caricature_phrase. Optional "ruleUnits": {"<rule>": ["<unit prefix>", ...]} limits a rule to some units
+// distractor_template, caricature_phrase, self_refuting_phrase, sequence_cue, padding_tail, repeated_motif. Optional "ruleUnits": {"<rule>": ["<unit prefix>", ...]} limits a rule to some units
 // while a bank is being cleaned node by node (a rule without an entry applies to every unit).
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
@@ -61,6 +61,21 @@ test("detectors fire on synthetic cues and stay quiet on a clean question", () =
   assert.deepEqual(rulesForUnit({ rules: ["caricature_phrase", "short_reason"], ruleUnits: { caricature_phrase: ["X-N01"] } }, "X-N02-B01"), ["short_reason"]);
   const must = synthetic("Grant the role on the project", ["The role must be granted on the folder", "Grant it on the bucket", "Use the editor role"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
   assert.ok(extraDefects(must, ["cue_words_extended"]).includes("cue_word_only_in_distractors"));
+  const selfRefuting = synthetic("Read the job log, then rerun the failed copy", ["Rerun the copy without reading the job log", "Raise the copy bandwidth cap", "Recreate the destination container"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  selfRefuting.prompt = "A copy job failed.";
+  assert.ok(extraDefects(selfRefuting, ["self_refuting_phrase"]).includes("self_refuting_phrase"));
+  assert.deepEqual(extraDefects(clean, ["self_refuting_phrase", "padding_tail", "repeated_motif"]), []);
+  const sequence = synthetic("Create the vault, enable protection, run a backup, then verify the restore point", ["Create the vault and run a backup", "Enable protection on the VM", "Run a backup from the VM blade"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  sequence.prompt = "What sequence protects the VM?";
+  assert.deepEqual(extraDefects(sequence, ["sequence_cue"]), ["sequence_cue:steps", "sequence_cue:verify"]);
+  const balanced = synthetic("Create the vault, enable protection, run a backup, then verify the restore point", ["Enable protection, create the vault, run a backup, then verify the restore point", "Create the vault, run a backup, enable protection, then confirm the job", "Create the vault, enable protection, skip the first backup, then review the policy"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  balanced.prompt = "What sequence protects the VM?";
+  assert.deepEqual(extraDefects(balanced, ["sequence_cue"]), []);
+  const padded = synthetic("Grant the role on the project", ["Grant it on the bucket, and then move on to the next change in the backlog", "Grant it on the folder", "Use the editor role"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  assert.ok(extraDefects(padded, ["padding_tail"]).includes("padding_tail"));
+  const motif = synthetic("Read the extension status on the VM", ["Resize the VM so that the extension has more memory", "Reinstall the agent", "Restart the VM"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
+  motif.prompt = "An extension failed to install.";
+  assert.deepEqual(extraDefects(motif, ["repeated_motif"]), ["repeated_motif:resize"]);
 });
 
 test("repeated bare product names are allowed only when the key is also a bare product name", () => {

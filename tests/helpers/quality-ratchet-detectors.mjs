@@ -158,7 +158,8 @@ export const SELF_REFUTING = [
   /\bjust in case\b|\bto be safe\b|\bwhatever (it|the|its)\b/iu,
 ];
 // sequence_cue: in a stem about order or sequence, the key has more steps than every distractor, or it alone ends with "then verify".
-const SEQUENCE_STEM = /\b(sequence|order(ed)? of|in which order|what order|correct order|steps?)\b/iu;
+// Also any "<noun> order" stem ("rollout order", "configuration order"), but not "in order to".
+const SEQUENCE_STEM = /\b(sequence|order(ed)? of|in which order|what order|correct order|steps?)\b|\border\b(?!\s+to\b)/iu;
 const VERIFY_TAIL = /\b(then|and|before|after) (verify|validate|confirm|test|monitor|check|review)\w*\b[^,;]*\.?$/iu;
 export const stepCount = (text) => text.split(/[,;]\s*|\s+then\s+|\s+and then\s+/u).filter((part) => part.trim()).length;
 // padding_tail: a clause glued on to even out option lengths. Explicit list of the tails found in the AZ-104 bank (round 4);

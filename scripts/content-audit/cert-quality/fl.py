@@ -6,6 +6,8 @@ Combines flags.py with the rules a rule-only scan used to miss (see the AI-901 i
   absolute_multi     >= 2 distractors contain always/never/every/only/any/all/none/etc. and the key does not
   slogan             a distractor is <= 3 words while the key has >= 6 words (slogan-like hint)
   repeated_distractor the same distractor text is used in >= 3 different questions of the bank
+                     (exception, 2026-12-05: a bare Google Cloud product name, <= 4 words and no verb, is not counted
+                     when the key is also a bare product name; "which product?" questions reuse product names by design)
   short_key_feedback a wrong-option message is shorter than 8 words or repeated inside the question
   shared_prefix      >= 2 distractors start with the same 3 words (e.g. 'X alone, because')
   stock_phrase       a distractor's first 5 words recur in > 5 questions of the bank
@@ -47,6 +49,16 @@ def repeated_index(qs):
         for o in q['interaction']['options']:
             if o['optionId']!=a: c[norm(o['text'])].add(q['questionId'])
     return {k for k,v in c.items() if len(v)>=3}
+# Bare Google Cloud product name (e.g. 'Cloud Run services', 'A GKE Standard cluster'): <= 4 words, no final punctuation,
+# names a product, and every other word is capitalised (part of the name) or a product-shape noun. Keep in step with
+# isBareProductName in tests/helpers/quality-ratchet-detectors.mjs.
+GCP_PRODUCT=re.compile(r"\b(Cloud|Compute Engine|App Engine|GKE|Google Kubernetes Engine|Kubernetes Engine|BigQuery|Spanner|Firestore|Bigtable|Pub/Sub|Dataflow|Dataproc|Memorystore|Filestore|AlloyDB|Artifact Registry|Batch|Vertex AI|Eventarc|Workflows|Persistent Disk|Hyperdisk|Local SSD|Secret Manager)\b")
+SHAPE_WORDS=set("a an service services job jobs function functions cluster clusters pool pools group groups instance instances task tasks node nodes worker standard flexible mode".split())
+NOT_NAME=set("use deploy create run migrate enable configure set add grant move store keep put choose select build".split())
+def bare_product(t):
+    t=t.strip(); w=t.split()
+    if not 1<=len(w)<=4 or t[-1:] in '.?!;:,' or not GCP_PRODUCT.search(t) or w[0].lower() in NOT_NAME: return False
+    return all(x[0].isupper() or x.lower() in SHAPE_WORDS for x in w)
 def extra(q,rep):
     f=set()
     if q['interaction']['type']!='choice_single': return f
@@ -59,7 +71,7 @@ def extra(q,rep):
     if k==L[0] and k<L[1] and k<=0.75*L[1]: f.add('len_short')
     if sum(bool(ABS_WORDS.search(w)) for w in wrong)>=2 and not ABS_WORDS.search(key): f.add('absolute_multi')
     if len(key.split())>=6 and any(len(w.split())<=3 for w in wrong): f.add('slogan')
-    if any(norm(w) in rep for w in wrong): f.add('repeated_distractor')
+    if any(norm(w) in rep and not (bare_product(w) and bare_product(key)) for w in wrong): f.add('repeated_distractor')
     return f
 HEDGE=re.compile(r"\b(is not|are not|cannot|neither|alone|mandatory)\b",re.I)
 def stock_index(qs):

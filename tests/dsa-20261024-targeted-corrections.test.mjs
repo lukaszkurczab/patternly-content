@@ -400,13 +400,13 @@ const choiceCases = {
   "alg-complexity-preprocess-008": {
     "old": "variable_names",
     "replacement": "q_always_n",
-    "text": "The break-even query count is always close to n regardless of the two preprocessing and per-query costs.",
-    "message": "The threshold follows from the actual difference in build and query costs; it need not be near n."
+    "text": "Divide the extra build cost by the per-query cost of the slower strategy.",
+    "message": "The threshold is the extra build cost divided by the per-query saving Q1 - Q2, not by one strategy's own query cost."
   },
   "alg-complexity-reject-001": {
     "old": "names",
     "replacement": "nested_loops_always_infeasible",
-    "text": "Reject any nested-loop candidate even when aggregate pointer movement is provably linear.",
+    "text": "Reject each candidate that contains nested loops, even when its aggregate movement is linear.",
     "message": "Nested syntax can implement O(n) aggregate work; rejection requires a resource or correctness proof, not a syntax ban."
   }
 };

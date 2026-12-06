@@ -32,7 +32,6 @@ Combines flags.py with the rules a rule-only scan used to miss (see the AI-901 i
                       with a justification tail (', since / while / because / as / so that ...') and the key has none, or only the
                       key has one; a key with its own second clause (';', ', which / but / so / then ...', 'unless', 'Yes, / No,')
                       is not judged in the first direction
-<<<<<<< HEAD
   repeated_key_motif  round 9 (eighth AI-901 sample; on by default for AI-901 only, FL_ROUND9=0/1 overrides): the same or nearly the
                       same key text in >= 3 questions of the bank (content-word stems of 6 letters; Jaccard or LCS ratio >= 0.6;
                       similar keys are linked into groups and each question of a group of >= 3 is flagged)
@@ -41,9 +40,7 @@ Combines flags.py with the rules a rule-only scan used to miss (see the AI-901 i
                       of their distractors ("owner" was in all 12 keys of an accountability unit); each such question is flagged.
                       Round 12 (eleventh sample) adds a bank level: a stem (here 'only' counts) in the key of >= 6 questions of the bank
                       and in distractors of <= 1/5 of that count ('representative' 9 keys / 0 distractors, 'only' 20 / 1)
-=======
 Caricature mode (06.12.2026, NOT in the ratchet; see caricature.py and caricature-config.json): python3 fl.py caricature scan|list [unit-prefix ...] [--ids file]
->>>>>>> origin/quality/caricature-detector
 Unit metric (python3 fl.py share): share of questions whose key is the longest / shortest option (target <= 30%).
 Usage (QROOT=<checkout root> to scan another worktree; default is this checkout):
   python3 fl.py scan [unit-prefix ...]       per-unit counts and total

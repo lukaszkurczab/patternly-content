@@ -32,6 +32,7 @@ Combines flags.py with the rules a rule-only scan used to miss (see the AI-901 i
                       with a justification tail (', since / while / because / as / so that ...') and the key has none, or only the
                       key has one; a key with its own second clause (';', ', which / but / so / then ...', 'unless', 'Yes, / No,')
                       is not judged in the first direction
+Caricature mode (06.12.2026, NOT in the ratchet; see caricature.py and caricature-config.json): python3 fl.py caricature scan|list [unit-prefix ...] [--ids file]
 Unit metric (python3 fl.py share): share of questions whose key is the longest / shortest option (target <= 30%).
 Usage (QROOT=<checkout root> to scan another worktree; default is this checkout):
   python3 fl.py scan [unit-prefix ...]       per-unit counts and total
@@ -202,6 +203,8 @@ def all_flags(qs):
 def main():
     cmd=sys.argv[1] if len(sys.argv)>1 else 'scan'; qs=load(TRACK)
     if cmd=='share': return share(qs)
+    if cmd=='caricature':  # separate mode, not part of the ratchet: python3 fl.py caricature [scan|list] [unit-prefix ...] [--ids file]
+        import caricature; sys.argv=[sys.argv[0]]+(sys.argv[2:] or ['scan']); os.environ['TRACK']=TRACK; return caricature.main()
     F=all_flags(qs)
     pre=[a for a in sys.argv[2:] if not a.startswith('-')]
     sel=[q for q in qs if not pre or any(unit_of(q).startswith(p) for p in pre)]

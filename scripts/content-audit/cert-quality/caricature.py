@@ -103,7 +103,9 @@ def scan(qs,track,cfg_path=None):
         if lv: res[q['questionId']]=(lv,h)
     return res
 
-def unit_of(q): return q['mentalUnitId'].split('-',1)[1]
+def unit_of(q):
+    m=q['mentalUnitId']
+    return m.split('-',1)[1] if '-' in m else m  # DSA bank ids have no prefix
 def main():
     cmd=sys.argv[1] if len(sys.argv)>1 else 'scan'
     track=os.environ.get('TRACK','google-cloud-associate-cloud-engineer')

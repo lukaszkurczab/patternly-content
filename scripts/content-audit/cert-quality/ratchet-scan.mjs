@@ -1,11 +1,23 @@
+// --caricature runs the separate caricature-distractor scan (caricature.py, phrase dictionaries in caricature-config.json) instead; it is not part of any ratchet.
 // Per-unit report of the quality-ratchet detectors for one bank.
 // Usage: node ratchet-scan.mjs <bankId> [unit-prefix ...] [--list] [--all-rules] [--templates] [--nodes]
 //   --list prints defective question ids; --all-rules ignores "ruleUnits" scoping; --templates lists the repeated distractor templates;
 //   --nodes prints the node_key_length_floor report even when the bank's ratchet file does not enable it ("nodeRules").
 import { readFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { ROOT, buildIndexes, buildMotifIndex, buildStemCueIndex, buildTemplateIndex, extraDefects, isSingle, keyShares, loadBank, nodeKeyLengthFloor, questionDefects, rulesForUnit } from "../../../tests/helpers/quality-ratchet-detectors.mjs";
 
 const args = process.argv.slice(2);
+if (args.includes("--caricature")) {
+  // Usage: node ratchet-scan.mjs <bankId> --caricature [list] [unit-prefix ...] [--ids <file>]
+  const rest = args.filter((arg) => arg !== "--caricature");
+  const [trackId, ...tail] = rest;
+  const here = dirname(fileURLToPath(import.meta.url));
+  const result = spawnSync("python3", [resolve(here, "caricature.py"), ...(tail.length ? tail : ["scan"])], { stdio: "inherit", env: { ...process.env, TRACK: trackId, QROOT: ROOT } });
+  process.exit(result.status ?? 1);
+}
 const list = args.includes("--list");
 const [bankId, ...prefixes] = args.filter((arg) => !arg.startsWith("--"));
 const bank = await loadBank(bankId);

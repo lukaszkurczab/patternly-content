@@ -53,7 +53,9 @@ ROUND4=os.environ.get('FL_ROUND4','1' if TRACK in ('microsoft-azure-ai-fundament
 ROUND6=os.environ.get('FL_ROUND6','1' if TRACK=='microsoft-azure-ai-fundamentals-ai-901' else '0')=='1'
 # Round 8 (seventh AI-901 sample): rationale_tail_cue; FL_ROUND8=0/1 overrides.
 ROUND8=os.environ.get('FL_ROUND8','1' if TRACK=='microsoft-azure-ai-fundamentals-ai-901' else '0')=='1'
-def unit_of(q): return q['mentalUnitId'].split('-',1)[1]
+def unit_of(q):
+    m=q['mentalUnitId']
+    return m.split('-',1)[1] if '-' in m else m  # DSA bank ids have no prefix
 ABS_WORDS=re.compile(r"\b(always|never|every|only|any|all|none|no|entirely|completely|automatically|guarantee[sd]?|impossible|cannot|must)\b",re.I)
 # Round 6 (2026-12-05, fifth AI-901 sample): 'exact', 'safely' and 'same' stood in distractors only; added for the round-4 banks.
 if ROUND6: ABS_WORDS=re.compile(ABS_WORDS.pattern[:-4]+r"|exact|exactly|safely|same)\b",re.I)

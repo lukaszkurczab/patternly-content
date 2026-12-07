@@ -10,7 +10,7 @@ import { hasFailureMarkerCue, hasGrammarFormCue, hasRationaleTailCue } from "./h
 const bank = await loadCurrentQuestionBank("microsoft-azure-ai-fundamentals-ai-901");
 const wrong = (question) => question.interaction.options.filter(({ optionId }) => optionId !== question.answer.optionId);
 
-const CHANGED = ["N02-B02-Q111", "N02-B04-Q107", "N02-B05-Q109", "N02-B06-Q109", "N02-B06-Q110", "N02-B07-Q102", "N02-B07-Q105", "N02-B07-Q111", "N02-B09-Q105", "N03-B01-Q112", "N03-B07-Q107", "N03-B08-Q102", "N03-B08-Q109", "N03-B09-Q105", "N03-B09-Q112", "N03-B10-Q107", "N03-B11-Q103", "N03-B12-Q103", "N03-B12-Q104", "N03-B12-Q108", "N03-B12-Q109", "N03-B15-Q111", "N01-B01-Q016", "N01-B01-Q017", "N01-B01-Q020", "N01-B03-Q013", "N01-B03-Q023", "N01-B05-Q103", "N01-B05-Q111", "N01-B09-Q103", "N01-B09-Q109", "N01-B12-Q109"];
+const CHANGED = ["N03-B16-Q107", "N02-B02-Q111", "N02-B04-Q107", "N02-B05-Q109", "N02-B06-Q109", "N02-B06-Q110", "N02-B07-Q102", "N02-B07-Q105", "N02-B07-Q111", "N02-B09-Q105", "N03-B01-Q112", "N03-B07-Q107", "N03-B08-Q102", "N03-B08-Q109", "N03-B09-Q105", "N03-B09-Q112", "N03-B10-Q107", "N03-B11-Q103", "N03-B12-Q103", "N03-B12-Q104", "N03-B12-Q108", "N03-B12-Q109", "N03-B15-Q111", "N01-B01-Q016", "N01-B01-Q017", "N01-B01-Q020", "N01-B03-Q013", "N01-B03-Q023", "N01-B05-Q103", "N01-B05-Q111", "N01-B09-Q103", "N01-B09-Q109", "N01-B12-Q109"];
 
 test("round 20: changed questions stay valid, keep one key, explain each wrong option, and carry no form cue", () => {
   for (const id of CHANGED.map((short) => `AI901-${short}`)) {

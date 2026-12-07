@@ -76,10 +76,10 @@ test("normalization reaches a fixed point and distinguishes input storage from a
 
   const question = get("alg-arrays-output-space-021");
   assert.match(question.prompt, /caller-owned input array/);
-  assert.match(question.prompt, /excluded from auxiliary space/);
+  assert.match(question.prompt, /reported separately/);
   assert.equal(question.answer.optionId, "correct_storage_roles");
   assert.match(question.interaction.options.find((option) => option.optionId === question.answer.optionId).text,
-    /input is input storage, the set is auxiliary space, and the returned array is output space/);
+    /input is input storage, the temporary set is auxiliary space, and the newly allocated returned array is output space/);
 });
 
 test("rejected compaction values advance read while preserving write and the valid prefix", () => {
@@ -110,7 +110,7 @@ test("multiplicity and stable compaction counterexamples distinguish the current
   assert.notDeepEqual([4, 2], grouped);
   assert.notDeepEqual([2, 4, 4], grouped);
   assert.notDeepEqual([4, 4, 2, 3], grouped);
-  assert.match(get("alg-arrays-duplicate-handling-019").prompt, /omitting zero-count keys/);
+  assert.match(get("alg-arrays-duplicate-handling-019").prompt, /\{4: 2, 2: 1, 3: 0\}/);
   assert.match(get("alg-arrays-duplicate-handling-020").prompt, /n >= 1/);
 
   const countsOf = (value) => [...value].reduce((result, char) => result.set(char, (result.get(char) ?? 0) + 1), new Map());

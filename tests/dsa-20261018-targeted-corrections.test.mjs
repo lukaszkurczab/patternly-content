@@ -44,7 +44,7 @@ test("single-choice response scoring and option-bound feedback stay stable after
       assert.equal(result.earnedPoints, accepted ? 1 : 0, `${question.questionId}/${option.optionId}`);
     }
   }
-  for (const [question, pattern] of [[f(1), /expected O\(1\) membership checks/], [f(3), /first index.*expected O\(1\) lookup/], [f(17), /without storing the input sequence or full occurrence counts/], [d(6), /exactly min\(original frequency, 2\)/], [d(11), /ascending order/], [d(17), /separate newly allocated result array/], [norm(2), /only of ASCII characters/], [norm(10), /only lowercase English letters a–z/], [f(11), /duplicate runs or run boundaries/]]) {
+  for (const [question, pattern] of [[f(1), /expected O\(1\) membership checks/], [f(3), /first index.*expected O\(1\) lookup/], [f(17), /without storing the input sequence or full occurrence counts/], [d(6), /exactly min\(original frequency, 2\)/], [d(11), /ascending order/], [d(17), /separate newly allocated result array/], [norm(2), /For ASCII inputs/], [norm(10), /only lowercase English letters a–z/], [f(11), /duplicate runs or run boundaries/]]) {
     assert.match(question.prompt, pattern, question.questionId);
   }
 });
@@ -117,7 +117,7 @@ test("counterexamples pin multiplicity, normalization, parity, first occurrence,
   const alternates = (values) => values.every((value, index) => index === 0 || value !== values[index - 1]);
   assert.equal(alternates([1, 2, 1, 2]), true);
   assert.equal(alternates([1, 1, 2, 2]), false);
-  assert.match(d(19).prompt, /omitting zero-count keys/);
+  assert.match(d(19).prompt, /\{4: 2, 2: 1, 3: 0\}/);
 });
 
 test("the current backtracking item makes terminal outcomes independent of branch order", () => {
@@ -131,7 +131,7 @@ test("the current backtracking item makes terminal outcomes independent of branc
   for (const state of [{ complete: true, failure: false }, { complete: false, failure: true }, { complete: false, failure: false }]) {
     assert.deepEqual(terminal(state, true), terminal(state, false));
   }
-  assert.match(d(13).prompt, /candidate-specific.*derived from a suspected failure/i);
-  assert.match(d(13).interaction.elements.find((element) => element.elementId === "construct_counterexample").text, /suspected violation you just identified/i);
+  assert.match(d(13).prompt, /candidate deduplication implementation breaks its output contract/i);
+  assert.match(d(13).interaction.elements.find((element) => element.elementId === "construct_counterexample").text, /suspected guarantee break/i);
   assert.equal(scoreQuestion(d(13), d(13).answer).earnedPoints, 3);
 });

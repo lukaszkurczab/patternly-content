@@ -33,7 +33,7 @@ test("round 5: repaired questions stay valid with exactly one key", () => {
 
 test("round 5: hard defects from the fourth sample are gone", () => {
   assert.doesNotMatch(message(get("AI901-N02-B03-Q107"), "b"), /color theme/iu);
-  assert.match(message(get("AI901-N02-B03-Q107"), "b"), /rate limit/iu);
+  assert.match(message(get("AI901-N02-B03-Q107"), "b"), /system message/iu);
   const video = get("AI901-N05-B05-Q205");
   for (const text of Object.values(video.feedback.details)) assert.doesNotMatch(text, EXAM_META);
   assert.match(video.feedback.details.mechanismOrProperty, /asynchronous job/iu);

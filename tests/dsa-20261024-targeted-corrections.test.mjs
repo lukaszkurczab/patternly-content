@@ -394,7 +394,7 @@ const choiceCases = {
   "alg-complexity-review-003": {
     "old": "mid_reserved",
     "replacement": "midpoint_update_suffices",
-    "text": "Computing a midpoint and changing either boundary is enough to ensure logarithmic progress, even without a shrink invariant.",
+    "text": "Computing a midpoint and updating a boundary on each iteration is enough to ensure logarithmic progress.",
     "message": "Moving a boundary by only one index may leave Θ(n) iterations; geometric shrinkage must be proved from updates."
   },
   "alg-complexity-preprocess-008": {
@@ -406,8 +406,8 @@ const choiceCases = {
   "alg-complexity-reject-001": {
     "old": "names",
     "replacement": "nested_loops_always_infeasible",
-    "text": "Reject each candidate that contains nested loops, even when its aggregate movement is linear.",
-    "message": "Nested syntax can implement O(n) aggregate work; rejection requires a resource or correctness proof, not a syntax ban."
+    "text": "Show that the brute force returns wrong answers on some inputs before replacing it.",
+    "message": "Brute force is usually correct; it is rejected because its cost exceeds the limits, not because it gives wrong answers."
   }
 };
 

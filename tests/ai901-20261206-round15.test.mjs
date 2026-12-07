@@ -12,7 +12,7 @@ const wrong = (question) => question.interaction.options.filter(({ optionId }) =
 const keyText = (question) => question.interaction.options.find(({ optionId }) => optionId === question.answer.optionId).text;
 const using = (pattern) => singles.filter((question) => !pattern.test(question.prompt) && wrong(question).some(({ text }) => pattern.test(text))).map(({ questionId }) => questionId);
 
-const CHANGED = ["N02-B05-Q111", "N03-B02-Q107", "N03-B11-Q107", "N03-B11-Q112", "N03-B12-Q111", "N03-B02-Q102", "N03-B02-Q110", "N03-B01-Q101", "N01-B06-Q102", "N01-B06-Q111", "N01-B06-Q107", "N03-B12-Q109", "N01-B11-Q112", "N01-B03-Q015", "N04-B01-Q107", "N04-B11-Q110", "N04-B05-Q205", "N04-B09-Q110", "N04-B12-Q110", "N05-B10-Q108", "N05-B10-Q106", "N05-B12-Q103", "N05-B06-Q111", "N05-B07-Q201", "N05-B09-Q104", "N05-B14-Q111", "N03-B11-Q105", "N04-B12-Q107", "N04-B09-Q105", "N04-B06-Q110", "N04-B05-Q101", "N04-B12-Q108", "N05-B06-Q204", "N03-B11-Q108", "N04-B05-Q111", "N04-B12-Q211"];
+const CHANGED = ["N02-B05-Q111", "N03-B02-Q107", "N03-B11-Q107", "N03-B11-Q112", "N03-B12-Q111", "N03-B02-Q102", "N03-B02-Q110", "N03-B01-Q101", "N01-B06-Q102", "N01-B06-Q111", "N01-B06-Q107", "N03-B12-Q109", "N01-B11-Q112", "N01-B03-Q015", "N04-B01-Q107", "N04-B11-Q110", "N04-B05-Q205", "N04-B09-Q110", "N04-B12-Q110", "N05-B10-Q108", "N05-B10-Q106", "N05-B12-Q103", "N05-B06-Q111", "N05-B07-Q201", "N05-B09-Q104", "N05-B14-Q111", "N03-B11-Q105", "N04-B12-Q207", "N04-B09-Q105", "N04-B06-Q110", "N04-B05-Q101", "N04-B12-Q108", "N05-B06-Q204", "N03-B11-Q108", "N04-B05-Q111", "N04-B12-Q211"];
 
 test("round 15: changed questions stay valid, keep one key, explain each wrong option, and carry no form cue", () => {
   for (const id of CHANGED.map((short) => `AI901-${short}`)) {
@@ -37,7 +37,7 @@ test("round 15: the changed decision has a new identity and the old one is retir
 });
 
 test("round 15: region, newest-model and terms-of-service distractor motifs stay at two questions", () => {
-  const region = using(/\bregion\b/iu).filter((id) => /N03-B11|N03-B12|N03-B02-Q107|N02-B05-Q111|N04-B12-Q107|N04-B09-Q105|N04-B06-Q110|N04-B05-Q101|N04-B12-Q108|N05-B06-Q204/u.test(id));
+  const region = using(/\bregion\b/iu).filter((id) => /N03-B11|N03-B12|N03-B02-Q107|N02-B05-Q111|N04-B12-Q207|N04-B09-Q105|N04-B06-Q110|N04-B05-Q101|N04-B12-Q108|N05-B06-Q204/u.test(id));
   assert.deepEqual(region, [], region.join(" "));
   const newest = using(/\b(newest|more recent|release date)\b/iu).filter((id) => /N03-B02/u.test(id));
   assert.deepEqual(newest, [], newest.join(" "));

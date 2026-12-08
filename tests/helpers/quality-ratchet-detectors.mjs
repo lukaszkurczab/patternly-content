@@ -99,7 +99,7 @@ export function questionDefects(question, indexes) {
 }
 
 // Opt-in rules (listed in a ratchet file as "rules": [...]) added after the second AI-901 sample (2026-12-05).
-export const EXTRA_RULES = ["shared_opening", "feedback_mismatch", "stock_distractor", "short_reason", "cue_words_extended", "distractor_template", "caricature_phrase", "self_refuting_phrase", "sequence_cue", "padding_tail", "repeated_motif", "feedback_drift", "exam_meta", "distractor_motif", "failure_marker", "grammar_form_cue", "rationale_tail_cue", "repeated_key_motif", "key_only_term"];
+export const EXTRA_RULES = ["shared_opening", "feedback_mismatch", "stock_distractor", "short_reason", "cue_words_extended", "distractor_template", "caricature_phrase", "self_refuting_phrase", "sequence_cue", "padding_tail", "repeated_motif", "feedback_drift", "exam_meta", "distractor_motif", "failure_marker", "grammar_form_cue", "rationale_tail_cue", "repeated_key_motif", "key_only_term", "stem_phrase_key_only", "self_contradiction"];
 const ARTICLES = new Set(["a", "an", "the"]);
 const firstWord = (text) => (words(text.toLowerCase())[0] ?? "").replace(/[^a-z0-9]/gu, "");
 // Narrow groups of sibling nouns (the modality groups of flags.py were too noisy): "receipt" option, "invoice" message.
@@ -130,7 +130,9 @@ export const CARICATURE = [
 export const TEMPLATE_FAMILIES = [
   ["image_generation", /\b(image[- ]generation|generat\w* (an |new )?(images?|pictures?)|redraws?|redrawing|draws? (a |new )?(pictures?|images?))\b/iu, /\b(image|picture|photo|draw|visual|illustrat)/iu],
   ["hide", /\b(hide|hides|hiding)\b/iu, /\bhid(e|es|ing|den)\b/iu],
-  ["more_tools_backup", /\b(backup|backed up|more (tools|services))\b/iu, /\b(backup|more tools)\b/iu],
+  // more_tools_backup: a data-protection context (restore, recovery, snapshots, vaults, failover, replication, retention) exempts it,
+  // since Azure Backup is then a same-category distractor (AZ-104 round 9).
+  ["more_tools_backup", /\b(backup|backed up|more (tools|services))\b/iu, /\b(backup|more tools|restor\w*|recover\w*|snapshots?|vaults?|disaster|failover|fail over|replicat\w*|retention|soft[- ]delet\w*|deletion|rollback|roll back)\b/iu],
   ["complaints", /\bcomplain/iu, /\bcomplain/iu],
   ["boolean_field", /\bboolean\b/iu, /\bboolean\b/iu],
   ["self_rating", /\b(rates?|grades?|scores?|judges?) (itself|its own|their own)\b|\bwhich (answer|reply|one) it prefers\b/iu, /\bself[- ]/iu],
@@ -138,7 +140,8 @@ export const TEMPLATE_FAMILIES = [
 const STOP = new Set("a an the of to for and or in on at by with from is are be it its this that so as into each their them they can was were will would should than then your you any all not no".split(" "));
 // Product and resource names count as one word, and a possessive 's is dropped, so a 4-gram is a repeated idea and not a
 // repeated name (the bare-product exception of repeated_distractor, applied to templates). Keep in step with TERM_NAMES in fl.py.
-const TERM_NAMES = new RegExp(String.raw`\b(compute engine|app engine|cloud (storage|run|sql|dns|nat|router|logging|monitoring|build|functions|armor|interconnect|vpn|shell|scheduler|tasks|cdn|kms|deploy)|google kubernetes engine|kubernetes engine|artifact registry|secret manager|resource manager|vertex ai|pub/sub|(managed|unmanaged) instance groups?|instance templates?|service accounts?|service agents?|(proxy |passthrough )?(network|application) load balancers?|load balancers?|horizontal pod autoscaler|vertical pod autoscaler|cluster autoscaler|node pools?|workload identity( federation)?( pools?)?|identity providers?|control plane|release channels?|(liveness|readiness|startup) probes?|boot disks?|persistent disks?|machine types?|external ip( address(es)?)?|internal ip( address(es)?)?|iam (policy|policies|roles?)|lifecycle rules?|firewall rules?|backend services?|health checks?|dns records?|api quotas?|display names?|access keys?|vpc networks?|subnets?|container images?|storage class(es)?|buckets?)\b`, "giu");
+// Azure names (AZ-104 round 9, 2026-12-05): products, built-in role names, IPv4 literals and `az` command paths also count as one word.
+const TERM_NAMES = new RegExp(String.raw`\b(compute engine|app engine|cloud (storage|run|sql|dns|nat|router|logging|monitoring|build|functions|armor|interconnect|vpn|shell|scheduler|tasks|cdn|kms|deploy)|google kubernetes engine|kubernetes engine|artifact registry|secret manager|resource manager|vertex ai|pub/sub|(managed|unmanaged) instance groups?|instance templates?|service accounts?|service agents?|(proxy |passthrough )?(network|application) load balancers?|load balancers?|horizontal pod autoscaler|vertical pod autoscaler|cluster autoscaler|node pools?|workload identity( federation)?( pools?)?|identity providers?|control plane|release channels?|(liveness|readiness|startup) probes?|boot disks?|persistent disks?|machine types?|external ip( address(es)?)?|internal ip( address(es)?)?|iam (policy|policies|roles?)|lifecycle rules?|firewall rules?|backend services?|health checks?|dns records?|api quotas?|display names?|access keys?|vpc networks?|subnets?|container images?|storage class(es)?|buckets?|azure (monitor agent|resource graph( explorer)?|backup|site recovery|monitor|files|file sync|policy|bastion|key vault|front door|firewall|load balancer)|data collection rules?|activity[- ]logs?|log analytics( workspaces?)?|(recovery services|backup) vaults?|(vnet|nsg) flow logs?|ip flow verify|next hop|private link services?|private endpoints?|service endpoints?|user delegation (sas( tokens?)?|keys?)|general[- ]purpose v[12]( accounts?)?|change feed|entra id|managed identit(y|ies)|scale[- ](out|in) rules?|enforcement mode|storage (blob|queue|table) data (owner|contributor|reader)|storage file data smb share (elevated )?(contributor|reader)|storage account contributor|virtual machine contributor|user access administrator|\d{1,3}(\.\d{1,3}){3}(/\d{1,2})?|az( [a-z][a-z0-9-]*){1,5}?(?= --|\x60|[.,;]| (with|for|on|at|in|filtered|to|and|then|so|that|which|from|using)\b|$))\b`, "giu");
 export const collapseTerms = (text) => text.replace(/['’]s\b/gu, " ").replace(TERM_NAMES, (match) => match.toLowerCase().replace(/\W+/gu, "_"));
 const grams = (text, size = 4) => {
   const list = (collapseTerms(text).toLowerCase().match(/[a-z0-9_]+/gu) ?? []).filter((word) => !STOP.has(word));
@@ -172,6 +175,22 @@ export const PADDING_TAILS = [
   /\b(and )?review the last successful run before changing anything else\b/iu,
   /\bfor future image builds\b/iu,
   /\band (then )?(wait and see|see what happens)\b/iu,
+];
+// self_contradiction (fifth AZ-104 sample, 2026-12-05): a distractor holds a pair of opposite words that cancel each other
+// ("permanently delete ... restore", "ReadOnly ... allows updates", "CanNotDelete ... changes are blocked", "disabled ... as registered").
+// Anyone who knows general IT rejects it from the wording alone. A stem with the same phrase exempts the question.
+export const SELF_CONTRADICTION = [
+  /\bpermanently delet\w*\b[^.;]*\b(restor|recover|undelet)\w*/iu,
+  /\bread-?only\b[^.;]*\b(permit|allow|let)s?( \w+){0,2} (updat|chang|writ|modif|delet|edit)\w*/iu,
+  /\bread-?only\b[^.;]*\b(updat|chang|writ|modif|edit)\w* (stay|remain)s? (allowed|possible|open)\b/iu,
+  /\bcannotdelete\b[^.;]*\b(permit|allow)s?( \w+){0,2} delet\w*/iu,
+  /\bcannotdelete\b[^.;]*\b(chang|updat|modif)\w* (are|is) blocked\b/iu,
+  /\bdisabled\b[^.;]*\bas (registered|enabled|active|usable)\b/iu,
+  /\bdelet\w*\b[^.;]*\bkeeps? (it |them |the \w+ )?active\b/iu,
+  /\bpublic (ip|address)\b[^.;]*\bas the private (ip|address)\b|\bprivate (ip|address)\b[^.;]*\bas the public (ip|address)\b/iu,
+  /\bowner\b[^.;]*\bread-?only\b/iu,
+  /\b(single|one)\b[^.;]*\bcounted twice\b/iu,
+  /\bdeny (effect|assignment|rule)s?\b[^.;]*\b(that|which) (allow|permit)s?\b/iu,
 ];
 // repeated_motif: stock AZ-104 distractor ideas (resize, move to another resource group, redeploy, backup redundancy or policy frequency)
 // used where the stem and key are not about them.
@@ -446,8 +465,39 @@ export function hasRationaleTailCue(question) {
   return tails >= 2 && !KEY_CLAUSE.test(key.text);
 }
 
+// stem_phrase_key_only (third AZ-104 sample, 2026-12-05): a rare word of the stem appears in the key and in no distractor,
+// so the key can be found by matching wording instead of knowledge ("single-zone database" -> "single-zone dependency").
+// Words are lower-cased whole tokens of >= 4 letters (hyphenated terms stay one token, backticks are ignored), minus a short
+// stop list. "Rare" means the word occurs in at most STEM_CUE_SHARE of the bank's questions (prompt or options), and never in
+// fewer than STEM_CUE_MIN; common domain words ("storage", "subnet") therefore do not count. Boundary or difference stems name
+// the compared concepts on purpose and are skipped.
+// Manual rule that goes with it (AZ-104 round 6, not a detector): in "Which CLI command ..." questions a distractor is a real
+// command of a neighbouring family with parameters it really has; it never attributes to a command an effect or a parameter
+// that the command does not have ("open-port ... runs the script", "slot swap --src-path"). Checked by reading, per question.
+export const STEM_CUE_SHARE = 0.005;
+export const STEM_CUE_MIN = 3;
+const STEM_STOP = new Set("which what should their there these those about after before because between could would other while where within without using through being every that with this from into must need needs needed when does have been also only than then each same still used uses once more most".split(" "));
+const BOUNDARY_STEM = /\b(boundary|difference|distinguish\w*)\b/iu;
+export const stemCueTokens = (text = "") => new Set((text.toLowerCase().replace(/`/gu, "").match(/[a-z][a-z0-9-]*[a-z0-9]/gu) ?? []).filter((word) => word.length >= 4 && !STEM_STOP.has(word)));
+/** Bank-wide document frequency of stemCueTokens over each question's prompt and options. */
+export function buildStemCueIndex(questions) {
+  const counts = new Map();
+  for (const question of questions) {
+    const seen = new Set([question.prompt, ...(question.interaction?.options ?? []).map((option) => option.text)].flatMap((text) => [...stemCueTokens(text)]));
+    for (const word of seen) counts.set(word, (counts.get(word) ?? 0) + 1);
+  }
+  return { counts, limit: Math.max(STEM_CUE_MIN, STEM_CUE_SHARE * questions.length) };
+}
+export function stemPhraseKeyOnly(question, stemIndex) {
+  if (!stemIndex || BOUNDARY_STEM.test(question.prompt ?? "")) return [];
+  const { key, wrong } = split(question);
+  const inWrong = new Set(wrong.flatMap((option) => [...stemCueTokens(option.text)]));
+  const keyWords = stemCueTokens(key.text);
+  return [...stemCueTokens(question.prompt)].filter((word) => keyWords.has(word) && !inWrong.has(word) && (stemIndex.counts.get(word) ?? 0) <= stemIndex.limit);
+}
+
 /** Extra per-question defects for the rules a bank opts into (templateIndex is needed by distractor_template). */
-export function extraDefects(question, rules = [], templateIndex = new Map(), motifIndex = new Map()) {
+export function extraDefects(question, rules = [], templateIndex = new Map(), motifIndex = new Map(), stemIndex = null) {
   const defects = [];
   const { key, wrong } = split(question);
   if (rules.includes("shared_opening")) {
@@ -501,9 +551,14 @@ export function extraDefects(question, rules = [], templateIndex = new Map(), mo
   if (rules.includes("rationale_tail_cue") && hasRationaleTailCue(question)) defects.push("rationale_tail_cue");
   if (rules.includes("repeated_key_motif") && (motifIndex.get(`key-motif ${question.questionId}`)?.size ?? 0) >= LIMITS.repeatedQuestions) defects.push("repeated_key_motif");
   if (rules.includes("key_only_term") && motifIndex.get(`key-only ${question.questionId}`)?.size) defects.push(`key_only_term:${[...motifIndex.get(`key-only ${question.questionId}`)].sort().join("+")}`);
+  if (rules.includes("stem_phrase_key_only") && stemPhraseKeyOnly(question, stemIndex).length) defects.push("stem_phrase_key_only");
   if (rules.includes("self_refuting_phrase")) {
     const context = `${question.prompt ?? ""} ${key.text}`;
     if (wrong.some((option) => SELF_REFUTING.some((pattern) => pattern.test(option.text) && !pattern.test(context)))) defects.push("self_refuting_phrase");
+  }
+  if (rules.includes("self_contradiction")) {
+    const prompt = question.prompt ?? "";
+    if (wrong.some((option) => SELF_CONTRADICTION.some((pattern) => pattern.test(option.text) && !pattern.test(prompt)))) defects.push("self_contradiction");
   }
   if (rules.includes("sequence_cue") && SEQUENCE_STEM.test(question.prompt ?? "")) {
     const keySteps = stepCount(key.text);

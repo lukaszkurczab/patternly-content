@@ -32,6 +32,7 @@ Combines flags.py with the rules a rule-only scan used to miss (see the AI-901 i
                       with a justification tail (', since / while / because / as / so that ...') and the key has none, or only the
                       key has one; a key with its own second clause (';', ', which / but / so / then ...', 'unless', 'Yes, / No,')
                       is not judged in the first direction
+Caricature mode (06.12.2026, NOT in the ratchet; see caricature.py and caricature-config.json): python3 fl.py caricature scan|list [unit-prefix ...] [--ids file]
 Unit metric (python3 fl.py share): share of questions whose key is the longest / shortest option (target <= 30%).
 Usage (QROOT=<checkout root> to scan another worktree; default is this checkout):
   python3 fl.py scan [unit-prefix ...]       per-unit counts and total
@@ -52,7 +53,9 @@ ROUND4=os.environ.get('FL_ROUND4','1' if TRACK in ('microsoft-azure-ai-fundament
 ROUND6=os.environ.get('FL_ROUND6','1' if TRACK=='microsoft-azure-ai-fundamentals-ai-901' else '0')=='1'
 # Round 8 (seventh AI-901 sample): rationale_tail_cue; FL_ROUND8=0/1 overrides.
 ROUND8=os.environ.get('FL_ROUND8','1' if TRACK=='microsoft-azure-ai-fundamentals-ai-901' else '0')=='1'
-def unit_of(q): return q['mentalUnitId'].split('-',1)[1]
+def unit_of(q):
+    m=q['mentalUnitId']
+    return m.split('-',1)[1] if '-' in m else m  # DSA bank ids have no prefix
 ABS_WORDS=re.compile(r"\b(always|never|every|only|any|all|none|no|entirely|completely|automatically|guarantee[sd]?|impossible|cannot|must)\b",re.I)
 # Round 6 (2026-12-05, fifth AI-901 sample): 'exact', 'safely' and 'same' stood in distractors only; added for the round-4 banks.
 if ROUND6: ABS_WORDS=re.compile(ABS_WORDS.pattern[:-4]+r"|exact|exactly|safely|same)\b",re.I)
@@ -202,6 +205,8 @@ def all_flags(qs):
 def main():
     cmd=sys.argv[1] if len(sys.argv)>1 else 'scan'; qs=load(TRACK)
     if cmd=='share': return share(qs)
+    if cmd=='caricature':  # separate mode, not part of the ratchet: python3 fl.py caricature [scan|list] [unit-prefix ...] [--ids file]
+        import caricature; sys.argv=[sys.argv[0]]+(sys.argv[2:] or ['scan']); os.environ['TRACK']=TRACK; return caricature.main()
     F=all_flags(qs)
     pre=[a for a in sys.argv[2:] if not a.startswith('-')]
     sel=[q for q in qs if not pre or any(unit_of(q).startswith(p) for p in pre)]

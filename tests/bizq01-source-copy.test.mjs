@@ -12,7 +12,7 @@ test("one-time scan versus sorting keeps its independent answer and concrete cos
   const validated = validateQuestion(question);
   assert.equal(validated.valid, true, validated.errors.join("\n"));
   assert.doesNotMatch(question.prompt + JSON.stringify(question.feedback.details), /\b(?:Option|Strategy)\s+[AB]\b/);
-  assert.match(question.prompt, /one-time lookup.*linear scan.*sorts a copy.*single query/);
+  assert.match(question.prompt, /lookup runs once.*scans the array.*sorts a copy.*binary-searches/);
   assert.match(question.feedback.details.blocks[1].text, /copying.*comparison sorting.*lookup/);
   assert.equal(question.answer.optionId, "scan");
   for (const options of [question.interaction.options, [...question.interaction.options].reverse()]) {

@@ -388,26 +388,26 @@ const choiceCases = {
   "alg-complexity-scaling-007": {
     "old": "names",
     "replacement": "big_o_fixes_runtime",
-    "text": "Sharing a Big-O class also fixes practical costs such as cache misses and allocation overhead.",
-    "message": "Equal growth classes allow different constants, allocations and memory locality; near a budget threshold those effects still matter."
+    "text": "Near a limit their lower-order terms become dominant and decide which one is feasible.",
+    "message": "As n grows, lower-order terms shrink relative to the leading term; near a large limit the leading constant matters more."
   },
   "alg-complexity-review-003": {
     "old": "mid_reserved",
     "replacement": "midpoint_update_suffices",
-    "text": "Computing a midpoint and changing either boundary is enough to ensure logarithmic progress, even without a shrink invariant.",
-    "message": "Moving a boundary by only one index may leave Θ(n) iterations; geometric shrinkage must be proved from updates."
+    "text": "It should also show the midpoint is computed without integer overflow.",
+    "message": "An overflow-safe midpoint concerns correctness; the O(log n) claim still lacks proof that the domain shrinks geometrically."
   },
   "alg-complexity-preprocess-008": {
     "old": "variable_names",
     "replacement": "q_always_n",
-    "text": "The break-even query count is always close to n regardless of the two preprocessing and per-query costs.",
-    "message": "The threshold follows from the actual difference in build and query costs; it need not be near n."
+    "text": "Divide the extra build cost by the per-query cost of the slower strategy.",
+    "message": "The threshold is the extra build cost divided by the per-query saving Q1 - Q2, not by one strategy's own query cost."
   },
   "alg-complexity-reject-001": {
     "old": "names",
     "replacement": "nested_loops_always_infeasible",
-    "text": "Reject any nested-loop candidate even when aggregate pointer movement is provably linear.",
-    "message": "Nested syntax can implement O(n) aggregate work; rejection requires a resource or correctness proof, not a syntax ban."
+    "text": "Show that the brute force returns wrong answers on some inputs before replacing it.",
+    "message": "Brute force is usually correct; it is rejected because its cost exceeds the limits, not because it gives wrong answers."
   }
 };
 

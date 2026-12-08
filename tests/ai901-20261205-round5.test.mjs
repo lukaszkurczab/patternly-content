@@ -33,7 +33,7 @@ test("round 5: repaired questions stay valid with exactly one key", () => {
 
 test("round 5: hard defects from the fourth sample are gone", () => {
   assert.doesNotMatch(message(get("AI901-N02-B03-Q107"), "b"), /color theme/iu);
-  assert.match(message(get("AI901-N02-B03-Q107"), "b"), /rate limit/iu);
+  assert.match(message(get("AI901-N02-B03-Q107"), "b"), /system message/iu);
   const video = get("AI901-N05-B05-Q205");
   for (const text of Object.values(video.feedback.details)) assert.doesNotMatch(text, EXAM_META);
   assert.match(video.feedback.details.mechanismOrProperty, /asynchronous job/iu);
@@ -52,7 +52,7 @@ test("round 5: 'to verify' items no longer depend on a disputed fact", () => {
 
 test("round 5: N01 Q013-Q024 families use each distractor motif in at most two questions", () => {
   for (const unit of ["AI901-N01-B01", "AI901-N01-B02", "AI901-N01-B03"]) {
-    const family = bank.questions.filter(({ mentalUnitId, questionId }) => mentalUnitId === unit && /-Q0(1[3-9]|2[0-4])$/u.test(questionId));
+    const family = bank.questions.filter(({ mentalUnitId, questionId }) => mentalUnitId === unit && /-Q(0(1[3-9]|2[0-4])|1(1[3-9]|2[0-4]))$/u.test(questionId));
     assert.ok(family.length >= 11, unit);
     for (const [name, pattern] of DISTRACTOR_MOTIFS) {
       const users = family.filter((question) => wrong(question).some(({ text }) => pattern.test(text)) && !pattern.test(`${question.prompt} ${option(question, question.answer.optionId).text}`));

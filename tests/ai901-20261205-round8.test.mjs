@@ -19,8 +19,8 @@ const message = (question, optionId) => question.feedback.messages.find((candida
 const singles = bank.questions.filter((question) => question.interaction.type === "choice_single");
 
 const REPAIRED = [
-  "N05-B10-Q106", "N02-B08-Q104", "N04-B08-Q107", "N01-B04-Q101", "N01-B04-Q105", "N01-B03-Q016", "N01-B12-Q014", "N02-B03-Q113",
-  "N05-B13-Q109", "N01-B12-Q103", "N01-B05-Q014", "N02-B02-Q106", "N03-B02-Q101", "N03-B02-Q109", "N03-B03-Q103", "N03-B03-Q110",
+  "N05-B10-Q106", "N02-B08-Q104", "N04-B08-Q107", "N01-B04-Q101", "N01-B04-Q105", "N01-B03-Q016", "N01-B12-Q114", "N02-B03-Q113",
+  "N05-B13-Q109", "N01-B12-Q103", "N01-B05-Q014", "N02-B02-Q106", "N03-B02-Q201", "N03-B02-Q109", "N03-B03-Q103", "N03-B03-Q210",
   "N03-B04-Q103", "N03-B05-Q102", "N03-B05-Q103", "N03-B14-Q112", "N01-B05-Q108", "N01-B07-Q106", "N01-B11-Q014", "N04-B11-Q104",
   "N04-B11-Q106", "N04-B11-Q109", "N05-B01-Q111", "N05-B14-Q103", "N02-B02-Q102", "N03-B03-Q108", "N05-B10-Q107", "N05-B12-Q103",
   "N05-B12-Q106", "N04-B10-Q111", "N05-B07-Q106", "N01-B08-Q114", "N01-B10-Q114", "N01-B10-Q207",
@@ -59,7 +59,7 @@ test("round 8: to-verify items from the seventh sample are resolved", () => {
   assert.doesNotMatch(wrong(get("AI901-N01-B04-Q101")).map(({ text }) => text).join(" "), /in the prompt|troubleshooting is easier/iu);
   assert.doesNotMatch(wrong(get("AI901-N01-B04-Q105")).map(({ text }) => text).join(" "), /billed|auditing/iu);
   assert.doesNotMatch(wrong(get("AI901-N01-B03-Q016")).map(({ text }) => text).join(" "), /even though|empty category/iu);
-  assert.doesNotMatch(wrong(get("AI901-N01-B12-Q014")).map(({ text }) => text).join(" "), /Owner/u);
+  assert.doesNotMatch(wrong(get("AI901-N01-B12-Q114")).map(({ text }) => text).join(" "), /Owner/u);
   assert.doesNotMatch(wrong(get("AI901-N02-B03-Q113")).map(({ text }) => text).join(" "), /learn from each correction/iu);
   assert.doesNotMatch(keyText(get("AI901-N05-B13-Q109")), /output follows the content/iu);
   assert.doesNotMatch(wrong(get("AI901-N01-B12-Q103")).map(({ text }) => text).join(" "), /regenerated/iu);

@@ -156,7 +156,8 @@ test("P01 rejects a missing or retargeted wrong-option message", () => {
 
 test("P02: seven Q001 scenarios, accepted decisions and explanations agree without the auditability premise", () => {
   for (const [unit, [prompt, optionText, reason]] of Object.entries(p02)) {
-    if (bank.byId.has(`AI901-N01-${unit}-Q101`) && !bank.byId.has(`AI901-N01-${unit}-Q001`)) continue; // 2026-12-04: Q001 retired and replaced by an authored Q101
+    // 2026-12-04: Q001 retired and replaced by an authored Q101; 2026-12-05 (round 9): B12-Q101 changed decision (Q201).
+    if ((bank.byId.has(`AI901-N01-${unit}-Q101`) || bank.byId.has(`AI901-N01-${unit}-Q201`)) && !bank.byId.has(`AI901-N01-${unit}-Q001`)) continue;
     const question = bank.byId.get(`AI901-N01-${unit}-Q001`);
     assert.ok(question, unit);
     assert.equal(question.prompt, prompt);

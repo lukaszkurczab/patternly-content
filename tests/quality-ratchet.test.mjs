@@ -4,7 +4,7 @@
 // File format: {"bankId": "<track dir>", "units": ["<mentalUnitId>", ...], "rules": [optional extra rules]}  (a unit entry also matches "<entry>-..." ids).
 // Extra rules are opt-in per bank: shared_opening, feedback_mismatch, stock_distractor, short_reason, cue_words_extended,
 // distractor_template, caricature_phrase, self_refuting_phrase, sequence_cue, padding_tail, repeated_motif, feedback_drift, exam_meta,
-// distractor_motif, failure_marker, grammar_form_cue, rationale_tail_cue. Optional "ruleUnits": {"<rule>": ["<unit prefix>", ...]} limits a rule to some units
+// distractor_motif, failure_marker, grammar_form_cue, rationale_tail_cue, repeated_key_motif, key_only_term. Optional "ruleUnits": {"<rule>": ["<unit prefix>", ...]} limits a rule to some units
 // while a bank is being cleaned node by node (a rule without an entry applies to every unit).
 // Optional "nodeRules": ["node_key_length_floor"] checks each node (question.nodeId) of the whole bank: the key is strictly the
 // longest option in >= 10% and strictly the shortest option in >= 10% of its choice_single questions.
@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
-import { EXTRA_RULES, LIMITS, NODE_RULES, nodeKeyLengthFloor, ROOT, buildIndexes, buildMotifIndex, isBareProductName, buildTemplateIndex, extraDefects, isSingle, keyShares, loadBank, questionDefects, rulesForUnit } from "./helpers/quality-ratchet-detectors.mjs";
+import { EXTRA_RULES, LIMITS, buildKeyMotifIndex, buildKeyOnlyTermIndex, keySimilarity, NODE_RULES, nodeKeyLengthFloor, ROOT, buildIndexes, buildMotifIndex, isBareProductName, buildTemplateIndex, extraDefects, isSingle, keyShares, loadBank, questionDefects, rulesForUnit } from "./helpers/quality-ratchet-detectors.mjs";
 
 const RATCHET_DIR = path.join(ROOT, "config", "quality-ratchet");
 
@@ -111,6 +111,37 @@ test("detectors fire on synthetic cues and stay quiet on a clean question", () =
   const asNoun = synthetic("In the structured JSON result, as field values for the analyzed content", ["The Operation-Location header", "The analyzer definition", "The deployment configuration page"], msgs);
   assert.deepEqual(extraDefects(asNoun, ["rationale_tail_cue"]), []);
   assert.deepEqual(extraDefects(clean, ["rationale_tail_cue"]), []);
+  // repeated_key_motif (eighth AI-901 sample): the same or nearly the same key in >= 3 questions; transcription vs translation stay apart.
+  const keyed = (index, key) => ({ ...synthetic(key, ["Use the editor role", "Grant it on the bucket", "Bind it at the folder"], msgs), questionId: `synthetic-k${index}` });
+  const keyTriple = [keyed(1, "The endpoint, the deployment name, and a credential."), keyed(2, "The project endpoint, a credential, and the deployment name for the model."), keyed(3, "The endpoint, the deployment name, and a way to authenticate.")];
+  const keyMotifs = buildMotifIndex(keyTriple);
+  assert.ok(extraDefects(keyTriple[0], ["repeated_key_motif"], new Map(), keyMotifs).includes("repeated_key_motif"));
+  assert.deepEqual(extraDefects(keyTriple[0], ["repeated_key_motif"], new Map(), buildMotifIndex(keyTriple.slice(0, 2))), []);
+  assert.ok(keySimilarity("Speech translation.", "Speech transcription that distinguishes speakers.") < 0.6);
+  assert.equal(buildKeyMotifIndex([keyed(4, "Key phrase extraction."), keyed(5, "Sentiment analysis of reviews."), keyed(6, "Named entity recognition.")]).size, 0);
+  // key_only_term (ninth AI-901 sample): a word in the key of >= 4 questions of one unit and in none of their distractors.
+  const unitKey = (index, key, wrong = ["Retrain the model on new cases", "Add more routing categories", "Wait for complaints to arrive"]) => ({ ...synthetic(key, wrong, msgs), questionId: `synthetic-o${index}` });
+  const ownerKeys = ["Name an owner for refunds", "Give routing errors an owner", "An owner tracks false positives", "Appoint an owner for appeals"];
+  const owners = ownerKeys.map((key, index) => unitKey(index, key));
+  assert.deepEqual(extraDefects(owners[0], ["key_only_term"], new Map(), buildMotifIndex(owners)), ["key_only_term:owner"]);
+  assert.deepEqual(extraDefects(owners[0], ["key_only_term"], new Map(), buildMotifIndex(owners.slice(0, 3))), []);
+  // The word also in a distractor of one question drops that question out of the group, and the group falls under 4.
+  const shared = [...owners.slice(0, 3), unitKey(3, ownerKeys[3], ["Let the product owner decide later", "Add more routing categories", "Wait for complaints to arrive"])];
+  assert.equal(buildKeyOnlyTermIndex(shared).size, 0);
+  // Groups are per unit, and short or stop words never count.
+  assert.equal(buildKeyOnlyTermIndex(owners.map((question, index) => ({ ...question, mentalUnitId: `SYN-B0${index}` }))).size, 0);
+  assert.equal(buildKeyOnlyTermIndex([1, 2, 3, 4].map((index) => unitKey(index, `Use it and log ${index}`))).size, 0);
+  // Bank level (eleventh AI-901 sample): a stem in the key of >= 6 questions across units and in distractors of <= 1/5 of them;
+  // "only" counts at this level although it is a stop word for the unit rule.
+  const spread = (keys, wrongs = []) => keys.map((key, index) => ({ ...unitKey(index, key, wrongs[index]), questionId: `synthetic-r${index}`, mentalUnitId: `SYN-B0${index}` }));
+  const repKeys = ["Score prompts on representative inputs", "Pick the cheapest on representative batches", "Test representative photos first", "Compare models with representative tickets", "Measure recall over representative samples", "Review representative transcripts weekly"];
+  assert.deepEqual([...buildKeyOnlyTermIndex(spread(repKeys)).get("synthetic-r0")], ["repres"]);
+  assert.equal(buildKeyOnlyTermIndex(spread(repKeys.slice(0, 5))).size, 0);
+  const repShared = ["Test on representative data after launch", "Add more routing categories", "Wait for complaints to arrive"];
+  assert.equal(buildKeyOnlyTermIndex(spread(repKeys, [repShared, repShared])).size, 0);
+  assert.equal(buildKeyOnlyTermIndex(spread(repKeys, [repShared])).size, 5);
+  const onlyKeys = ["Send only needed fields", "Retry only transient errors", "Answer only from files", "Log only error codes", "Call tools only when needed", "Keep only required data"];
+  assert.ok([...buildKeyOnlyTermIndex(spread(onlyKeys)).values()].every((stems) => stems.has("only")));
   const selfRefuting = synthetic("Read the job log, then rerun the failed copy", ["Rerun the copy without reading the job log", "Raise the copy bandwidth cap", "Recreate the destination container"], [GOOD_MESSAGE, GOOD_MESSAGE + " too", GOOD_MESSAGE + " also"]);
   selfRefuting.prompt = "A copy job failed.";
   assert.ok(extraDefects(selfRefuting, ["self_refuting_phrase"]).includes("self_refuting_phrase"));

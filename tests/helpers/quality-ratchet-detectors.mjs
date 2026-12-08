@@ -99,7 +99,7 @@ export function questionDefects(question, indexes) {
 }
 
 // Opt-in rules (listed in a ratchet file as "rules": [...]) added after the second AI-901 sample (2026-12-05).
-export const EXTRA_RULES = ["shared_opening", "feedback_mismatch", "stock_distractor", "short_reason", "cue_words_extended", "distractor_template", "caricature_phrase", "self_refuting_phrase", "sequence_cue", "padding_tail", "repeated_motif", "feedback_drift", "exam_meta", "distractor_motif", "failure_marker", "grammar_form_cue", "rationale_tail_cue"];
+export const EXTRA_RULES = ["shared_opening", "feedback_mismatch", "stock_distractor", "short_reason", "cue_words_extended", "distractor_template", "caricature_phrase", "self_refuting_phrase", "sequence_cue", "padding_tail", "repeated_motif", "feedback_drift", "exam_meta", "distractor_motif", "failure_marker", "grammar_form_cue", "rationale_tail_cue", "repeated_key_motif", "key_only_term"];
 const ARTICLES = new Set(["a", "an", "the"]);
 const firstWord = (text) => (words(text.toLowerCase())[0] ?? "").replace(/[^a-z0-9]/gu, "");
 // Narrow groups of sibling nouns (the modality groups of flags.py were too noisy): "receipt" option, "invoice" message.
@@ -264,6 +264,135 @@ export function buildMotifIndex(questions) {
       index.get(id).add(question.questionId);
     }
   }
+  for (const [questionId, members] of buildKeyMotifIndex(questions)) index.set(`key-motif ${questionId}`, members);
+  for (const [questionId, terms] of buildKeyOnlyTermIndex(questions)) index.set(`key-only ${questionId}`, terms);
+  return index;
+}
+
+// key_only_term (ninth AI-901 sample of 300, 2026-12-05): a content word that is in the key of >= KEY_ONLY_TERM_QUESTIONS questions
+// of one unit and in none of their distractors. "owner" was in the key of all 12 questions of an accountability unit and in no
+// distractor, so "pick the option that names an owner" answered the unit without reading. Words are compared as stems (letters
+// and digits, stop words and words under 4 letters dropped, first 6 letters). Each question of such a group is flagged with the
+// stems that put it there. Keep in step with key_only_term_index in scripts/content-audit/cert-quality/fl.py.
+export const KEY_ONLY_TERM_QUESTIONS = 4;
+const KEY_STOP = new Set("a an the of to for and or in on at by with from is are be it its this that so as into each their them they can which then".split(" "));
+const TERM_STOP = new Set([...KEY_STOP, ..."not no only when what how who than more less also such use uses used using make makes after before about other while just one two any all both same does do has have was were will would should could may might must your you our we".split(" ")]);
+export const termStems = (text = "") => new Set((text.toLowerCase().match(/[a-z0-9]+/gu) ?? []).filter((word) => word.length >= 4 && !TERM_STOP.has(word)).map((word) => word.slice(0, 6)));
+// Bank level (eleventh AI-901 sample, 2026-12-05): a word can also cue the key across units. "representative" was in 9 keys of
+// the bank and 0 distractors, "only" in 20 keys and 1 distractor. A stem in the key of >= KEY_ONLY_BANK_QUESTIONS questions of the
+// bank, and in distractors of at most KEY_ONLY_BANK_RATIO of that count, flags each question whose distractors lack it. "only" is
+// a stop word for the unit rule but counts here ("send only the fields..." was a key-side cue).
+export const KEY_ONLY_BANK_QUESTIONS = 6;
+export const KEY_ONLY_BANK_RATIO = 1 / 5;
+const BANK_TERM_STOP = new Set([...TERM_STOP].filter((word) => word !== "only"));
+export const bankTermStems = (text = "") => new Set((text.toLowerCase().match(/[a-z0-9]+/gu) ?? []).filter((word) => word.length >= 4 && !BANK_TERM_STOP.has(word)).map((word) => word.slice(0, 6)));
+/** stem -> { inKeys, inDistractors, keyOnly } over the single-choice questions of a bank, for the bank-level key_only_term rule. */
+export function bankKeyTermCounts(questions) {
+  const counts = new Map();
+  const entry = (stem) => counts.get(stem) ?? counts.set(stem, { inKeys: new Set(), inDistractors: new Set(), keyOnly: new Set() }).get(stem);
+  for (const question of questions.filter(isSingle)) {
+    const { key, wrong } = split(question);
+    const inDistractors = new Set(wrong.flatMap((option) => [...bankTermStems(option.text)]));
+    for (const stem of inDistractors) entry(stem).inDistractors.add(question.questionId);
+    for (const stem of bankTermStems(key.text)) {
+      entry(stem).inKeys.add(question.questionId);
+      if (!inDistractors.has(stem)) entry(stem).keyOnly.add(question.questionId);
+    }
+  }
+  return counts;
+}
+/** questionId -> set of stems that are key-only in >= KEY_ONLY_TERM_QUESTIONS questions of its unit, or key-side across the bank. */
+export function buildKeyOnlyTermIndex(questions) {
+  const byUnitStem = new Map();
+  for (const question of questions.filter(isSingle)) {
+    const { key, wrong } = split(question);
+    const inDistractors = new Set(wrong.flatMap((option) => [...termStems(option.text)]));
+    for (const stem of termStems(key.text)) {
+      if (inDistractors.has(stem)) continue;
+      const id = `${question.mentalUnitId} ${stem}`;
+      if (!byUnitStem.has(id)) byUnitStem.set(id, new Set());
+      byUnitStem.get(id).add(question.questionId);
+    }
+  }
+  const index = new Map();
+  for (const [id, members] of byUnitStem) {
+    if (members.size < KEY_ONLY_TERM_QUESTIONS) continue;
+    const stem = id.slice(id.lastIndexOf(" ") + 1);
+    for (const questionId of members) {
+      if (!index.has(questionId)) index.set(questionId, new Set());
+      index.get(questionId).add(stem);
+    }
+  }
+  for (const [stem, { inKeys, inDistractors, keyOnly }] of bankKeyTermCounts(questions)) {
+    if (inKeys.size < KEY_ONLY_BANK_QUESTIONS || inDistractors.size > inKeys.size * KEY_ONLY_BANK_RATIO) continue;
+    for (const questionId of keyOnly) {
+      if (!index.has(questionId)) index.set(questionId, new Set());
+      index.get(questionId).add(stem);
+    }
+  }
+  return index;
+}
+
+// repeated_key_motif (eighth AI-901 sample of 300, 2026-12-05): the same or nearly the same key text in >= 3 questions of the bank.
+// "Endpoint, deployment name, and credential" was the key of 6 questions and "playground before code" of 7, so after the first one
+// every next question was answered by the pattern. Keys are compared as content-word stems (stop words dropped, first 6 letters,
+// so "transcription" and "translation" stay apart); two keys are similar when their stem sets (Jaccard) or stem sequences
+// (longest common subsequence ratio) overlap by >= KEY_MOTIF_SIMILARITY. Similar keys are linked into groups, and every question of a
+// group with >= 3 questions is flagged. Keep in step with key_motif_index in scripts/content-audit/cert-quality/fl.py.
+export const KEY_MOTIF_SIMILARITY = 0.6;
+export const keyStems = (text = "") => (text.toLowerCase().match(/[a-z0-9]+/gu) ?? []).filter((word) => !KEY_STOP.has(word)).map((word) => word.slice(0, 6));
+function lcsLength(a, b) {
+  let previous = new Array(b.length + 1).fill(0);
+  for (const x of a) {
+    const current = [0];
+    for (let j = 0; j < b.length; j += 1) current.push(x === b[j] ? previous[j] + 1 : Math.max(previous[j + 1], current[j]));
+    previous = current;
+  }
+  return previous[b.length];
+}
+function stemSimilarity(a, b) {
+  if (a.length < 2 || b.length < 2) return 0;
+  const setA = new Set(a);
+  const setB = new Set(b);
+  const shared = [...setA].filter((stem) => setB.has(stem)).length;
+  return Math.max(shared / new Set([...a, ...b]).size, (2 * lcsLength(a, b)) / (a.length + b.length));
+}
+/** Similarity of two key texts in [0, 1]; keys with fewer than two content words are never similar. */
+export const keySimilarity = (textA, textB) => stemSimilarity(keyStems(textA), keyStems(textB));
+/** questionId -> set of question ids in its group of similar keys (only groups of >= 3 questions). */
+export function buildKeyMotifIndex(questions) {
+  const singles = questions.filter(isSingle);
+  const keys = singles.map((question) => split(question).key.text);
+  const parent = singles.map((_, index) => index);
+  const find = (index) => {
+    while (parent[index] !== index) {
+      parent[index] = parent[parent[index]];
+      index = parent[index];
+    }
+    return index;
+  };
+  // Only keys that share a stem can reach the threshold, so candidate pairs come from an inverted index of stems.
+  const stems = keys.map((text) => keyStems(text));
+  const byStem = new Map();
+  stems.forEach((list, index) => {
+    for (const stem of new Set(list)) {
+      if (!byStem.has(stem)) byStem.set(stem, []);
+      byStem.get(stem).push(index);
+    }
+  });
+  stems.forEach((list, i) => {
+    const candidates = new Set();
+    for (const stem of new Set(list)) for (const j of byStem.get(stem)) if (j > i) candidates.add(j);
+    for (const j of candidates) if (stemSimilarity(list, stems[j]) >= KEY_MOTIF_SIMILARITY) parent[find(i)] = find(j);
+  });
+  const groups = new Map();
+  singles.forEach((question, index) => {
+    const root = find(index);
+    if (!groups.has(root)) groups.set(root, new Set());
+    groups.get(root).add(question.questionId);
+  });
+  const index = new Map();
+  for (const members of groups.values()) if (members.size >= LIMITS.repeatedQuestions) for (const questionId of members) index.set(questionId, members);
   return index;
 }
 
@@ -370,6 +499,8 @@ export function extraDefects(question, rules = [], templateIndex = new Map(), mo
   if (rules.includes("failure_marker") && hasFailureMarkerCue(question)) defects.push("failure_marker");
   if (rules.includes("grammar_form_cue") && hasGrammarFormCue(question)) defects.push("grammar_form_cue");
   if (rules.includes("rationale_tail_cue") && hasRationaleTailCue(question)) defects.push("rationale_tail_cue");
+  if (rules.includes("repeated_key_motif") && (motifIndex.get(`key-motif ${question.questionId}`)?.size ?? 0) >= LIMITS.repeatedQuestions) defects.push("repeated_key_motif");
+  if (rules.includes("key_only_term") && motifIndex.get(`key-only ${question.questionId}`)?.size) defects.push(`key_only_term:${[...motifIndex.get(`key-only ${question.questionId}`)].sort().join("+")}`);
   if (rules.includes("self_refuting_phrase")) {
     const context = `${question.prompt ?? ""} ${key.text}`;
     if (wrong.some((option) => SELF_REFUTING.some((pattern) => pattern.test(option.text) && !pattern.test(context)))) defects.push("self_refuting_phrase");

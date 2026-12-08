@@ -13,9 +13,9 @@ const renumbered = { B02: { 13: 113, 14: 114, 15: 115, 17: 117, 19: 119, 20: 120
 const successorNumbers = (unit) => Array.from({ length: 12 }, (_, i) => renumbered[unit]?.[i + 13] ?? i + 13);
 const successorIds = units.flatMap((unit) => successorNumbers(unit).map((n) => `AI901-N01-${unit}-Q${String(n).padStart(3, "0")}`));
 const scenarioAnchors = {
-  B01: [/applicant appeals/i, /required fields are missing/i, /unsupported/i, /wrong queue/i, /sensor replacement/i, /client application/i, /patient messages/i, /approved source/i, /false positives/i, /language variety/i, /find compliant/i, /form change/i],
+  B01: [/applicant appeals/i, /required fields are missing/i, /unsupported/i, /wrong queue/i, /sensor replacement/i, /client application/i, /record number/i, /approved source/i, /false positives/i, /language variety/i, /find compliant/i, /form change/i],
   B02: [/judge/i, /public assistant/i, /94%/, /61%/, /300 cases/i, /accessibility pathway/i, /spam filter/i, /support chatbot/i, /claims model/i, /product-category classifier/i, /dark-blue/i, /loan application/i],
-  B03: [/low-confidence/i, /missing the required eligibility field/i, /unsupported by its transcription operation/i, /no complaint text/i, /low quality/i, /times out/i, /duration of symptoms/i, /cannot be verified/i, /queue capacity/i, /OCR confidence/i, /becomes unavailable/i, /omits the required claim-status field/i]
+  B03: [/low-confidence/i, /required eligibility field/i, /unsupported by its transcription operation/i, /no complaint text/i, /low quality/i, /times out/i, /how long the symptoms have lasted/i, /cannot be verified/i, /queue capacity/i, /OCR confidence/i, /becomes unavailable/i, /lack the required claim-status field/i]
 };
 
 const bank = await loadCurrentQuestionBank(trackId);

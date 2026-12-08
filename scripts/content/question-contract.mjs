@@ -26,7 +26,8 @@ const REQUIRED_QUESTION_KEYS = [
   "feedback",
   "difficulty"
 ];
-const OPTIONAL_QUESTION_KEYS = ["constraints", "sourceRefs", "questionRelation", "caseRecipe", "examMetadata"];
+const OPTIONAL_QUESTION_KEYS = ["constraints", "sourceRefs", "questionRelation", "caseRecipe", "examMetadata", "glossaryTermIds"];
+export const GLOSSARY_TERM_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const QUESTION_KEYS = [...REQUIRED_QUESTION_KEYS, ...OPTIONAL_QUESTION_KEYS];
 const CATALOG_KEYS = ["schemaVersion", "tracks"];
 const TRACK_KEYS = ["trackId", "contentVersion", "completionRule"];
@@ -361,6 +362,15 @@ function validateQuestionInternal(question, options = {}) {
     }
     if (key === "questionRelation") {
       validateQuestionRelation(question[key], "question.questionRelation", errors);
+      continue;
+    }
+    if (key === "glossaryTermIds") {
+      // Bank-level checks (term exists, alias occurs in prompt/constraints) live in glossary-contract.mjs.
+      if (uniqueStrings(question.glossaryTermIds, "question.glossaryTermIds", errors, { minItems: 1 })) {
+        question.glossaryTermIds.forEach((termId, index) => {
+          if (typeof termId === "string" && !GLOSSARY_TERM_ID_PATTERN.test(termId)) addError(errors, `question.glossaryTermIds[${index}]`, "must be a lowercase kebab-case term ID");
+        });
+      }
       continue;
     }
     if (key === "examMetadata") {

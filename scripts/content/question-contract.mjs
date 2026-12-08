@@ -186,10 +186,9 @@ function validateOptionList(options, pathName, errors) {
   const ids = [];
   options.forEach((option, index) => {
     const optionPath = `${pathName}[${index}]`;
-    if (!exactKeys(option, ["optionId", "text", "explanation"], optionPath, errors, ["optionId", "text"])) return;
+    if (!exactKeys(option, ["optionId", "text"], optionPath, errors)) return;
     if (trimCleanString(option.optionId, `${optionPath}.optionId`, errors)) ids.push(option.optionId);
     learnerTextString(option.text, `${optionPath}.text`, errors);
-    if (Object.prototype.hasOwnProperty.call(option, "explanation")) learnerTextString(option.explanation, `${optionPath}.explanation`, errors);
   });
   if (new Set(ids).size !== ids.length) addError(errors, pathName, "option IDs must be unique");
   return ids;

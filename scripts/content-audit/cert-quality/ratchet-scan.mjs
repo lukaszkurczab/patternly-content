@@ -7,7 +7,7 @@ import { readFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ROOT, buildIndexes, buildMotifIndex, buildTemplateIndex, extraDefects, isSingle, keyShares, loadBank, nodeKeyLengthFloor, questionDefects, rulesForUnit } from "../../../tests/helpers/quality-ratchet-detectors.mjs";
+import { ROOT, buildIndexes, buildMotifIndex, buildStemCueIndex, buildTemplateIndex, extraDefects, isSingle, keyShares, loadBank, nodeKeyLengthFloor, questionDefects, rulesForUnit } from "../../../tests/helpers/quality-ratchet-detectors.mjs";
 
 const args = process.argv.slice(2);
 if (args.includes("--caricature")) {
@@ -24,6 +24,7 @@ const bank = await loadBank(bankId);
 const indexes = buildIndexes(bank);
 const templateIndex = buildTemplateIndex(bank);
 const motifIndex = buildMotifIndex(bank);
+const stemIndex = buildStemCueIndex(bank);
 // Opt-in extra rules come from the bank's ratchet file, when it has one.
 const spec = await readFile(`${ROOT}/config/quality-ratchet/${bankId}.json`, "utf8").then((text) => JSON.parse(text), () => ({}));
 if (args.includes("--all-rules")) delete spec.ruleUnits;
@@ -35,7 +36,7 @@ let total = 0;
 let bad = 0;
 for (const unit of units) {
   const questions = bank.filter((question) => question.mentalUnitId === unit && isSingle(question));
-  const defective = questions.map((question) => [question, [...questionDefects(question, indexes), ...extraDefects(question, rulesForUnit(spec, unit), templateIndex, motifIndex)]]).filter(([, defects]) => defects.length);
+  const defective = questions.map((question) => [question, [...questionDefects(question, indexes), ...extraDefects(question, rulesForUnit(spec, unit), templateIndex, motifIndex, stemIndex)]]).filter(([, defects]) => defects.length);
   const { longest, shortest } = keyShares(questions);
   const pass = !defective.length && longest <= 0.3 && shortest <= 0.4;
   total += questions.length;

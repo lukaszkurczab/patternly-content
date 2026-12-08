@@ -1,3 +1,4 @@
+import { loadBankGlossary, validateBankGlossary } from "./content/glossary-contract.mjs";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -697,6 +698,9 @@ export async function validateTrack({ rootDirectory, root, trackId, profileLoade
   questions.sort((left, right) => compareStrings(left.questionId, right.questionId));
   const relationResult = validateQuestionRelations(questions);
   if (!relationResult.valid) fail(`Question relations are invalid for ${trackId}`, relationResult.errors);
+  const bankGlossary = loadBankGlossary({ rootDirectory: resolvedRoot, trackId });
+  const glossaryResult = validateBankGlossary({ ...bankGlossary, questions, trackId });
+  if (!glossaryResult.valid) fail(`Glossary is invalid for ${trackId}`, glossaryResult.errors);
   if (Object.hasOwn(track, "completionRule")) {
     const completion = validatePackageCompletionRule(track.completionRule, `catalog.tracks.${trackId}.completionRule`, questions);
     if (!completion.valid) fail(`Chapter completion rule does not match canonical source questions for ${trackId}`, completion.errors);

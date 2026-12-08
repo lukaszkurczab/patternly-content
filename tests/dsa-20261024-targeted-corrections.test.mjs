@@ -394,8 +394,8 @@ const choiceCases = {
   "alg-complexity-review-003": {
     "old": "mid_reserved",
     "replacement": "midpoint_update_suffices",
-    "text": "Computing a midpoint and updating a boundary on each iteration is enough to ensure logarithmic progress.",
-    "message": "Moving a boundary by only one index may leave Θ(n) iterations; geometric shrinkage must be proved from updates."
+    "text": "It should also show the midpoint is computed without integer overflow.",
+    "message": "An overflow-safe midpoint concerns correctness; the O(log n) claim still lacks proof that the domain shrinks geometrically."
   },
   "alg-complexity-preprocess-008": {
     "old": "variable_names",

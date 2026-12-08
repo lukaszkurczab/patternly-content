@@ -79,7 +79,7 @@ test("normalization reaches a fixed point and distinguishes input storage from a
   assert.match(question.prompt, /reported separately/);
   assert.equal(question.answer.optionId, "correct_storage_roles");
   assert.match(question.interaction.options.find((option) => option.optionId === question.answer.optionId).text,
-    /input is input storage, the temporary set is auxiliary space, and the newly allocated returned array is output space/);
+    /input is input storage, the temporary set is auxiliary space, and the returned array is output space/);
 });
 
 test("rejected compaction values advance read while preserving write and the valid prefix", () => {

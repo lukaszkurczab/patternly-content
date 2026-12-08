@@ -165,7 +165,7 @@
     "difficulty": "foundational_boundary",
     "feedback": {
       "type": "choice_single",
-      "reason": "The service re-evaluates the discount and protected price when it processes the order.",
+      "reason": "The checkout preview helps the user, but the browser controls it. When the order is submitted, the service rechecks the discount's eligibility for this customer and order and computes the protected price itself before charging.",
       "details": {
         "boundaryOrTradeoff": "The service recalculates the protected amount from current order data and discount rules. Client-side calculation remains a preview only.",
         "errorCorrection": "The service recalculates the protected amount from current order data and discount rules. Client-side calculation remains a preview only.",
@@ -182,17 +182,17 @@
         {
           "kind": "wrong_option",
           "targetId": "trust_discount_code",
-          "text": "The service must verify the code and its eligibility for this order."
+          "text": "The preview ran in the client; the service must verify the code's eligibility for this order itself."
         },
         {
           "kind": "wrong_option",
           "targetId": "hide_price_change",
-          "text": "The confirmation must reflect the actual service result, not hide a discrepancy."
+          "text": "Charging an untrusted amount first and fixing it later lets clients underpay; the service must compute the price before charging."
         },
         {
           "kind": "wrong_option",
           "targetId": "cache_discount_globally",
-          "text": "Eligibility is tied to the current actor and order and cannot be shared as a global result."
+          "text": "Eligibility depends on the customer and order, such as usage limits and cart contents, so a per-code cache gives wrong results."
         }
       ]
     },
@@ -201,24 +201,24 @@
       "scoringMethod": "exact_selected_set",
       "options": [
         {
-          "optionId": "service_reprices_order",
-          "text": "The service rechecks the discount and calculates the protected order price."
-        },
-        {
           "optionId": "trust_preview_total",
           "text": "Accept the total shown by the checkout UI as the amount to charge."
         },
         {
           "optionId": "trust_discount_code",
-          "text": "Apply any discount code the browser marks as valid without checking eligibility."
+          "text": "Apply the discount code when the browser's preview marked it valid for this cart."
         },
         {
           "optionId": "hide_price_change",
-          "text": "Charge the server amount but keep showing the preview amount after submission."
+          "text": "Charge the previewed amount and correct the difference with a later refund."
+        },
+        {
+          "optionId": "service_reprices_order",
+          "text": "Recheck the discount on the service and calculate the protected order price there."
         },
         {
           "optionId": "cache_discount_globally",
-          "text": "Cache the first customer’s discount decision and reuse it for all checkouts."
+          "text": "Cache discount eligibility per code so later checkouts skip the eligibility service."
         }
       ]
     },
@@ -543,7 +543,7 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "Check that the actor may sign revision R-14 and bind the signature to that exact revision.",
+      "reason": "Signing is a separate permission from reading or previewing, and it applies to a specific revision. The service checks that this actor may sign R-14 and binds the signature to that exact revision, so a later edit cannot change what was signed.",
       "details": {
         "boundaryOrTradeoff": "Authorize the signing action for the actor and the resolved revision, then store the signature against that same revision.",
         "errorCorrection": "Authorize the signing action for the actor and the resolved revision, then store the signature against that same revision.",
@@ -555,22 +555,22 @@
         {
           "kind": "wrong_option",
           "targetId": "document_read_is_sign",
-          "text": "Reading and signing are different actions with different authority."
+          "text": "Reading and signing are different actions, and each needs its own permission check at the service."
         },
         {
           "kind": "wrong_option",
           "targetId": "latest_revision_only",
-          "text": "That can silently change the signed content from the revision the actor reviewed."
+          "text": "A document-level grant lets the signature apply to whatever revision exists later; the signature itself must be bound to R-14."
         },
         {
           "kind": "wrong_option",
           "targetId": "client_revision_claim",
-          "text": "The service must resolve and authorize the actual revision before accepting a signature."
+          "text": "The service must resolve the revision and check that the actor may sign it, rather than trusting a client-supplied identifier."
         },
         {
           "kind": "wrong_option",
           "targetId": "preview_permission",
-          "text": "Preview is presentation access, not signing authority."
+          "text": "Opening a preview is presentation access, not signing authority; the service checks signing permission for R-14."
         }
       ]
     },
@@ -579,24 +579,24 @@
       "scoringMethod": "exact_selected_set",
       "options": [
         {
-          "optionId": "authorize_revision_sign",
-          "text": "Authorize signing of R-14 and bind the signature to that revision."
-        },
-        {
           "optionId": "document_read_is_sign",
           "text": "Treat permission to read the document as permission to sign it."
         },
         {
           "optionId": "latest_revision_only",
-          "text": "Sign whichever revision is latest when the request arrives, without comparing it to R-14."
+          "text": "Authorize signing on the document as a whole and note R-14 in the audit log."
+        },
+        {
+          "optionId": "authorize_revision_sign",
+          "text": "Check sign permission for R-14 and tie the signature to that exact revision."
         },
         {
           "optionId": "client_revision_claim",
-          "text": "Trust a revision identifier supplied by the client without resolving the document state."
+          "text": "Accept the revision ID the client sends and sign that revision as submitted."
         },
         {
           "optionId": "preview_permission",
-          "text": "Treat permission to preview the signing page as permission to create a signature."
+          "text": "Allow signing for editors who opened the signing page preview in this session."
         }
       ]
     },
@@ -642,12 +642,12 @@
         {
           "kind": "wrong_value",
           "targetId": "upload_permission|camera_is_auth",
-          "text": "For upload permission, Device permission does not establish application access."
+          "text": "Device permission does not establish application access."
         },
         {
           "kind": "wrong_value",
           "targetId": "upload_permission|role_only",
-          "text": "For upload permission, The actor must be authorized for this specific case and operation."
+          "text": "The actor must be authorized for this specific case and operation."
         },
         {
           "kind": "omitted_dimension",
@@ -657,12 +657,12 @@
         {
           "kind": "wrong_value",
           "targetId": "storage_scope|public_bucket",
-          "text": "For stored reference, An unguessable or hidden link does not enforce case authorization."
+          "text": "An unguessable or hidden link does not enforce case authorization."
         },
         {
           "kind": "wrong_value",
           "targetId": "storage_scope|global_folder",
-          "text": "For stored reference, The reference loses the resource boundary that the upload check authorized."
+          "text": "The reference loses the resource boundary that the upload check authorized."
         },
         {
           "kind": "omitted_dimension",
@@ -672,12 +672,12 @@
         {
           "kind": "wrong_value",
           "targetId": "retrieval_permission|reuse_upload_auth",
-          "text": "For later retrieval, A prior upload does not grant indefinite read access."
+          "text": "A prior upload does not grant indefinite read access; retrieval checks the actor's current access to the case."
         },
         {
           "kind": "wrong_value",
           "targetId": "retrieval_permission|cache_bypass_acl",
-          "text": "For later retrieval, Cache reuse must not bypass current authorization."
+          "text": "Cache reuse must not bypass current authorization; a cached file is served only after the case access check passes."
         },
         {
           "kind": "omitted_dimension",
@@ -1003,7 +1003,7 @@
     "difficulty": "intermediate_transfer",
     "feedback": {
       "type": "choice_single",
-      "reason": "Render only vehicle data the service has authorized for the current actor and requested scope.",
+      "reason": "Performance work must not widen what the client receives. The service returns the vehicles this actor may see in the requested scope, and the map optimizes rendering of that set with techniques such as clustering or viewport queries on authorized data.",
       "details": {
         "boundaryOrTradeoff": "Rendering performance and data authorization are separate. Fetch and render only records the service has authorized for this actor.",
         "errorCorrection": "Rendering performance and data authorization are separate. Fetch and render only records the service has authorized for this actor.",
@@ -1015,22 +1015,22 @@
         {
           "kind": "wrong_option",
           "targetId": "all_cached_vehicles",
-          "text": "A cache hit does not prove current permission for each vehicle."
+          "text": "A cache hit does not prove current permission for each vehicle; access may have changed since the data was cached."
         },
         {
           "kind": "wrong_option",
           "targetId": "visible_map_only",
-          "text": "Visual presence is not a service permission decision."
+          "text": "Client filtering still sends restricted vehicle data to the browser, where it can be read; the service must return the authorized set."
         },
         {
           "kind": "wrong_option",
           "targetId": "guessable_vehicle_id",
-          "text": "An identifier names a resource but does not grant access to it."
+          "text": "Clustering helps rendering, but sending each vehicle's details to the client exposes vehicles the actor may not see."
         },
         {
           "kind": "wrong_option",
           "targetId": "hide_restricted_marker",
-          "text": "Client-side hiding exposes the data and does not enforce access."
+          "text": "Refresh rate is a performance knob; the complete feed still includes vehicles outside this actor's permitted scope."
         }
       ]
     },
@@ -1039,24 +1039,24 @@
       "scoringMethod": "exact_selected_set",
       "options": [
         {
-          "optionId": "authorized_vehicle_data",
-          "text": "Render only service-authorized vehicles for this actor and scope."
-        },
-        {
           "optionId": "all_cached_vehicles",
-          "text": "Render every vehicle in the local cache to avoid another network request."
+          "text": "Render the vehicles held in the local cache to avoid another network request."
         },
         {
           "optionId": "visible_map_only",
-          "text": "Assume a vehicle is authorized because its marker is visible on the map."
+          "text": "Fetch the fleet once and filter restricted vehicles out in the client before drawing."
         },
         {
           "optionId": "guessable_vehicle_id",
-          "text": "Allow access when the actor knows or guesses a vehicle identifier."
+          "text": "Cluster markers on the server and send full details for each vehicle in a cluster."
         },
         {
           "optionId": "hide_restricted_marker",
-          "text": "Fetch all vehicle data and hide restricted markers with CSS."
+          "text": "Lower the map's refresh rate and keep requesting the complete fleet feed."
+        },
+        {
+          "optionId": "authorized_vehicle_data",
+          "text": "Render the vehicles the service authorized for this actor and requested scope."
         }
       ]
     },
@@ -1175,12 +1175,12 @@
         {
           "kind": "wrong_value",
           "targetId": "reconnection|connection_is_access",
-          "text": "For reconnect meaning, Transport success does not prove that authorization remains valid."
+          "text": "Transport success does not prove that authorization remains valid."
         },
         {
           "kind": "wrong_value",
           "targetId": "reconnection|send_cached_updates",
-          "text": "For reconnect meaning, The service may have revoked the actor while offline."
+          "text": "The service may have revoked the actor while offline."
         },
         {
           "kind": "omitted_dimension",
@@ -1190,12 +1190,12 @@
         {
           "kind": "wrong_value",
           "targetId": "current_access|trust_cached_grant",
-          "text": "For current access, Permissions can be revoked while the client is offline."
+          "text": "Permissions can be revoked while the client is offline."
         },
         {
           "kind": "wrong_value",
           "targetId": "current_access|check_on_disconnect",
-          "text": "For current access, The authorization may change during the disconnected interval."
+          "text": "The authorization may change during the disconnected interval."
         },
         {
           "kind": "omitted_dimension",
@@ -1205,12 +1205,12 @@
         {
           "kind": "wrong_value",
           "targetId": "revocation_ui|keep_stale_items",
-          "text": "For revocation result, Read access may also have been revoked."
+          "text": "Read access may also have been revoked, so cached items the actor can no longer see must be removed, not just locked."
         },
         {
           "kind": "wrong_value",
           "targetId": "revocation_ui|hide_controls_only",
-          "text": "For revocation result, Presentation restrictions do not protect already cached content."
+          "text": "Presentation restrictions do not protect already cached content."
         },
         {
           "kind": "omitted_dimension",
@@ -1464,7 +1464,7 @@
     "difficulty": "foundational_boundary",
     "feedback": {
       "type": "choice_single",
-      "reason": "Apply the same service permission check for the calendar mutation in every locale.",
+      "reason": "Localization changes the words on screen, not who may do what. The service evaluates the actor, the target calendar and the move action with the same rule in every locale, and translated labels only describe the result.",
       "details": {
         "boundaryOrTradeoff": "The service evaluates the actor, calendar, and requested mutation. Locale changes the presentation text, not the permission rule.",
         "errorCorrection": "The service evaluates the actor, calendar, and requested mutation. Locale changes the presentation text, not the permission rule.",
@@ -1476,22 +1476,22 @@
         {
           "kind": "wrong_option",
           "targetId": "translate_permission_key",
-          "text": "Presentation copy can change by locale and cannot serve as authorization."
+          "text": "Resource bundles hold translated copy and can differ by locale; permission rules belong to the service, not to translation files."
         },
         {
           "kind": "wrong_option",
           "targetId": "browser_locale_role",
-          "text": "Locale does not establish the actor’s permission for a calendar."
+          "text": "Labels change with locale and wording, and client checks are bypassable; the service decides whether the actor may move the appointment."
         },
         {
           "kind": "wrong_option",
           "targetId": "cached_translation_access",
-          "text": "A label communicates UI state but may be stale and does not authorize the request."
+          "text": "Browser locale is a user preference that anyone can change; it does not identify the actor or their calendar rights."
         },
         {
           "kind": "wrong_option",
           "targetId": "sort_order_proof",
-          "text": "Event ordering and authorization are separate concerns."
+          "text": "Permission depends on the actor and the target calendar, so sharing a decision by locale grants or denies the wrong people."
         }
       ]
     },
@@ -1500,24 +1500,24 @@
       "scoringMethod": "exact_selected_set",
       "options": [
         {
-          "optionId": "locale_independent_permission",
-          "text": "Use the same service permission in every locale."
+          "optionId": "translate_permission_key",
+          "text": "Load permission rules from each locale's resource bundle alongside its labels."
         },
         {
-          "optionId": "translate_permission_key",
-          "text": "Encode a localized phrase in place of the service permission rule."
+          "optionId": "locale_independent_permission",
+          "text": "Apply the same server-side permission check for the move in every locale."
         },
         {
           "optionId": "browser_locale_role",
-          "text": "Grant permission based on the browser’s locale or region setting."
+          "text": "Check permission in the client by matching the translated label of the action."
         },
         {
           "optionId": "cached_translation_access",
-          "text": "Reuse a permission decision inferred from the translated label shown earlier."
+          "text": "Apply regional permission rules chosen from the browser's locale setting."
         },
         {
           "optionId": "sort_order_proof",
-          "text": "Treat the order of calendar events as evidence that the actor may move them."
+          "text": "Cache one permission decision per locale and share it across users in that locale."
         }
       ]
     },
@@ -1842,7 +1842,7 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "Check the actor’s access to the project and message at the service before returning or changing it.",
+      "reason": "Cached items show what the client received earlier, not what the actor may do now. The service checks the actor's current access to the project and message on each request, both when returning it and when changing its read state.",
       "details": {
         "boundaryOrTradeoff": "The service checks access to the target message and project for the requested action. Client cache and hidden controls only affect presentation.",
         "errorCorrection": "The service checks access to the target message and project for the requested action. Client cache and hidden controls only affect presentation.",
@@ -1854,22 +1854,22 @@
         {
           "kind": "wrong_option",
           "targetId": "cached_message_access",
-          "text": "Cached visibility may outlive or exceed current permission."
+          "text": "Cached visibility can outlive or exceed the actor's current permission for that project and message."
         },
         {
           "kind": "wrong_option",
           "targetId": "message_id_is_access",
-          "text": "A resource identifier does not grant permission to read or mutate it."
+          "text": "Existence shows the message is real, not that this actor may read or change it."
         },
         {
           "kind": "wrong_option",
           "targetId": "hide_unread_control",
-          "text": "Hiding a control does not protect a direct service request."
+          "text": "The control state is presentation; a direct request still reaches the API, which must check current access."
         },
         {
           "kind": "wrong_option",
           "targetId": "authorize_list_only",
-          "text": "Each requested resource and action still needs the applicable authorization check."
+          "text": "Access can change after the list loads, and each message and action needs its own check at the service."
         }
       ]
     },
@@ -1878,24 +1878,24 @@
       "scoringMethod": "exact_selected_set",
       "options": [
         {
-          "optionId": "authorize_message_access",
-          "text": "Check access to this project and message on every request."
-        },
-        {
           "optionId": "cached_message_access",
-          "text": "Allow the update because the message is already in the client cache."
+          "text": "Allow the update when the message is already present in the client cache."
         },
         {
           "optionId": "message_id_is_access",
-          "text": "Allow access when the user knows the message identifier."
+          "text": "Authorize the mark-read by checking that the message ID exists in the project table."
         },
         {
           "optionId": "hide_unread_control",
-          "text": "Hide the unread control for projects the client thinks are restricted."
+          "text": "Gray out the mark-read control in the client for projects the user has left."
+        },
+        {
+          "optionId": "authorize_message_access",
+          "text": "Check access to this project and message on each request at the service."
         },
         {
           "optionId": "authorize_list_only",
-          "text": "Check access to the list once and allow every later message mutation."
+          "text": "Check access when the list loads and reuse that decision for later message mutations."
         }
       ]
     },
@@ -1941,12 +1941,12 @@
         {
           "kind": "wrong_value",
           "targetId": "public_shell|wait_for_private",
-          "text": "For public shell, Public content does not require private data and can render independently."
+          "text": "Public content does not require private data and can render independently."
         },
         {
           "kind": "wrong_value",
           "targetId": "public_shell|embed_personal",
-          "text": "For public shell, Shared caching can reuse private fields across accounts."
+          "text": "Shared caching can reuse private fields across accounts, so the public response must stay free of personalized controls."
         },
         {
           "kind": "omitted_dimension",
@@ -1956,12 +1956,12 @@
         {
           "kind": "wrong_value",
           "targetId": "personal_request|public_request",
-          "text": "For personalization request, The service cannot identify the actor whose data is requested."
+          "text": "Without authentication the service cannot identify the actor whose data is requested or check that they may see it."
         },
         {
           "kind": "wrong_value",
           "targetId": "personal_request|token_in_url",
-          "text": "For personalization request, URLs can leak through logs, history, and referrers."
+          "text": "URLs can leak through logs, history and referrers, so a bearer token in the URL exposes the credential."
         },
         {
           "kind": "omitted_dimension",
@@ -1971,12 +1971,12 @@
         {
           "kind": "wrong_value",
           "targetId": "merge_guard|arrival_order",
-          "text": "For merge guard, Network arrival order does not identify the active account."
+          "text": "Network arrival order does not identify the active account."
         },
         {
           "kind": "wrong_value",
           "targetId": "merge_guard|global_personal_cache",
-          "text": "For merge guard, Global state can carry private fields across account changes."
+          "text": "Global state can carry private fields across account changes."
         },
         {
           "kind": "omitted_dimension",

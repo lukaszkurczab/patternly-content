@@ -47,7 +47,7 @@
         {
           "kind": "wrong_value",
           "targetId": "fesd-n09-b03-i101_inline_script_policy|fesd-n09-b03-i101_inline_script_policy_report_only",
-          "text": "Report-Only observes; it does not enforce a block or authorization."
+          "text": "Report-Only logs violations but enforces nothing, so arbitrary inline scripts would still run on the signing page."
         },
         {
           "kind": "omitted_dimension",
@@ -57,12 +57,12 @@
         {
           "kind": "wrong_value",
           "targetId": "fesd-n09-b03-i101_signature_authority|fesd-n09-b03-i101_signature_authority_browser_only",
-          "text": "A browser-side control cannot establish authoritative permission."
+          "text": "The browser is controlled by the requester; the server must check the actor's permission and the named revision."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd-n09-b03-i101_signature_authority|fesd-n09-b03-i101_signature_authority_csp_authority",
-          "text": "CSP governs browser resources, not transaction authorization."
+          "text": "CSP limits which resources a page loads; it does not decide whether this user may sign this revision."
         },
         {
           "kind": "omitted_dimension",
@@ -72,12 +72,12 @@
         {
           "kind": "wrong_value",
           "targetId": "fesd-n09-b03-i101_third_party_scope|fesd-n09-b03-i101_third_party_scope_host_allowlist",
-          "text": "A loaded page script can still access the page DOM."
+          "text": "An allowlisted script runs with page privileges and can still read the signing fields in the DOM."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd-n09-b03-i101_third_party_scope|fesd-n09-b03-i101_third_party_scope_sri",
-          "text": "Integrity checking does not isolate script privileges."
+          "text": "SRI checks the script's bytes; it does not limit what the verified script can read once it runs."
         },
         {
           "kind": "omitted_dimension",
@@ -104,7 +104,7 @@
             },
             {
               "valueId": "fesd-n09-b03-i101_inline_script_policy_report_only",
-              "text": "Use Report-Only mode and assume it blocks the bootstrap."
+              "text": "Ship the new policy as Report-Only while the bootstrap rolls out."
             }
           ],
           "acceptedValueIds": [
@@ -121,11 +121,11 @@
             },
             {
               "valueId": "fesd-n09-b03-i101_signature_authority_browser_only",
-              "text": "Trust the browser’s signed control state as final authorization."
+              "text": "Accept the signature once the browser confirms the signing control was used."
             },
             {
               "valueId": "fesd-n09-b03-i101_signature_authority_csp_authority",
-              "text": "Treat a passing CSP check as permission to sign."
+              "text": "Accept signatures from pages that loaded under the strict CSP."
             }
           ],
           "acceptedValueIds": [
@@ -142,11 +142,11 @@
             },
             {
               "valueId": "fesd-n09-b03-i101_third_party_scope_host_allowlist",
-              "text": "Assume a CSP host allowlist isolates an allowed script."
+              "text": "Rely on the CSP host allowlist to keep the vendor away from signing fields."
             },
             {
               "valueId": "fesd-n09-b03-i101_third_party_scope_sri",
-              "text": "Use SRI as a runtime DOM sandbox."
+              "text": "Add SRI to the vendor tag to stop it reading the signing fields."
             }
           ],
           "acceptedValueIds": [
@@ -177,40 +177,23 @@
     "difficulty": "foundational_boundary",
     "feedback": {
       "type": "choice_single",
-      "reason": "Use the blocked directive and source to fix the script policy; keep camera permission separate.",
-      "details": {
-        "decisionBoundary": "The two failures have different owners and must be diagnosed separately.",
-        "scenarioApplication": "Use the blocked directive and source to fix the script policy; keep camera permission separate.",
-        "nearestRejectedAlternatives": [
-          {
-            "alternative": "Put the blocked resource in a Report-Only policy and claim that execution or loading is now blocked.",
-            "why": "Report-Only reports violations but does not enforce blocking."
-          },
-          {
-            "alternative": "Add the host to a different resource directive without checking the violation’s effective directive.",
-            "why": "CSP directives govern different resource classes; the blocked resource and effective directive determine the correction."
-          },
-          {
-            "alternative": "Add a broad unsafe-inline or wildcard source to make the error disappear.",
-            "why": "A broad allowance weakens the policy and may grant unrelated code execution or resource access."
-          }
-        ]
-      },
+      "reason": "The CSP violation report names the effective directive and the blocked source, which tells the team exactly which policy rule stopped the inline adapter; a nonce or hash for that script is the scoped fix. Camera denial is a separate user decision handled by the media-permission flow.",
+      "details": "Violation reports and the DevTools console include effectiveDirective, blockedURI and the source location. Reading them avoids guessing at directives or loosening the policy broadly. Browser permissions such as camera access are a separate mechanism: CSP cannot grant them and a permission prompt cannot unblock a script, so each failure is fixed by its own owner.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i102_report_only",
-          "text": "Report-Only reports violations but does not enforce blocking."
+          "text": "Permissions-Policy controls which features a page may request, not which scripts may run; the adapter is blocked by CSP and camera denial is the user's choice."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i102_wrong_directive",
-          "text": "CSP directives govern different resource classes; the blocked resource and effective directive determine the correction."
+          "text": "connect-src governs fetch and WebSocket targets; an inline script is controlled by script-src, which the violation report names as the effective directive."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i102_unsafe_allow",
-          "text": "A broad allowance weakens the policy and may grant unrelated code execution or resource access."
+          "text": "Re-prompting for camera access does nothing for a script blocked by CSP; the two failures have different causes and owners."
         }
       ]
     },
@@ -220,19 +203,19 @@
       "options": [
         {
           "optionId": "fesd-n09-b03-i102_report_only",
-          "text": "Put the blocked resource in a Report-Only policy and claim that execution or loading is now blocked."
+          "text": "Grant camera access through a Permissions-Policy header so that the blocked adapter script can run again."
         },
         {
           "optionId": "fesd-n09-b03-i102_wrong_directive",
-          "text": "Add the host to a different resource directive without checking the violation’s effective directive."
+          "text": "Add the camera vendor's host to connect-src, since the adapter talks to the camera service."
         },
         {
           "optionId": "fesd-n09-b03-i102_unsafe_allow",
-          "text": "Add a broad unsafe-inline or wildcard source to make the error disappear."
+          "text": "Treat both failures as one permissions bug and ask the user to allow camera access again."
         },
         {
           "optionId": "fesd-n09-b03-i102_correct_decision",
-          "text": "Use the blocked directive and source to fix the script policy; keep camera permission separate."
+          "text": "Fix script-src from the violation's directive and blocked source, and handle camera denial apart."
         }
       ]
     },
@@ -263,7 +246,7 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "ordering",
-      "reason": "Each step enables the next: the earlier evidence or policy decision is a prerequisite for the later control or enforcement boundary.",
+      "reason": "The order follows the data: first establish that the localized fragment is untrusted, then find the sink it reaches, because the sink decides which control applies. Only then can a sanitizer-backed policy be written for that sink, and enforcement comes last so it rejects raw strings without breaking the reviewed path.",
       "details": {
         "causalRelations": [
           {
@@ -348,7 +331,7 @@
     "difficulty": "intermediate_transfer",
     "feedback": {
       "type": "ordering",
-      "reason": "Each step enables the next: the earlier evidence or policy decision is a prerequisite for the later control or enforcement boundary.",
+      "reason": "Report-Only comes first because it shows real violations without blocking anything. Those reports are triaged into required code, legacy inline scripts and unexpected sources, the legitimate ones are fixed or explicitly authorized, and only then does the enforcing policy go live, so blocking starts after the known breakages are gone.",
       "details": {
         "causalRelations": [
           {
@@ -595,40 +578,23 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "Trace URL values to each DOM sink, classify text versus HTML, then choose a safe sink or sanitizer before enforcement.",
-      "details": {
-        "decisionBoundary": "The team must identify existing unsafe sinks and their data flows before enabling enforcement.",
-        "scenarioApplication": "Trace URL values to each DOM sink, classify text versus HTML, then choose a safe sink or sanitizer before enforcement.",
-        "nearestRejectedAlternatives": [
-          {
-            "alternative": "Enable strict enforcement before identifying which values reach unsafe sinks and what content the product allows.",
-            "why": "Unmapped sinks can break legitimate content or encourage unsafe bypass policies; inventory the paths first."
-          },
-          {
-            "alternative": "Create a default identity policy so all legacy string assignments keep working.",
-            "why": "An identity policy preserves the unsafe input and defeats the intended sink restriction."
-          },
-          {
-            "alternative": "Inspect only the URL parser and assume every value from a URL reaches the page as text.",
-            "why": "The relevant question is the actual sink; URL-origin values can still reach HTML parsing sinks."
-          }
-        ]
-      },
+      "reason": "Trusted Types enforcement rejects string assignments at sinks, so the team first needs a map of which URL values reach which sinks and whether each value is text or HTML. Text values move to text sinks, HTML values get a sanitizer-backed policy, and only after that does enforcement avoid breakage.",
+      "details": "Sinks include innerHTML, outerHTML, insertAdjacentHTML, document.write, script src and eval-like APIs. Tools such as the browser's Trusted Types report-only mode or static analysis help build the inventory. Classifying content is what prevents both mistakes: escaping fields that need formatting, and trusting fields that do not.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i106_enforce_first",
-          "text": "Unmapped sinks can break legitimate content or encourage unsafe bypass policies; inventory the paths first."
+          "text": "innerHTML is one of many sinks, and blanket textContent breaks fields that legitimately allow formatting; trace each value and classify its content first."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i106_default_allow",
-          "text": "An identity policy preserves the unsafe input and defeats the intended sink restriction."
+          "text": "Enforcing first breaks pages that still assign strings, and breakages cover the paths users happened to hit; the inventory has to come before enforcement."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i106_url_only",
-          "text": "The relevant question is the actual sink; URL-origin values can still reach HTML parsing sinks."
+          "text": "Parsing shows a value is a well-formed parameter, not where it ends up; the risk depends on whether it reaches an HTML sink."
         }
       ]
     },
@@ -638,19 +604,19 @@
       "options": [
         {
           "optionId": "fesd-n09-b03-i106_enforce_first",
-          "text": "Enable strict enforcement before identifying which values reach unsafe sinks and what content the product allows."
+          "text": "Search the codebase for innerHTML and replace each match with textContent before enforcing."
         },
         {
           "optionId": "fesd-n09-b03-i106_default_allow",
-          "text": "Create a default identity policy so all legacy string assignments keep working."
+          "text": "Turn on enforcement in production and treat the resulting breakages as the sink inventory."
         },
         {
           "optionId": "fesd-n09-b03-i106_url_only",
-          "text": "Inspect only the URL parser and assume every value from a URL reaches the page as text."
+          "text": "Audit the URL parsing code and treat values that parse cleanly as safe text for the page."
         },
         {
           "optionId": "fesd-n09-b03-i106_correct_decision",
-          "text": "Trace URL values to each DOM sink, classify text versus HTML, then choose a safe sink or sanitizer before enforcement."
+          "text": "Trace URL values to each DOM sink, mark each as text or HTML, and pick a safe sink or sanitizer."
         }
       ]
     },
@@ -681,7 +647,7 @@
     "difficulty": "foundational",
     "feedback": {
       "type": "ordering",
-      "reason": "Each step enables the next: the earlier evidence or policy decision is a prerequisite for the later control or enforcement boundary.",
+      "reason": "The payload has to arrive before it can be classified, and it must be classified as untrusted under the same contract as the initial load before it can be routed to the sanitizer. The sanitized output is the only thing that reaches the DOM sink, so reconnect data cannot skip the reviewed policy.",
       "details": {
         "causalRelations": [
           {
@@ -761,40 +727,23 @@
     "difficulty": "foundational_boundary",
     "feedback": {
       "type": "choice_single",
-      "reason": "CSP permits the script source; keep confidential fields out of its DOM or isolate it in a cross-origin sandboxed frame.",
-      "details": {
-        "decisionBoundary": "The vendor script must not be able to read those fields.",
-        "scenarioApplication": "CSP permits the script source; keep confidential fields out of its DOM or isolate it in a cross-origin sandboxed frame.",
-        "nearestRejectedAlternatives": [
-          {
-            "alternative": "Add a correct Subresource Integrity hash and treat code integrity as isolation from the page data.",
-            "why": "SRI can verify fetched bytes but does not sandbox the script or restrict its DOM access."
-          },
-          {
-            "alternative": "Allowlist the vendor host in script-src and assume that this prevents the loaded script from reading the page DOM.",
-            "why": "The allowlist controls script loading, not the privileges of a script after it runs in the page."
-          },
-          {
-            "alternative": "Sanitize the confidential fields before placing them in the DOM, then leave them readable to the vendor script.",
-            "why": "Sanitization prevents markup execution; it does not make confidential data unreadable to page scripts."
-          }
-        ]
-      },
+      "reason": "A CSP allowlist only decides which origins may supply script. Once the vendor script runs in the page, it has the same DOM access as first-party code. Keeping the data private requires a real boundary: run the vendor in a cross-origin iframe, or do not put the confidential fields on pages that load it.",
+      "details": "Browsers isolate documents by origin, not individual scripts within a document. Third-party analytics in sensitive pages is a common data-leak path; teams often load such tags only on non-sensitive routes or proxy events through their own server. HttpOnly, Permissions-Policy and load timing each address something else.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i108_sri_isolation",
-          "text": "SRI can verify fetched bytes but does not sandbox the script or restrict its DOM access."
+          "text": "Scripts keep running after their first execution through timers, observers and event listeners, so they can read fields rendered later."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i108_csp_host_isolation",
-          "text": "The allowlist controls script loading, not the privileges of a script after it runs in the page."
+          "text": "Permissions-Policy controls browser features such as camera or geolocation, not DOM access by scripts running in the page."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i108_dom_sanitize_fields",
-          "text": "Sanitization prevents markup execution; it does not make confidential data unreadable to page scripts."
+          "text": "HttpOnly hides the cookie from scripts, but the confidential fields are in the DOM, where any page script can read them."
         }
       ]
     },
@@ -804,19 +753,19 @@
       "options": [
         {
           "optionId": "fesd-n09-b03-i108_sri_isolation",
-          "text": "Add a correct Subresource Integrity hash and treat code integrity as isolation from the page data."
+          "text": "It restricts where code loads from, and an async vendor tag finishes before the confidential fields render."
         },
         {
           "optionId": "fesd-n09-b03-i108_correct_decision",
-          "text": "CSP permits the script source; keep confidential fields out of its DOM or isolate it in a cross-origin sandboxed frame."
+          "text": "It limits script origins; move the vendor into a cross-origin iframe or keep the fields off its page."
         },
         {
           "optionId": "fesd-n09-b03-i108_csp_host_isolation",
-          "text": "Allowlist the vendor host in script-src and assume that this prevents the loaded script from reading the page DOM."
+          "text": "It narrows script origins, and a Permissions-Policy header can then deny the vendor access to the DOM."
         },
         {
           "optionId": "fesd-n09-b03-i108_dom_sanitize_fields",
-          "text": "Sanitize the confidential fields before placing them in the DOM, then leave them readable to the vendor script."
+          "text": "It controls script sources, so marking the session cookie HttpOnly then keeps the fields private."
         }
       ]
     },
@@ -996,40 +945,23 @@
     "difficulty": "intermediate_transfer",
     "feedback": {
       "type": "choice_single",
-      "reason": "Check the confirmation response’s CSP and reports; the previous page’s policy does not apply.",
-      "details": {
-        "decisionBoundary": "The confirmation page’s response policy must be tested directly.",
-        "scenarioApplication": "Check the confirmation response’s CSP and reports; the previous page’s policy does not apply.",
-        "nearestRejectedAlternatives": [
-          {
-            "alternative": "Put the blocked resource in a Report-Only policy and claim that execution or loading is now blocked.",
-            "why": "Report-Only reports violations but does not enforce blocking."
-          },
-          {
-            "alternative": "Add the host to a different resource directive without checking the violation’s effective directive.",
-            "why": "CSP directives govern different resource classes; the blocked resource and effective directive determine the correction."
-          },
-          {
-            "alternative": "Add a broad unsafe-inline or wildcard source to make the error disappear.",
-            "why": "A broad allowance weakens the policy and may grant unrelated code execution or resource access."
-          }
-        ]
-      },
+      "reason": "CSP is delivered per response, so the confirmation page is governed by the policy in its own headers and meta tags, not by the page that submitted the form. A real browser test that loads the confirmation page and inspects its policy and any violation reports proves whether the script is allowed.",
+      "details": "When a response carries more than one policy, for example a header plus a meta tag, a resource must satisfy all of them. End-to-end tests in a real browser, with the console or report endpoint checked for violations, catch policy drift that unit tests and template reviews miss.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i110_report_only",
-          "text": "Report-Only reports violations but does not enforce blocking."
+          "text": "Each document gets its policy from its own response; a navigation does not carry the previous page's CSP to the confirmation page."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i110_wrong_directive",
-          "text": "CSP directives govern different resource classes; the blocked resource and effective directive determine the correction."
+          "text": "jsdom does not enforce the real response's CSP, so a passing unit test says nothing about what the browser will allow."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i110_unsafe_allow",
-          "text": "A broad allowance weakens the policy and may grant unrelated code execution or resource access."
+          "text": "The confirmation response may send its own header policy, and multiple policies combine; the test must read the policies that page actually receives."
         }
       ]
     },
@@ -1039,19 +971,19 @@
       "options": [
         {
           "optionId": "fesd-n09-b03-i110_report_only",
-          "text": "Put the blocked resource in a Report-Only policy and claim that execution or loading is now blocked."
+          "text": "Test the submission page's CSP, which the confirmation page inherits after navigation."
         },
         {
           "optionId": "fesd-n09-b03-i110_wrong_directive",
-          "text": "Add the host to a different resource directive without checking the violation’s effective directive."
+          "text": "Run the confirmation script in a unit test with jsdom and confirm it executes."
         },
         {
           "optionId": "fesd-n09-b03-i110_unsafe_allow",
-          "text": "Add a broad unsafe-inline or wildcard source to make the error disappear."
+          "text": "Check that the script's host appears in the CSP meta tag of the site's base template."
         },
         {
           "optionId": "fesd-n09-b03-i110_correct_decision",
-          "text": "Check the confirmation response’s CSP and reports; the previous page’s policy does not apply."
+          "text": "Load the confirmation page and check its own CSP header and violation reports."
         }
       ]
     },
@@ -1077,40 +1009,23 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "type": "choice_single",
-      "reason": "Set script-src for the bundle and media-src for segments, each with a scoped source list.",
-      "details": {
-        "decisionBoundary": "The script source and media source have distinct resource types.",
-        "scenarioApplication": "Set script-src for the bundle and media-src for segments, each with a scoped source list.",
-        "nearestRejectedAlternatives": [
-          {
-            "alternative": "Add the host to a different resource directive without checking the violation’s effective directive.",
-            "why": "CSP directives govern different resource classes; the blocked resource and effective directive determine the correction."
-          },
-          {
-            "alternative": "Add a broad unsafe-inline or wildcard source to make the error disappear.",
-            "why": "A broad allowance weakens the policy and may grant unrelated code execution or resource access."
-          },
-          {
-            "alternative": "Put the blocked resource in a Report-Only policy and claim that execution or loading is now blocked.",
-            "why": "Report-Only reports violations but does not enforce blocking."
-          }
-        ]
-      },
+      "reason": "Each CSP directive governs one resource type. The bundle is script, so its host goes in script-src; the video element loads media, so the CDN goes in media-src. Keeping them apart means the CDN can serve video but never executable code.",
+      "details": "Directive choice follows how the browser loads the resource, not which code triggered it. A video element's src uses media-src, while players that fetch segments with JavaScript for Media Source Extensions use connect-src. default-src is a fallback for directives that are not set, so putting both hosts there would also allow scripts from the CDN.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i111_wrong_directive",
-          "text": "CSP directives govern different resource classes; the blocked resource and effective directive determine the correction."
+          "text": "default-src applies the combined list to scripts too, so the media CDN would gain permission to serve executable script."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i111_unsafe_allow",
-          "text": "A broad allowance weakens the policy and may grant unrelated code execution or resource access."
+          "text": "Listing the CDN in script-src lets it serve executable code, and the video element's loads are governed by media-src, not by the script that set its src."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i111_report_only",
-          "text": "Report-Only reports violations but does not enforce blocking."
+          "text": "connect-src covers fetch and XHR; a video element streaming from its src attribute is controlled by media-src."
         }
       ]
     },
@@ -1120,25 +1035,25 @@
       "options": [
         {
           "optionId": "fesd-n09-b03-i111_wrong_directive",
-          "text": "Add the host to a different resource directive without checking the violation’s effective directive."
+          "text": "Use default-src with both hosts so the bundle and the media share one source list."
         },
         {
           "optionId": "fesd-n09-b03-i111_unsafe_allow",
-          "text": "Add a broad unsafe-inline or wildcard source to make the error disappear."
+          "text": "Put both hosts in script-src and leave media-src unset for the player's video requests."
         },
         {
           "optionId": "fesd-n09-b03-i111_correct_decision",
-          "text": "Set script-src for the bundle and media-src for segments, each with a scoped source list."
+          "text": "Set script-src for the bundle host and media-src for the CDN, each scoped."
         },
         {
           "optionId": "fesd-n09-b03-i111_report_only",
-          "text": "Put the blocked resource in a Report-Only policy and claim that execution or loading is now blocked."
+          "text": "Allow the media CDN in connect-src and keep script-src limited to the bundle host."
         }
       ]
     },
     "mentalUnitId": "FESD-N09-B03",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A player loads its JavaScript bundle from one host and media segments from a CDN. The script source and media source have distinct resource types. Which policy split keeps the media allowlist from granting script permission?",
+    "prompt": "A player loads its JavaScript bundle from one host, and its video element streams media directly from a CDN URL. The script source and the media source are different resource types. Which policy split keeps the media allowlist from granting script permission?",
     "questionId": "fesd-n09-b03-i111",
     "sourceRefs": [
       "https://www.w3.org/TR/CSP3/",
@@ -1158,40 +1073,23 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "Use a reviewed sanitizer everywhere; enforce Trusted Types only in supported browsers after inventorying the sinks.",
-      "details": {
-        "decisionBoundary": "Do not claim that Trusted Types is universally available.",
-        "scenarioApplication": "Use a reviewed sanitizer everywhere; enforce Trusted Types only in supported browsers after inventorying the sinks.",
-        "nearestRejectedAlternatives": [
-          {
-            "alternative": "Have the Trusted Types policy strip only literal `<script>` tags before returning the value.",
-            "why": "A policy must use context-appropriate processing; a narrow tag regex is not a sanitizer."
-          },
-          {
-            "alternative": "Create a default Trusted Types policy that returns every raw input string unchanged.",
-            "why": "TrustedHTML from an identity policy only carries a type label; it does not sanitize the input."
-          },
-          {
-            "alternative": "Turn off require-trusted-types-for script so the raw assignment continues to work.",
-            "why": "Disabling enforcement removes the stated sink boundary instead of making the value safe."
-          }
-        ]
-      },
+      "reason": "The sanitizer is what makes the markup safe, and it works in every browser. Trusted Types is an enforcement layer that stops raw strings reaching the sink; it can be turned on where supported once the sinks are inventoried, without claiming it protects browsers that lack it.",
+      "details": "Treat Trusted Types as a guard rail: it guarantees that every value reaching a sink went through a reviewed policy. The policy itself calls the sanitizer, so the same code path runs in all browsers, and only the enforcement differs. Feature detection with window.trustedTypes lets the code create policies where available.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i112_regex_policy",
-          "text": "A policy must use context-appropriate processing; a narrow tag regex is not a sanitizer."
+          "text": "Browsers without Trusted Types still receive the user's markup, so they need the same sanitizer even though enforcement is unavailable there."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i112_identity_policy",
-          "text": "TrustedHTML from an identity policy only carries a type label; it does not sanitize the input."
+          "text": "Plain text breaks the localized formatting the field allows; a sanitizer keeps it working and safe in every browser."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i112_disable_enforcement",
-          "text": "Disabling enforcement removes the stated sink boundary instead of making the value safe."
+          "text": "The settings page already carries the risk today; a sanitizer protects users now, and enforcement can be added where it is supported."
         }
       ]
     },
@@ -1201,19 +1099,19 @@
       "options": [
         {
           "optionId": "fesd-n09-b03-i112_regex_policy",
-          "text": "Have the Trusted Types policy strip only literal `<script>` tags before returning the value."
+          "text": "Enforce Trusted Types in supported browsers and keep raw innerHTML in the others."
         },
         {
           "optionId": "fesd-n09-b03-i112_correct_decision",
-          "text": "Use a reviewed sanitizer everywhere; enforce Trusted Types only in supported browsers after inventorying the sinks."
+          "text": "Use a reviewed sanitizer in every browser and enforce Trusted Types where supported, after inventorying the sinks."
         },
         {
           "optionId": "fesd-n09-b03-i112_identity_policy",
-          "text": "Create a default Trusted Types policy that returns every raw input string unchanged."
+          "text": "Detect support at runtime and render the settings markup as plain text where Trusted Types is missing."
         },
         {
           "optionId": "fesd-n09-b03-i112_disable_enforcement",
-          "text": "Turn off require-trusted-types-for script so the raw assignment continues to work."
+          "text": "Wait to ship the feature until Trusted Types is supported in the remaining target browsers."
         }
       ]
     },
@@ -1406,40 +1304,23 @@
     "difficulty": "foundational_boundary",
     "feedback": {
       "type": "choice_single",
-      "reason": "Use a fresh nonce for this response or a reviewed hash for immutable inline code.",
-      "details": {
-        "decisionBoundary": "The page must not allow arbitrary inline scripts.",
-        "scenarioApplication": "Use a fresh nonce for this response or a reviewed hash for immutable inline code.",
-        "nearestRejectedAlternatives": [
-          {
-            "alternative": "Add unsafe-inline to script-src so the bootstrap runs along with every other inline script.",
-            "why": "A blanket inline allowance authorizes arbitrary inline code rather than the one approved script."
-          },
-          {
-            "alternative": "Reuse a fixed nonce across responses and treat it as unpredictable authorization.",
-            "why": "A nonce must be fresh and unpredictable for the response; a fixed value can be learned and reused."
-          },
-          {
-            "alternative": "Use a hash for inline code that changes on every response without updating the policy hash.",
-            "why": "A hash only authorizes exact matching bytes; mutable code needs a fresh nonce or a correctly updated reviewed hash."
-          }
-        ]
-      },
+      "reason": "CSP authorizes a specific inline script in two ways. A nonce generated fresh for each response marks the approved tag, and injected scripts cannot guess it. A hash authorizes exact script bytes, which suits code that never changes. Either one allows the bootstrap without allowing other inline scripts.",
+      "details": "Nonce-based strict CSP, often with 'strict-dynamic', is the common modern setup. Nonces must be random per response and never cached into shared HTML. Hashes suit static inline snippets; if a script embeds per-request values, move them into a data attribute or JSON block so the script bytes stay stable.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i114_unsafe_inline",
-          "text": "A blanket inline allowance authorizes arbitrary inline code rather than the one approved script."
+          "text": "Allowing data: in script-src lets any injected script use a data URL too, which is close to allowing arbitrary inline code."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i114_static_nonce",
-          "text": "A nonce must be fresh and unpredictable for the response; a fixed value can be learned and reused."
+          "text": "A nonce must be unpredictable and fresh for each response; a fixed value can be read from any page and reused by injected scripts."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i114_hash_mutable",
-          "text": "A hash only authorizes exact matching bytes; mutable code needs a fresh nonce or a correctly updated reviewed hash."
+          "text": "A hash matches exact bytes, so per-request data inside the script breaks the hash; use a nonce, or move changing data out of the script."
         }
       ]
     },
@@ -1449,15 +1330,15 @@
       "options": [
         {
           "optionId": "fesd-n09-b03-i114_unsafe_inline",
-          "text": "Add unsafe-inline to script-src so the bootstrap runs along with every other inline script."
+          "text": "Move the bootstrap into a data: URL script and add data: as a source in script-src."
         },
         {
           "optionId": "fesd-n09-b03-i114_static_nonce",
-          "text": "Reuse a fixed nonce across responses and treat it as unpredictable authorization."
+          "text": "Set a fixed nonce in the CSP header and the script tag, kept the same across deploys."
         },
         {
           "optionId": "fesd-n09-b03-i114_hash_mutable",
-          "text": "Use a hash for inline code that changes on every response without updating the policy hash."
+          "text": "Hash the bootstrap once at build time while its embedded per-request config keeps changing."
         },
         {
           "optionId": "fesd-n09-b03-i114_correct_decision",
@@ -1487,40 +1368,23 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "Check the blocked connection, allow its endpoint in connect-src, and handle revisions separately.",
-      "details": {
-        "decisionBoundary": "The browser’s CSP must permit the event connection, while revision ordering remains independent.",
-        "scenarioApplication": "Check the blocked connection, allow its endpoint in connect-src, and handle revisions separately.",
-        "nearestRejectedAlternatives": [
-          {
-            "alternative": "Change client event ordering and assume that this permits the browser network connection.",
-            "why": "Ordering logic cannot override a browser CSP connection block."
-          },
-          {
-            "alternative": "Allow every host in connect-src to restore the event stream quickly.",
-            "why": "A wildcard grants more network destinations than the approved endpoint needs."
-          },
-          {
-            "alternative": "Add the event endpoint only to script-src even though the page opens a network connection.",
-            "why": "connect-src governs fetch, WebSocket, and similar connections; script-src governs script resources."
-          }
-        ]
-      },
+      "reason": "EventSource, fetch and WebSocket connections are governed by connect-src. The violation report confirms the blocked endpoint, and adding exactly that endpoint restores the stream. Revision ordering is application logic that runs on received events and is fixed independently.",
+      "details": "When a directive such as connect-src is present, default-src no longer applies to that resource type, which is a common source of confusion. Scoping the fix to the approved endpoint keeps the policy tight. Separating diagnosis also prevents a policy change from hiding an ordering bug or the reverse.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i115_event_order",
-          "text": "Ordering logic cannot override a browser CSP connection block."
+          "text": "The script that opens the stream is governed by script-src, but the connection itself is checked against connect-src."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i115_wildcard_connect",
-          "text": "A wildcard grants more network destinations than the approved endpoint needs."
+          "text": "default-src is a fallback; when the policy already defines connect-src, that directive alone decides which connections are allowed."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i115_script_src",
-          "text": "connect-src governs fetch, WebSocket, and similar connections; script-src governs script resources."
+          "text": "Ordering logic runs after events arrive; a CSP block stops the connection before any event reaches it."
         }
       ]
     },
@@ -1530,19 +1394,19 @@
       "options": [
         {
           "optionId": "fesd-n09-b03-i115_event_order",
-          "text": "Change client event ordering and assume that this permits the browser network connection."
+          "text": "Add the event endpoint to script-src, as the stream is opened by an allowed script."
         },
         {
           "optionId": "fesd-n09-b03-i115_wildcard_connect",
-          "text": "Allow every host in connect-src to restore the event stream quickly."
+          "text": "Add the stream host to default-src so it covers the event connection as a fallback."
         },
         {
           "optionId": "fesd-n09-b03-i115_correct_decision",
-          "text": "Check the blocked connection, allow its endpoint in connect-src, and handle revisions separately."
+          "text": "Confirm the blocked connection, allow that endpoint in connect-src, and fix ordering apart."
         },
         {
           "optionId": "fesd-n09-b03-i115_script_src",
-          "text": "Add the event endpoint only to script-src even though the page opens a network connection."
+          "text": "Fix the revision ordering first and expect the stream to reconnect once events arrive in order."
         }
       ]
     },
@@ -1568,40 +1432,23 @@
     "difficulty": "intermediate_transfer",
     "feedback": {
       "type": "choice_single",
-      "reason": "CSP restricts scripts; the server separately authorizes and audits the payout state.",
-      "details": {
-        "decisionBoundary": "Browser script restrictions and transaction permission are separate security layers.",
-        "scenarioApplication": "CSP restricts scripts; the server separately authorizes and audits the payout state.",
-        "nearestRejectedAlternatives": [
-          {
-            "alternative": "Trust a browser-generated audit event as proof that the payout was authorized.",
-            "why": "The server must make and record the authoritative permission decision."
-          },
-          {
-            "alternative": "Treat a strict CSP as authorization for the signed-in user to approve the payout.",
-            "why": "CSP restricts browser resource execution; the server must enforce transaction permission and current state."
-          },
-          {
-            "alternative": "Hide the approval control and omit server-side permission checks.",
-            "why": "UI visibility is not an authorization boundary; clients can call the endpoint directly."
-          }
-        ]
-      },
+      "reason": "The two layers protect different things. CSP limits which scripts can run in the approval page, reducing the impact of injection. The server decides whether this user may approve this payout in its current state and writes the audit record, because only the server's decision is authoritative.",
+      "details": "Defense in depth works when each layer has a clear job: CSP for browser execution, server authorization for state changes, and server-side audit for accountability. Client-generated events can support analytics, but audit trails for financial actions must be written by the system that made the decision.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i116_client_audit",
-          "text": "The server must make and record the authoritative permission decision."
+          "text": "The browser controls what it reports, so the server must make and record the authoritative permission decision itself."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i116_csp_authorizes_payout",
-          "text": "CSP restricts browser resource execution; the server must enforce transaction permission and current state."
+          "text": "CSP limits which resources the page can load and run; it says nothing about whether this user may approve this payout."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i116_hidden_button",
-          "text": "UI visibility is not an authorization boundary; clients can call the endpoint directly."
+          "text": "Rendering rules are presentation; anyone can call the API directly, so the server must check approver permission on each request."
         }
       ]
     },
@@ -1611,19 +1458,19 @@
       "options": [
         {
           "optionId": "fesd-n09-b03-i116_client_audit",
-          "text": "Trust a browser-generated audit event as proof that the payout was authorized."
+          "text": "Record the approval in a browser-generated audit event and treat it as the authorization record."
         },
         {
           "optionId": "fesd-n09-b03-i116_correct_decision",
-          "text": "CSP restricts scripts; the server separately authorizes and audits the payout state."
+          "text": "Let CSP govern which code runs, and let the backend decide and log who may approve."
         },
         {
           "optionId": "fesd-n09-b03-i116_csp_authorizes_payout",
-          "text": "Treat a strict CSP as authorization for the signed-in user to approve the payout."
+          "text": "Treat the strict CSP on the approval page as evidence that the signed-in user may approve."
         },
         {
           "optionId": "fesd-n09-b03-i116_hidden_button",
-          "text": "Hide the approval control and omit server-side permission checks."
+          "text": "Render the approval control for approver roles and let the API accept requests from that page."
         }
       ]
     },
@@ -1815,40 +1662,23 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "Check the blocked URI and effective directive; diagnose frame rate separately with performance evidence.",
-      "details": {
-        "decisionBoundary": "The exact blocked resource and directive must identify the policy issue.",
-        "scenarioApplication": "Check the blocked URI and effective directive; diagnose frame rate separately with performance evidence.",
-        "nearestRejectedAlternatives": [
-          {
-            "alternative": "Put the blocked resource in a Report-Only policy and claim that execution or loading is now blocked.",
-            "why": "Report-Only reports violations but does not enforce blocking."
-          },
-          {
-            "alternative": "Add the host to a different resource directive without checking the violation’s effective directive.",
-            "why": "CSP directives govern different resource classes; the blocked resource and effective directive determine the correction."
-          },
-          {
-            "alternative": "Add a broad unsafe-inline or wildcard source to make the error disappear.",
-            "why": "A broad allowance weakens the policy and may grant unrelated code execution or resource access."
-          }
-        ]
-      },
+      "reason": "The CSP violation report names the blocked URI and the effective directive, which identifies exactly which policy rule stopped the map library. The frame-rate drop may have a different cause, so it is investigated separately with a performance profile rather than assumed to be the same issue.",
+      "details": "Changes that land together often get blamed together. Separating evidence avoids a rollback that removes security without fixing performance. If the frame rate stays low after the policy fix, a trace in the browser's performance panel can show whether rendering, layout or a fallback code path is responsible.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i118_report_only",
-          "text": "Report-Only reports violations but does not enforce blocking."
+          "text": "CSP checks are cheap and do not explain a frame-rate drop; read the violation report to fix the policy and profile rendering on its own."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i118_wrong_directive",
-          "text": "CSP directives govern different resource classes; the blocked resource and effective directive determine the correction."
+          "text": "A CSP block is a policy decision, not a timing problem; the library stays blocked until the policy allows its source."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i118_unsafe_allow",
-          "text": "A broad allowance weakens the policy and may grant unrelated code execution or resource access."
+          "text": "The library itself is a script governed by script-src; adding its host to img-src fixes nothing unless the report names img-src."
         }
       ]
     },
@@ -1858,19 +1688,19 @@
       "options": [
         {
           "optionId": "fesd-n09-b03-i118_report_only",
-          "text": "Put the blocked resource in a Report-Only policy and claim that execution or loading is now blocked."
+          "text": "Roll back the CSP change and treat the frame-rate drop as the cost of the stricter policy."
         },
         {
           "optionId": "fesd-n09-b03-i118_wrong_directive",
-          "text": "Add the host to a different resource directive without checking the violation’s effective directive."
+          "text": "Profile the frame rate first and expect the blocked library to load once rendering speeds up."
         },
         {
           "optionId": "fesd-n09-b03-i118_unsafe_allow",
-          "text": "Add a broad unsafe-inline or wildcard source to make the error disappear."
+          "text": "Add the map host to img-src, as map tiles are images and the library renders them."
         },
         {
           "optionId": "fesd-n09-b03-i118_correct_decision",
-          "text": "Check the blocked URI and effective directive; diagnose frame rate separately with performance evidence."
+          "text": "Read the blocked URI and effective directive, and profile the frame rate as a separate issue."
         }
       ]
     },
@@ -1901,7 +1731,7 @@
     "difficulty": "foundational",
     "feedback": {
       "type": "ordering",
-      "reason": "Each step enables the next: the earlier evidence or policy decision is a prerequisite for the later control or enforcement boundary.",
+      "reason": "Each step depends on the one before. The inventory shows which sinks, callers and browsers are involved; that defines the safe text API and the separate rich-content path. Teams can move only once that API exists, and enforcement plus removal of the legacy sink comes last, after migration evidence shows nothing still depends on it.",
       "details": {
         "causalRelations": [
           {
@@ -1981,30 +1811,13 @@
     "difficulty": "foundational_boundary",
     "feedback": {
       "type": "choice_single",
-      "reason": "Correlate browser, release, directive, and coarse impact; exclude bodies, tokens, and sensitive URLs.",
-      "details": {
-        "decisionBoundary": "Reports must support triage without collecting confidential request data.",
-        "scenarioApplication": "Correlate browser, release, directive, and coarse impact; exclude bodies, tokens, and sensitive URLs.",
-        "nearestRejectedAlternatives": [
-          {
-            "alternative": "Treat client-supplied impact fields as authoritative security facts.",
-            "why": "Client telemetry can inform triage but must not replace server-side validation or be trusted as an authorization decision."
-          },
-          {
-            "alternative": "Send complete request URLs, bodies, and session values to make CSP incidents easier to diagnose.",
-            "why": "Request bodies, tokens, and sensitive URL fields are not needed to correlate a policy violation and can expose confidential data."
-          },
-          {
-            "alternative": "Keep only a generic count and discard browser, release, and directive context.",
-            "why": "Without the required low-risk context, the report cannot identify which browser policy or release needs repair."
-          }
-        ]
-      },
+      "reason": "CSP reports are useful when they can be grouped by browser, release and directive, with a coarse measure of user impact. They must not keep request bodies, tokens or sensitive URL parts, because triage does not need them and storing them creates a new leak.",
+      "details": "Browsers send the document URL and blocked URI in reports, and those can contain query strings with tokens or personal data, so report collectors usually strip query strings and fragments before storage. Release tags come from the app, not the report, and coarse impact such as affected page type is enough to prioritise fixes.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i120_client_truth",
-          "text": "Client telemetry can inform triage but must not replace server-side validation or be trusted as an authorization decision."
+          "text": "Reports can include document URLs with tokens or personal data in query strings; access control limits viewers but still collects data triage does not need."
         },
         {
           "kind": "wrong_option",
@@ -2014,7 +1827,7 @@
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i120_no_context",
-          "text": "Without the required low-risk context, the report cannot identify which browser policy or release needs repair."
+          "text": "Without browser, release and directive context, a count cannot show which policy or release needs repair."
         }
       ]
     },
@@ -2024,7 +1837,7 @@
       "options": [
         {
           "optionId": "fesd-n09-b03-i120_client_truth",
-          "text": "Treat client-supplied impact fields as authoritative security facts."
+          "text": "Store full report payloads and restrict the endpoint to the security team's dashboard."
         },
         {
           "optionId": "fesd-n09-b03-i120_correct_decision",
@@ -2036,7 +1849,7 @@
         },
         {
           "optionId": "fesd-n09-b03-i120_no_context",
-          "text": "Keep only a generic count and discard browser, release, and directive context."
+          "text": "Keep a daily count of violations and discard the browser, release and directive context."
         }
       ]
     },

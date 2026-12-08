@@ -83,7 +83,7 @@
     "difficulty": "foundational_boundary",
     "feedback": {
       "type": "choice_single",
-      "reason": "Keep the service-defined token lifetime; measure map throughput independently and refresh through the authentication boundary.",
+      "reason": "Token lifetime and refresh are security decisions owned by the authentication service; rendering throughput is a client performance concern. Keeping them apart means the map team tunes rendering with profiling while the client simply follows the service's expiry and refresh policy.",
       "details": {
         "boundaryOrTradeoff": "Token issuance, expiry, and refresh belong to the authentication service boundary. Rendering throughput should be measured and optimized independently.",
         "errorCorrection": "Token issuance, expiry, and refresh belong to the authentication service boundary. Rendering throughput should be measured and optimized independently.",
@@ -110,7 +110,7 @@
         {
           "kind": "wrong_option",
           "targetId": "browser_default",
-          "text": "A rendering library cannot define the service’s authentication policy."
+          "text": "Scheduling refresh around frames is a rendering tweak; the service still decides the token's lifetime and when refresh is required."
         }
       ]
     },
@@ -118,10 +118,6 @@
       "type": "choice_single",
       "scoringMethod": "exact_selected_set",
       "options": [
-        {
-          "optionId": "service_lifetime",
-          "text": "Use service-issued token expiry and refresh; optimize map rendering separately."
-        },
         {
           "optionId": "extend_for_map",
           "text": "Lengthen access-token lifetime so map requests occur less often."
@@ -131,12 +127,16 @@
           "text": "Refresh the token during each render to keep the map current."
         },
         {
+          "optionId": "service_lifetime",
+          "text": "Use service-issued token expiry and refresh; optimize map rendering separately."
+        },
+        {
           "optionId": "cache_forever",
           "text": "Store one access token in shared global state and reuse it across account changes."
         },
         {
           "optionId": "browser_default",
-          "text": "Use whatever token expiry the map framework selects by default."
+          "text": "Move token refresh into an idle callback so it stays off the map's critical frame path."
         }
       ]
     },
@@ -256,12 +256,12 @@
         {
           "kind": "wrong_value",
           "targetId": "event_fields|full_request",
-          "text": "For event fields, The full request and response can contain bearer credentials and unrelated personal data."
+          "text": "The full request and response can contain bearer credentials and unrelated personal data."
         },
         {
           "kind": "wrong_value",
           "targetId": "event_fields|session_dump",
-          "text": "For event fields, A session dump includes authentication material and exceeds the stated diagnostic need."
+          "text": "A session dump includes authentication material and exceeds the stated diagnostic need."
         },
         {
           "kind": "omitted_dimension",
@@ -271,12 +271,12 @@
         {
           "kind": "wrong_value",
           "targetId": "correlation_key|raw_session_id",
-          "text": "For session correlation, The raw session identifier must not enter diagnostic logs."
+          "text": "The raw session identifier must not enter diagnostic logs."
         },
         {
           "kind": "wrong_value",
           "targetId": "correlation_key|persistent_user_id",
-          "text": "For session correlation, A persistent personal identifier is not needed to correlate an expiry episode."
+          "text": "A persistent personal identifier is not needed to correlate an expiry episode."
         },
         {
           "kind": "omitted_dimension",
@@ -286,12 +286,12 @@
         {
           "kind": "wrong_value",
           "targetId": "diagnostic_audience|public_console",
-          "text": "For diagnostic audience, A shared console exposes session-related diagnostics to an unnecessarily broad audience."
+          "text": "A shared console exposes session-related diagnostics to an unnecessarily broad audience."
         },
         {
           "kind": "wrong_value",
           "targetId": "diagnostic_audience|vendor_raw_stream",
-          "text": "For diagnostic audience, The raw event contains fields that the vendor does not need and must not receive."
+          "text": "The raw event contains fields that the vendor does not need and must not receive."
         },
         {
           "kind": "omitted_dimension",
@@ -476,7 +476,7 @@
         {
           "kind": "wrong_option",
           "targetId": "global_logout",
-          "text": "One provider’s session state does not prove that the other provider sessions expired."
+          "text": "One provider's session state does not show that the other provider sessions expired, so logging out of them discards valid results."
         },
         {
           "kind": "wrong_option",
@@ -486,12 +486,12 @@
         {
           "kind": "wrong_option",
           "targetId": "drop_all_results",
-          "text": "This discards valid independent results and misstates the scope of the failure."
+          "text": "Holding valid results back because of one provider's session misstates the scope of the failure; show the confirmed results now."
         },
         {
           "kind": "wrong_option",
           "targetId": "reuse_old_provider",
-          "text": "An expired credential must not be treated as current merely to preserve the screen."
+          "text": "A cached itinerary from the expired session may be stale and is unconfirmed; mark that provider as needing sign-in until it really responds."
         }
       ]
     },
@@ -500,12 +500,8 @@
       "scoringMethod": "exact_selected_set",
       "options": [
         {
-          "optionId": "provider_scoped_reauth",
-          "text": "Reauthenticate only that provider; keep confirmed results from the others."
-        },
-        {
           "optionId": "global_logout",
-          "text": "Log out the traveler from every provider as soon as one provider expires."
+          "text": "Log the traveler out of each provider as soon as one provider's session expires."
         },
         {
           "optionId": "retry_as_success",
@@ -513,11 +509,15 @@
         },
         {
           "optionId": "drop_all_results",
-          "text": "Hide every itinerary until the expired provider is restored."
+          "text": "Hold back the two valid itineraries until the third provider is restored, then show the set together."
         },
         {
           "optionId": "reuse_old_provider",
-          "text": "Reuse the expired provider token until the user finishes comparing trips."
+          "text": "Refresh the expired provider's token in the background and show its last cached itinerary meanwhile."
+        },
+        {
+          "optionId": "provider_scoped_reauth",
+          "text": "Reauthenticate only that provider; keep confirmed results from the others."
         }
       ]
     },
@@ -541,7 +541,7 @@
     "difficulty": "foundational",
     "feedback": {
       "type": "choice_single",
-      "reason": "The service decides whether the participant may enter the room; the browser decides whether local camera capture is allowed. Offer an authorized audio-only path if camera permission is denied.",
+      "reason": "Room access is a server decision tied to the user's session and the room's policy. Camera permission is a browser decision about local capture. Denying the camera changes the media path, for example to audio-only, but does not grant or revoke the right to join the room.",
       "details": {
         "boundaryOrTradeoff": "Room authorization and device permission have separate authorities. Camera denial changes available local media, not the participant’s service access.",
         "errorCorrection": "Do not use a browser device permission as evidence of server authorization, or treat room access as camera consent.",
@@ -558,7 +558,7 @@
         {
           "kind": "wrong_option",
           "targetId": "room_grants_camera",
-          "text": "Service room access does not grant browser permission to capture video."
+          "text": "Service room access does not grant browser permission to capture video; the browser still has to ask the user."
         },
         {
           "kind": "wrong_option",
@@ -568,7 +568,7 @@
         {
           "kind": "wrong_option",
           "targetId": "client_only_room_check",
-          "text": "Only the service can enforce access to the protected room resource."
+          "text": "Device availability is a local fact; the service has to enforce access to the protected room resource."
         }
       ]
     },
@@ -577,16 +577,16 @@
       "scoringMethod": "exact_selected_set",
       "options": [
         {
-          "optionId": "room_auth_then_optional_camera",
-          "text": "Have the service authorize the room; request camera permission for local media and offer an allowed audio-only path if denied."
+          "optionId": "camera_grants_room",
+          "text": "Admit the participant to the room once the browser grants camera permission."
         },
         {
-          "optionId": "camera_grants_room",
-          "text": "Treat camera permission as proof that the participant may enter the room."
+          "optionId": "room_auth_then_optional_camera",
+          "text": "Let the service authorize the room; ask for the camera apart and fall back to audio-only."
         },
         {
           "optionId": "room_grants_camera",
-          "text": "Treat room access as permission to activate the device camera without asking the browser."
+          "text": "Start the camera automatically on join and treat room access as covering device use."
         },
         {
           "optionId": "deny_room_without_camera",
@@ -594,7 +594,7 @@
         },
         {
           "optionId": "client_only_room_check",
-          "text": "Let the client decide room access after checking only whether camera capture is available."
+          "text": "Let the client grant room access after checking that a camera device is available."
         }
       ]
     },
@@ -713,12 +713,12 @@
         {
           "kind": "wrong_value",
           "targetId": "session_revocation|broadcast_only",
-          "text": "For session revocation, A tab message changes UI state but cannot revoke server authority."
+          "text": "A tab message changes UI state but cannot revoke server authority."
         },
         {
           "kind": "wrong_value",
           "targetId": "session_revocation|clear_cookie_only",
-          "text": "For session revocation, The session may remain usable by another tab or copied request."
+          "text": "The session may remain usable by another tab or copied request."
         },
         {
           "kind": "omitted_dimension",
@@ -728,12 +728,12 @@
         {
           "kind": "wrong_value",
           "targetId": "tab_presentation|message_is_authority",
-          "text": "For cross-tab presentation, Presentation synchronization cannot authorize or revoke protected requests."
+          "text": "Presentation synchronization cannot authorize or revoke protected requests."
         },
         {
           "kind": "wrong_value",
           "targetId": "tab_presentation|wait_for_navigation",
-          "text": "For cross-tab presentation, Stale signed-in UI can mislead the user and permit unnecessary requests."
+          "text": "Stale signed-in UI can mislead the user and permit unnecessary requests."
         },
         {
           "kind": "omitted_dimension",
@@ -743,12 +743,12 @@
         {
           "kind": "wrong_value",
           "targetId": "late_responses|render_late_response",
-          "text": "For late response handling, The response belongs to an obsolete session state."
+          "text": "The response belongs to an obsolete session state and must be dropped, not rendered into the signed-out view."
         },
         {
           "kind": "wrong_value",
           "targetId": "late_responses|clear_on_next_load",
-          "text": "For late response handling, The current view can remain or become stale after logout."
+          "text": "The current view can remain or become stale after logout, because nothing clears it until a reload happens."
         },
         {
           "kind": "omitted_dimension",
@@ -859,17 +859,17 @@
         {
           "kind": "wrong_option",
           "targetId": "offline_session",
-          "text": "A local flag cannot establish current server session validity."
+          "text": "A local flag cannot show that the server session is still valid when the queued upload finally runs."
         },
         {
           "kind": "wrong_option",
           "targetId": "delete_on_expiry",
-          "text": "The local work can be retained for recovery while access is restored; expiry alone does not require discarding user intent."
+          "text": "The local work can be kept for recovery while access is restored; expiry alone does not require discarding the user's input."
         },
         {
           "kind": "wrong_option",
           "targetId": "report_synced",
-          "text": "Queued local data has not been accepted by the service."
+          "text": "Queued local data has not been accepted by the service yet, so it is not synchronized."
         },
         {
           "kind": "wrong_option",
@@ -883,20 +883,20 @@
       "scoringMethod": "exact_selected_set",
       "options": [
         {
-          "optionId": "reauth_before_sync",
-          "text": "Keep work queued, reauthenticate online, and show only confirmed service results."
-        },
-        {
           "optionId": "offline_session",
-          "text": "Treat the saved offline session flag as proof the server will accept the upload."
+          "text": "Upload the queue once the saved offline session flag says the user is still signed in."
         },
         {
           "optionId": "delete_on_expiry",
-          "text": "Delete every unsynchronized observation as soon as the local expiry timer passes."
+          "text": "Delete the unsynchronized observations as soon as the local expiry timer passes."
         },
         {
           "optionId": "report_synced",
           "text": "Mark the observation synchronized when it enters the offline queue."
+        },
+        {
+          "optionId": "reauth_before_sync",
+          "text": "Keep work queued, reauthenticate online, and show only confirmed service results."
         },
         {
           "optionId": "embed_long_token",
@@ -1020,12 +1020,12 @@
         {
           "kind": "wrong_value",
           "targetId": "public_representation|mixed_personalization",
-          "text": "For public representation, A shared cache could serve one user’s personalized data to another."
+          "text": "A shared cache could serve one user’s personalized data to another."
         },
         {
           "kind": "wrong_value",
           "targetId": "public_representation|session_copy",
-          "text": "For public representation, Session material must not be embedded in publicly cacheable content."
+          "text": "Session material must not be embedded in publicly cacheable content."
         },
         {
           "kind": "omitted_dimension",
@@ -1035,12 +1035,12 @@
         {
           "kind": "wrong_value",
           "targetId": "personalized_cache|shared_cache_entry",
-          "text": "For personalized response, The cache key does not safely isolate the signed-in account."
+          "text": "The cache key does not isolate the signed-in account, so one user's personalized response can be served to another."
         },
         {
           "kind": "wrong_value",
           "targetId": "personalized_cache|public_url_identity",
-          "text": "For personalized response, A shareable URL leaks identity and does not make private response data publicly safe."
+          "text": "A shareable URL leaks identity and does not make private response data publicly safe."
         },
         {
           "kind": "omitted_dimension",
@@ -1050,12 +1050,12 @@
         {
           "kind": "wrong_value",
           "targetId": "client_cache|global_cache",
-          "text": "For client cache on account change, Global cache state crosses the user boundary."
+          "text": "Global cache state crosses the user boundary, so the next account can see the previous account's personalization."
         },
         {
           "kind": "wrong_value",
           "targetId": "client_cache|render_then_check",
-          "text": "For client cache on account change, Checking after rendering allows stale private data to flash into the new account view."
+          "text": "Checking after rendering allows stale private data to flash into the new account view."
         },
         {
           "kind": "omitted_dimension",
@@ -1170,17 +1170,17 @@
         {
           "kind": "wrong_option",
           "targetId": "cookie_authorizes_all",
-          "text": "A session identifies the actor; resource and action permissions still require service checks."
+          "text": "The cookie identifies the session; the service still checks permission for each vehicle and action it is asked to perform."
         },
         {
           "kind": "wrong_option",
           "targetId": "script_add_header",
-          "text": "That contradicts HttpOnly’s script-access protection and exposes the session to page code."
+          "text": "HttpOnly does the opposite: it blocks document.cookie access, so the browser sends the cookie and app code never sees it."
         },
         {
           "kind": "wrong_option",
           "targetId": "long_cache_session",
-          "text": "Client state cannot extend a service-managed session and should not retain the credential."
+          "text": "HttpOnly only affects script access; confidentiality in transit comes from HTTPS and the Secure attribute."
         }
       ]
     },
@@ -1189,24 +1189,24 @@
       "scoringMethod": "exact_selected_set",
       "options": [
         {
-          "optionId": "browser_managed_cookie",
-          "text": "Scripts cannot read HttpOnly; the browser sends the cookie for service validation."
-        },
-        {
           "optionId": "cookie_blocks_requests",
           "text": "HttpOnly prevents the browser from sending the cookie with API requests."
         },
         {
           "optionId": "cookie_authorizes_all",
-          "text": "A valid cookie authorizes every vehicle and action without service checks."
+          "text": "A valid HttpOnly cookie also tells the API which vehicles the user may control."
+        },
+        {
+          "optionId": "browser_managed_cookie",
+          "text": "Scripts cannot read HttpOnly; the browser sends the cookie for service validation."
         },
         {
           "optionId": "script_add_header",
-          "text": "Read the cookie in JavaScript and attach it as a bearer token header."
+          "text": "HttpOnly lets the app read the cookie in JavaScript and forward it as a bearer header."
         },
         {
           "optionId": "long_cache_session",
-          "text": "Cache the cookie in application state so it remains usable after the service expires it."
+          "text": "HttpOnly also encrypts the cookie value so a network observer on HTTPS gains nothing."
         }
       ]
     },
@@ -1242,22 +1242,22 @@
         {
           "kind": "wrong_option",
           "targetId": "camera_permission",
-          "text": "Device permission controls local capture, not the application session or server authorization."
+          "text": "Microphone permission is unrelated to the server session; it neither expired with it nor authorizes the requests."
         },
         {
           "kind": "wrong_option",
           "targetId": "global_session_flag",
-          "text": "Presentation state does not confirm either durable service operation."
+          "text": "Sending a request is not the same as the service accepting it; each outcome must be confirmed separately."
         },
         {
           "kind": "wrong_option",
           "targetId": "retry_both_blindly",
-          "text": "A timed-out mutation may already have succeeded; reconcile it before replaying."
+          "text": "A timed-out mutation may already have succeeded, so its outcome has to be reconciled before any replay."
         },
         {
           "kind": "wrong_option",
           "targetId": "discard_markers",
-          "text": "Upload failure does not erase independent local marker intent."
+          "text": "An upload failure does not erase the user's independent local marker edits, which can be saved once the session is restored."
         }
       ]
     },
@@ -1266,24 +1266,24 @@
       "scoringMethod": "exact_selected_set",
       "options": [
         {
-          "optionId": "reauth_each_operation",
-          "text": "Reauthenticate each request; preserve markers and report save and upload separately."
-        },
-        {
           "optionId": "camera_permission",
-          "text": "Treat media-device permission as authorization for marker save and upload."
+          "text": "Re-request microphone permission before retrying the two operations after sign-in."
         },
         {
           "optionId": "global_session_flag",
-          "text": "Use a single signed-in UI flag to assume both requests were accepted."
+          "text": "Show both operations as saved once the user signs in again, as the requests were already sent."
         },
         {
           "optionId": "retry_both_blindly",
-          "text": "Replay both operations automatically after reauthentication without checking their earlier outcomes."
+          "text": "Replay both operations automatically as soon as the user has signed in again."
         },
         {
           "optionId": "discard_markers",
           "text": "Discard local marker edits whenever upload authentication fails."
+        },
+        {
+          "optionId": "reauth_each_operation",
+          "text": "Reauthenticate each request; preserve markers and report save and upload separately."
         }
       ]
     },
@@ -1403,12 +1403,12 @@
         {
           "kind": "wrong_value",
           "targetId": "resume_locator|bearer_url",
-          "text": "For resume locator, URLs can leak through browser history, logs, and referrer headers."
+          "text": "URLs can leak through browser history, logs, and referrer headers."
         },
         {
           "kind": "wrong_value",
           "targetId": "resume_locator|session_url",
-          "text": "For resume locator, The session identifier should not be exposed through URL channels."
+          "text": "The session identifier should not be exposed through URL channels."
         },
         {
           "kind": "omitted_dimension",
@@ -1418,12 +1418,12 @@
         {
           "kind": "wrong_value",
           "targetId": "current_authentication|cached_expired_token",
-          "text": "For current authentication, The cached token may have expired or been revoked."
+          "text": "The cached token may have expired or been revoked while the upload was paused, so resume needs the current session."
         },
         {
           "kind": "wrong_value",
           "targetId": "current_authentication|no_auth_required",
-          "text": "For current authentication, An opaque locator is not proof of actor identity."
+          "text": "An opaque locator identifies the upload but is not proof of who the actor is; the curator still has to authenticate."
         },
         {
           "kind": "omitted_dimension",
@@ -1433,12 +1433,12 @@
         {
           "kind": "wrong_value",
           "targetId": "resume_authority|client_id_check",
-          "text": "For resume authorization, Client-held identifiers do not enforce server-side authorization."
+          "text": "Client-held identifiers do not enforce server-side authorization; the service must check this actor's access to the upload."
         },
         {
           "kind": "wrong_value",
           "targetId": "resume_authority|reuse_old_permission",
-          "text": "For resume authorization, Authorization may change while the upload is paused."
+          "text": "Authorization may change while the upload is paused, so the service checks the actor's current access before accepting chunks."
         },
         {
           "kind": "omitted_dimension",
@@ -1611,7 +1611,7 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "Set a Secure, HttpOnly session cookie for browser-managed transport; keep discount and price validation at the service.",
+      "reason": "A Secure, HttpOnly cookie travels only over HTTPS and stays out of reach of page scripts, while the browser still attaches it to same-origin requests. Price and discount remain server decisions: the service recomputes them at checkout whatever the browser displayed.",
       "details": {
         "boundaryOrTradeoff": "HttpOnly prevents page scripts from reading the cookie; the browser still sends a matching cookie. Secure limits it to HTTPS. The service independently validates the order and price.",
         "errorCorrection": "HttpOnly prevents page scripts from reading the cookie; the browser still sends a matching cookie. Secure limits it to HTTPS. The service independently validates the order and price.",
@@ -1623,22 +1623,22 @@
         {
           "kind": "wrong_option",
           "targetId": "script_read_token",
-          "text": "HttpOnly is intended to keep scripts from reading the cookie, and credentials must not be placed in shareable URLs."
+          "text": "localStorage is readable by any script on the page, so an XSS bug exposes the session; an HttpOnly cookie keeps it out of script reach."
         },
         {
           "kind": "wrong_option",
           "targetId": "client_price",
-          "text": "Authentication does not make a client-computed price authoritative."
+          "text": "Being signed in does not make a price computed in the browser authoritative for the order."
         },
         {
           "kind": "wrong_option",
           "targetId": "same_site_is_authz",
-          "text": "Cookie delivery behavior is not authorization for an order or its price."
+          "text": "A looser SameSite setting widens where the cookie is sent and is unrelated to price authority; the service must still compute the total."
         },
         {
           "kind": "wrong_option",
           "targetId": "local_storage_cookie",
-          "text": "This expands script access to the credential and is unnecessary for browser-managed cookie transport."
+          "text": "The browser cannot read an HttpOnly cookie, and anything signed client-side can be forged; the service computes the price itself."
         }
       ]
     },
@@ -1647,12 +1647,12 @@
       "scoringMethod": "exact_selected_set",
       "options": [
         {
-          "optionId": "http_only_transport",
-          "text": "Use a Secure, HttpOnly cookie; the service remains authoritative for price."
+          "optionId": "script_read_token",
+          "text": "Store the session ID in localStorage and send it in a header on each checkout call."
         },
         {
-          "optionId": "script_read_token",
-          "text": "Read the session cookie in JavaScript and attach it to the checkout URL."
+          "optionId": "http_only_transport",
+          "text": "Use a Secure, HttpOnly cookie; the service remains authoritative for price."
         },
         {
           "optionId": "client_price",
@@ -1660,17 +1660,17 @@
         },
         {
           "optionId": "same_site_is_authz",
-          "text": "Treat SameSite alone as the permission check for checkout."
+          "text": "Relax the cookie's SameSite setting so the payment provider's checkout frame can use it."
         },
         {
           "optionId": "local_storage_cookie",
-          "text": "Copy the cookie into localStorage so every checkout component can access it."
+          "text": "Sign the cart total in the browser with the session cookie value so the server can trust it."
         }
       ]
     },
     "mentalUnitId": "FESD-N09-B04",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A same-origin retail app uses a server-managed session cookie over HTTPS. Which statement about the cookie and protected price is accurate?",
+    "prompt": "A same-origin retail app uses a server-managed session cookie over HTTPS, and checkout shows a discounted price. Which design for the cookie and the protected price is correct?",
     "questionId": "fesd-n09-b04-i118",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html",
@@ -1711,12 +1711,12 @@
         {
           "kind": "wrong_value",
           "targetId": "credential_state|url_credential",
-          "text": "For credential state, URLs can leak through history, logs, and referrers."
+          "text": "URLs can leak through history, logs, and referrers."
         },
         {
           "kind": "wrong_value",
           "targetId": "credential_state|global_credentials",
-          "text": "For credential state, Unrelated components can observe and retain a secret they do not need."
+          "text": "Unrelated components can observe and retain a secret they do not need."
         },
         {
           "kind": "omitted_dimension",
@@ -1726,12 +1726,12 @@
         {
           "kind": "wrong_value",
           "targetId": "filter_state|all_query_state",
-          "text": "For shareable filters, The query may contain private search terms or internal state."
+          "text": "The query may contain private search terms or internal state."
         },
         {
           "kind": "wrong_value",
           "targetId": "filter_state|credential_filter",
-          "text": "For shareable filters, Authentication material is not navigation state."
+          "text": "Authentication material is not navigation state."
         },
         {
           "kind": "omitted_dimension",
@@ -1741,12 +1741,12 @@
         {
           "kind": "wrong_value",
           "targetId": "row_selection|url_selection",
-          "text": "For row selection, Selection can expose private record identifiers and stale intent."
+          "text": "Selection can expose private record identifiers and stale intent."
         },
         {
           "kind": "wrong_value",
           "targetId": "row_selection|global_selection",
-          "text": "For row selection, Other features or sessions could accidentally reuse this transient selection."
+          "text": "Other features or sessions could accidentally reuse this transient selection."
         },
         {
           "kind": "omitted_dimension",

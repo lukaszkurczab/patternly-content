@@ -388,8 +388,8 @@ const choiceCases = {
   "alg-complexity-scaling-007": {
     "old": "names",
     "replacement": "big_o_fixes_runtime",
-    "text": "Sharing a Big-O class also fixes practical costs such as cache misses and allocation overhead.",
-    "message": "Equal growth classes allow different constants, allocations and memory locality; near a budget threshold those effects still matter."
+    "text": "Near a limit their lower-order terms become dominant and decide which one is feasible.",
+    "message": "As n grows, lower-order terms shrink relative to the leading term; near a large limit the leading constant matters more."
   },
   "alg-complexity-review-003": {
     "old": "mid_reserved",

@@ -44,7 +44,7 @@ test("single-choice response scoring and option-bound feedback stay stable after
       assert.equal(result.earnedPoints, accepted ? 1 : 0, `${question.questionId}/${option.optionId}`);
     }
   }
-  for (const [question, pattern] of [[f(1), /expected O\(1\) membership checks/], [f(3), /first index.*expected O\(1\) lookup/], [f(17), /without storing the input sequence or full occurrence counts/], [d(6), /exactly min\(original frequency, 2\)/], [d(11), /ascending order/], [d(17), /separate newly allocated result array/], [norm(2), /For ASCII inputs/], [norm(10), /only lowercase English letters a–z/], [f(11), /immediate predecessor suffice to detect duplicates/]]) {
+  for (const [question, pattern] of [[f(1), /expected O\(1\) membership checks/], [f(3), /first index.*expected O\(1\) lookup/], [f(17), /without storing the input sequence or full occurrence counts/], [d(6), /each value appears at most twice/], [d(11), /ascending order/], [d(17), /separate newly allocated result array/], [norm(2), /For ASCII inputs/], [norm(10), /only lowercase English letters a–z/], [f(11), /immediate predecessor suffice to detect duplicates/]]) {
     assert.match(question.prompt, pattern, question.questionId);
   }
 });

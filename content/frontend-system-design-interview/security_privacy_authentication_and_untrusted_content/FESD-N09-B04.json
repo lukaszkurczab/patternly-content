@@ -10,7 +10,8 @@
       ]
     },
     "constraints": [
-      "A response belongs to the session generation that initiated its request."
+      "A report search is slow, and the user can sign out and sign in as another account while it is in flight.",
+      "The response payload does not say which account requested it."
     ],
     "difficulty": "foundational",
     "feedback": {
@@ -78,39 +79,40 @@
       "optionId": "service_lifetime"
     },
     "constraints": [
-      "Rendering throughput is not evidence for extending token lifetime. The service owns token issuance and refresh."
+      "The map issues many authenticated tile requests per second while the user pans.",
+      "Profiling shows that frame time is dominated by tile decoding and drawing rather than by network waits."
     ],
     "difficulty": "foundational_boundary",
     "feedback": {
       "type": "choice_single",
-      "reason": "Token lifetime and refresh are security decisions owned by the authentication service; rendering throughput is a client performance concern. Keeping them apart means the map team tunes rendering with profiling while the client simply follows the service's expiry and refresh policy.",
+      "reason": "Token lifetime and refresh are security decisions owned by the authentication service, while rendering throughput is a client performance concern. Keeping them apart lets the map team tune drawing and tile requests with profiling while the client simply follows the service's expiry and refresh policy.",
       "details": {
         "boundaryOrTradeoff": "Token issuance, expiry, and refresh belong to the authentication service boundary. Rendering throughput should be measured and optimized independently.",
-        "errorCorrection": "Token issuance, expiry, and refresh belong to the authentication service boundary. Rendering throughput should be measured and optimized independently.",
-        "mechanismOrProperty": "Access-token lifetime is an authentication-service contract. Rendering latency is a separate client performance measure; it cannot safely extend the credential lifetime.",
-        "scenarioApplication": "A map team is tuning rendering throughput, while the authentication service has a fixed access-token lifetime and refresh policy. Which design keeps those decisions separate?",
+        "errorCorrection": "Token issuance, expiry and refresh belong to the authentication service boundary, and the client follows them. Rendering throughput is measured and improved independently, for example by caching tiles and limiting redraws, and never by changing credential lifetimes, refreshing on redraws or sharing one token across accounts.",
+        "mechanismOrProperty": "Token issuance, expiry and refresh belong to the authentication service boundary, and the client follows them. Rendering throughput is measured and improved independently, for example by caching tiles and limiting redraws, and never by changing credential lifetimes, refreshing on redraws or sharing one token across accounts.",
+        "scenarioApplication": "A map team is tuning rendering throughput, while the authentication service sets the access-token lifetime and refresh policy. Which design keeps those decisions separate?",
         "transfer": "If the actor, resource, session, or stated product policy changes, reconsider the decision from the new evidence."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "extend_for_map",
-          "text": "Rendering work does not determine credential lifetime, and longer tokens increase the period of exposure."
+          "text": "Rendering work does not determine credential lifetime, and a longer-lived token only extends the period in which a leaked credential stays usable."
         },
         {
           "kind": "wrong_option",
           "targetId": "refresh_each_frame",
-          "text": "Rendering is not an authentication event and per-render refresh creates unnecessary credential traffic."
+          "text": "A redraw is not an authentication event, and requesting tokens on redraws adds credential traffic and load on the service without any security benefit."
         },
         {
           "kind": "wrong_option",
           "targetId": "cache_forever",
-          "text": "A shared cache can leak or reuse credentials across sessions and does not define expiry."
+          "text": "A shared global token reused after an account change can carry one user's authority into another session, and it does not define expiry either."
         },
         {
           "kind": "wrong_option",
           "targetId": "browser_default",
-          "text": "Scheduling refresh around frames is a rendering tweak; the service still decides the token's lifetime and when refresh is required."
+          "text": "Scheduling refresh around idle time is a rendering tweak, but the service still decides when a token expires and refresh is required, so an idle callback could miss it."
         }
       ]
     },
@@ -120,19 +122,19 @@
       "options": [
         {
           "optionId": "extend_for_map",
-          "text": "Lengthen access-token lifetime so map requests occur less often."
+          "text": "Lengthen the access-token lifetime so the map needs fewer token refreshes."
         },
         {
           "optionId": "refresh_each_frame",
-          "text": "Refresh the token during each render to keep the map current."
+          "text": "Request a new token whenever the map redraws, so tile requests carry a current one."
         },
         {
           "optionId": "service_lifetime",
-          "text": "Use service-issued token expiry and refresh; optimize map rendering separately."
+          "text": "Follow the service's token policy and tune map rendering separately."
         },
         {
           "optionId": "cache_forever",
-          "text": "Store one access token in shared global state and reuse it across account changes."
+          "text": "Keep one access token in shared global state and reuse it after the account changes."
         },
         {
           "optionId": "browser_default",
@@ -142,7 +144,7 @@
     },
     "mentalUnitId": "FESD-N09-B04",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A map team is tuning rendering throughput, while the authentication service has a fixed access-token lifetime and refresh policy. Which design keeps those decisions separate?",
+    "prompt": "A map team is tuning rendering throughput, while the authentication service sets the access-token lifetime and refresh policy. Which design keeps those decisions separate?",
     "questionId": "fesd-n09-b04-i102",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html"
@@ -160,7 +162,8 @@
       ]
     },
     "constraints": [
-      "The caller that owns authentication performs credentialed requests; shared presentation code receives no token."
+      "Several feature teams import the dialog, and public screens render it without a session.",
+      "Account settings load protected data that needs the user's session."
     ],
     "difficulty": "intermediate",
     "feedback": {
@@ -239,7 +242,8 @@
       }
     },
     "constraints": [
-      "The event may include release, outcome, and a keyed or salted session correlation value; it must never include raw session IDs, access tokens, or request credentials."
+      "The engineer needs to group events by release and outcome and to tell whether one session produced repeated expiries.",
+      "Telemetry is stored for several months and read by people outside the authentication team."
     ],
     "difficulty": "intermediate_transfer",
     "feedback": {
@@ -271,12 +275,12 @@
         {
           "kind": "wrong_value",
           "targetId": "correlation_key|raw_session_id",
-          "text": "The raw session identifier must not enter diagnostic logs."
+          "text": "Storing the raw session identifier beside each error lets anyone with log access hijack that session, so it must not enter diagnostic logs."
         },
         {
           "kind": "wrong_value",
           "targetId": "correlation_key|persistent_user_id",
-          "text": "A persistent personal identifier is not needed to correlate an expiry episode."
+          "text": "A persistent personal identifier is not needed to correlate an expiry episode, and it links diagnostics to a person for as long as events are kept."
         },
         {
           "kind": "omitted_dimension",
@@ -286,12 +290,12 @@
         {
           "kind": "wrong_value",
           "targetId": "diagnostic_audience|public_console",
-          "text": "A shared console exposes session-related diagnostics to an unnecessarily broad audience."
+          "text": "A broad analytics workspace exposes session-related diagnostics to many readers who have no need for them, even when the fields themselves are bounded."
         },
         {
           "kind": "wrong_value",
           "targetId": "diagnostic_audience|vendor_raw_stream",
-          "text": "The raw event contains fields that the vendor does not need and must not receive."
+          "text": "The raw event contains fields that the vendor does not need, and sending it widens retention and exposure beyond the authentication team."
         },
         {
           "kind": "omitted_dimension",
@@ -339,7 +343,7 @@
             },
             {
               "valueId": "persistent_user_id",
-              "text": "Use the person’s stable account ID for every event."
+              "text": "Tag events with the person's stable account ID."
             }
           ],
           "acceptedValueIds": [
@@ -356,11 +360,11 @@
             },
             {
               "valueId": "public_console",
-              "text": "Write the values to a shared client console."
+              "text": "Send the event to the analytics workspace that all engineers can query."
             },
             {
               "valueId": "vendor_raw_stream",
-              "text": "Forward the raw event to a vendor collector."
+              "text": "Forward the raw event to a third-party collector for long-term retention."
             }
           ],
           "acceptedValueIds": [
@@ -390,7 +394,8 @@
       ]
     },
     "constraints": [
-      "Retain the idempotency key from the original booking request. After signing in again, reconcile that request with the service and retry only if the service confirms no booking exists."
+      "The original booking request carried an idempotency key that the client generated.",
+      "The service offers a status lookup for a booking request, and the lookup needs an authenticated session."
     ],
     "difficulty": "advanced_tradeoff",
     "feedback": {
@@ -400,7 +405,7 @@
         "boundaryOrTradeoff": "The idempotency key is the service lookup for the uncertain original mutation, so it must survive reauthentication. The status endpoint is protected and therefore requires a valid session before reconciliation. A retry is safe only after the service reports that the original booking was not committed.",
         "errorCorrection": "Retain the original idempotency key, reauthenticate, reconcile that request with the service, and retry only when the service confirms no booking exists.",
         "mechanismOrProperty": "Retain the original idempotency key, reauthenticate, reconcile that request with the service, and retry only when the service confirms no booking exists. The rule applies at the authentication/session boundary named in this scenario.",
-        "scenarioApplication": "A booking request times out while the user’s session expires. The user signs in again, and the appointment may already have been created. What recovery sequence avoids repeating the protected mutation blindly?",
+        "scenarioApplication": "A booking request times out while the user's session expires. The user signs in again, and the appointment may already have been created. What recovery sequence avoids repeating the protected mutation blindly?",
         "transfer": "If the session, actor, resource, or data purpose changes, reassess only the affected boundary."
       },
       "messages": [
@@ -445,7 +450,7 @@
     },
     "mentalUnitId": "FESD-N09-B04",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A booking request times out while the user’s session expires. The user signs in again, and the appointment may already have been created. What recovery sequence avoids repeating the protected mutation blindly?",
+    "prompt": "A booking request times out while the user's session expires. The user signs in again, and the appointment may already have been created. What recovery sequence avoids repeating the protected mutation blindly?",
     "questionId": "fesd-n09-b04-i105",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html",
@@ -459,39 +464,40 @@
       "optionId": "provider_scoped_reauth"
     },
     "constraints": [
-      "Provider sessions and results are independent; the expired provider must not turn into a false reauthentication success."
+      "Each provider has its own session and its own authentication.",
+      "The two healthy providers returned complete itineraries before the third provider rejected the request."
     ],
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "Keep healthy provider results, mark the expired provider unavailable, and request reauthentication only for that provider.",
+      "reason": "Provider sessions and results are independent. The client keeps the two confirmed itineraries, marks the third provider as needing sign-in, and asks for reauthentication with that provider, so a failure in one provider does not hide or invalidate results from the others.",
       "details": {
         "boundaryOrTradeoff": "Represent the provider-specific expiry explicitly and retain only confirmed healthy results. Reauthentication succeeds only after that provider accepts the renewed session.",
-        "errorCorrection": "Represent the provider-specific expiry explicitly and retain only confirmed healthy results. Reauthentication succeeds only after that provider accepts the renewed session.",
-        "mechanismOrProperty": "Provider sessions are separate authorities. Expiry for one provider invalidates only that provider’s result path, while confirmed results from other providers remain usable.",
-        "scenarioApplication": "A travel planner has three providers; one provider’s session expires while two return valid itineraries. What should the client report and do?",
+        "errorCorrection": "Represent the provider-specific expiry explicitly in client state and keep the confirmed results from healthy providers on screen. Reauthentication succeeds when that provider accepts the renewed session, not when a retry is sent, and cached results from an expired session stay marked as unconfirmed until the provider responds.",
+        "mechanismOrProperty": "Represent the provider-specific expiry explicitly in client state and keep the confirmed results from healthy providers on screen. Reauthentication succeeds when that provider accepts the renewed session, not when a retry is sent, and cached results from an expired session stay marked as unconfirmed until the provider responds.",
+        "scenarioApplication": "A travel planner queries three providers, and one provider's session expires while two return valid itineraries. What should the client report and do?",
         "transfer": "If the actor, resource, session, or stated product policy changes, reconsider the decision from the new evidence."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "global_logout",
-          "text": "One provider's session state does not show that the other provider sessions expired, so logging out of them discards valid results."
+          "text": "Ending the other sessions discards valid itineraries; one provider's expiry says nothing about the other two, which remain authenticated and confirmed."
         },
         {
           "kind": "wrong_option",
           "targetId": "retry_as_success",
-          "text": "A retry is not successful reauthentication; the provider must confirm a valid session."
+          "text": "A silent retry is not reauthentication, and listing the itinerary as available before the provider confirms a valid session would present a result nobody has verified."
         },
         {
           "kind": "wrong_option",
           "targetId": "drop_all_results",
-          "text": "Holding valid results back because of one provider's session misstates the scope of the failure; show the confirmed results now."
+          "text": "Holding valid results back because of one provider misstates the scope of the failure, so the traveler waits for data that is already confirmed."
         },
         {
           "kind": "wrong_option",
           "targetId": "reuse_old_provider",
-          "text": "A cached itinerary from the expired session may be stale and is unconfirmed; mark that provider as needing sign-in until it really responds."
+          "text": "A cached itinerary from the expired session may be stale and is unconfirmed, so that provider should show as needing sign-in until it responds."
         }
       ]
     },
@@ -501,11 +507,11 @@
       "options": [
         {
           "optionId": "global_logout",
-          "text": "Log the traveler out of each provider as soon as one provider's session expires."
+          "text": "End the traveler's session with the other two providers as soon as one provider's session expires."
         },
         {
           "optionId": "retry_as_success",
-          "text": "Retry the expired provider silently and show its itinerary as available before confirmation."
+          "text": "Retry the expired provider silently and list its itinerary as available before it confirms."
         },
         {
           "optionId": "drop_all_results",
@@ -517,13 +523,13 @@
         },
         {
           "optionId": "provider_scoped_reauth",
-          "text": "Reauthenticate only that provider; keep confirmed results from the others."
+          "text": "Request reauthentication for the expired provider and keep the confirmed results from the others."
         }
       ]
     },
     "mentalUnitId": "FESD-N09-B04",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A travel planner has three providers; one provider’s session expires while two return valid itineraries. What should the client report and do?",
+    "prompt": "A travel planner queries three providers, and one provider's session expires while two return valid itineraries. What should the client report and do?",
     "questionId": "fesd-n09-b04-i106",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html"
@@ -536,39 +542,40 @@
       "optionId": "room_auth_then_optional_camera"
     },
     "constraints": [
-      "The service authorizes access to the call room. Browser camera permission controls local capture; denial may change the media path but does not grant or revoke room access."
+      "The room is private, and the service checks the participant's account against the room's invite list.",
+      "Some participants join from laptops without cameras or with camera access blocked in browser settings."
     ],
     "difficulty": "foundational",
     "feedback": {
       "type": "choice_single",
-      "reason": "Room access is a server decision tied to the user's session and the room's policy. Camera permission is a browser decision about local capture. Denying the camera changes the media path, for example to audio-only, but does not grant or revoke the right to join the room.",
+      "reason": "Room access is a server decision tied to the user's session and the room's invite policy, while camera permission is a browser decision about local capture. Denying the camera changes the media path, for example to audio-only, but it neither grants nor revokes the right to join the room.",
       "details": {
         "boundaryOrTradeoff": "Room authorization and device permission have separate authorities. Camera denial changes available local media, not the participant’s service access.",
-        "errorCorrection": "Do not use a browser device permission as evidence of server authorization, or treat room access as camera consent.",
-        "mechanismOrProperty": "The application service checks the actor and room; the browser mediates camera permission and the client handles denial without changing room authority.",
-        "scenarioApplication": "A participant joins a video-call room with an authenticated application session. Camera access may be denied. Which decision keeps room authorization separate from local camera permission?",
+        "errorCorrection": "Treat the two permissions as different layers: the service authorizes entry from the session, and the browser authorizes capture from the user. Neither is evidence of the other, so the client requests the camera after the join decision and degrades to audio-only when it is denied, instead of using device state to decide who may enter.",
+        "mechanismOrProperty": "Treat the two permissions as different layers: the service authorizes entry from the session, and the browser authorizes capture from the user. Neither is evidence of the other, so the client requests the camera after the join decision and degrades to audio-only when it is denied, instead of using device state to decide who may enter.",
+        "scenarioApplication": "A participant joins a video-call room with an authenticated application session, and camera access may be denied. Which decision keeps room authorization separate from local camera permission?",
         "transfer": "If a product requires camera video specifically, present that requirement separately from room access and obtain device permission before capture."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "camera_grants_room",
-          "text": "Browser permission only controls local camera use; it does not prove the service authorized room access."
+          "text": "Browser permission only controls local camera use; it does not prove that the service authorized this participant for a private room."
         },
         {
           "kind": "wrong_option",
           "targetId": "room_grants_camera",
-          "text": "Service room access does not grant browser permission to capture video; the browser still has to ask the user."
+          "text": "Service room access does not grant browser permission to capture video, so the browser still has to ask the user before the camera starts."
         },
         {
           "kind": "wrong_option",
           "targetId": "deny_room_without_camera",
-          "text": "Camera denial does not invalidate an otherwise authorized audio-only room session."
+          "text": "Camera denial does not invalidate an otherwise authorized room session, because the participant can still join with audio."
         },
         {
           "kind": "wrong_option",
           "targetId": "client_only_room_check",
-          "text": "Device availability is a local fact; the service has to enforce access to the protected room resource."
+          "text": "Device availability is a local fact, and the service has to enforce access to the protected room resource itself."
         }
       ]
     },
@@ -582,7 +589,7 @@
         },
         {
           "optionId": "room_auth_then_optional_camera",
-          "text": "Let the service authorize the room; ask for the camera apart and fall back to audio-only."
+          "text": "Let the service authorize the room, request the camera separately, and fall back to audio-only."
         },
         {
           "optionId": "room_grants_camera",
@@ -590,7 +597,7 @@
         },
         {
           "optionId": "deny_room_without_camera",
-          "text": "Revoke room access whenever the browser denies camera permission."
+          "text": "Revoke room access when the browser denies camera permission."
         },
         {
           "optionId": "client_only_room_check",
@@ -600,7 +607,7 @@
     },
     "mentalUnitId": "FESD-N09-B04",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A participant joins a video-call room with an authenticated application session. Camera access may be denied. Which decision keeps room authorization separate from local camera permission?",
+    "prompt": "A participant joins a video-call room with an authenticated application session, and camera access may be denied. Which decision keeps room authorization separate from local camera permission?",
     "questionId": "fesd-n09-b04-i107",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html"
@@ -618,7 +625,8 @@
       ]
     },
     "constraints": [
-      "Input modality may change how an item is captured, but it must not change the authenticated operation or authorization check."
+      "The scanner supports keyboard entry, touch selection and camera barcode capture.",
+      "Each input method is implemented by a different component in the app."
     ],
     "difficulty": "foundational_boundary",
     "feedback": {
@@ -696,7 +704,8 @@
       }
     },
     "constraints": [
-      "A cross-tab message synchronizes presentation only. Server invalidation revokes the session; client response fencing prevents stale presentation."
+      "Tab A signed out, but the server has not yet invalidated the session ID.",
+      "Tab B has requests in flight that can return after the sign-out."
     ],
     "difficulty": "intermediate",
     "feedback": {
@@ -706,7 +715,7 @@
         "boundaryOrTradeoff": "Server-side revocation, cross-tab UI synchronization, and client response fencing cover separate failure boundaries and need no fixed order among their implementations.",
         "errorCorrection": "The service must invalidate the accepted session; tabs can synchronize signed-out presentation, and each tab must fence late responses independently.",
         "mechanismOrProperty": "Server-side revocation, cross-tab UI synchronization, and client response fencing cover separate failure boundaries and need no fixed order among their implementations.",
-        "scenarioApplication": "Two tabs share a server-managed session. Tab A signs out, but the server has not invalidated the session ID. Which controls are needed to revoke access and prevent a late response from restoring the signed-in view?",
+        "scenarioApplication": "Two tabs of an application share one server-managed session, and one tab signs out. Which controls are needed to revoke access and prevent a late response from restoring the signed-in view?",
         "transfer": "A changed actor, recipient, resource, or product policy can change a dimension without making the others interchangeable."
       },
       "messages": [
@@ -728,12 +737,12 @@
         {
           "kind": "wrong_value",
           "targetId": "tab_presentation|message_is_authority",
-          "text": "Presentation synchronization cannot authorize or revoke protected requests."
+          "text": "Presentation synchronization changes what a tab displays, but it cannot authorize or revoke the protected requests that the service receives."
         },
         {
           "kind": "wrong_value",
           "targetId": "tab_presentation|wait_for_navigation",
-          "text": "Stale signed-in UI can mislead the user and permit unnecessary requests."
+          "text": "Other tabs would show signed-in data until their next request, which misleads the user and keeps stale private data on screen."
         },
         {
           "kind": "omitted_dimension",
@@ -796,7 +805,7 @@
             },
             {
               "valueId": "wait_for_navigation",
-              "text": "Leave other tabs signed in until they happen to navigate."
+              "text": "Let other tabs discover the sign-out the next time they call the API."
             }
           ],
           "acceptedValueIds": [
@@ -828,7 +837,7 @@
     },
     "mentalUnitId": "FESD-N09-B04",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "Two tabs share a server-managed session. Tab A signs out, but the server has not invalidated the session ID. Which controls are needed to revoke access and prevent a late response from restoring the signed-in view?",
+    "prompt": "Two tabs of an application share one server-managed session, and one tab signs out. Which controls are needed to revoke access and prevent a late response from restoring the signed-in view?",
     "questionId": "fesd-n09-b04-i109",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html",
@@ -842,17 +851,18 @@
       "optionId": "reauth_before_sync"
     },
     "constraints": [
-      "Offline work may be retained locally, but offline client state does not create a fresh server session."
+      "Inspectors work for hours without connectivity and may synchronize later from a different network.",
+      "The queue holds notes and photos that were entered on site."
     ],
     "difficulty": "intermediate_transfer",
     "feedback": {
       "type": "choice_single",
-      "reason": "Preserve the queued observation locally, restore authentication when online, then submit and report the service outcome.",
+      "reason": "The queued observations are preserved locally, but the session that authorized them has expired, so the client restores authentication once online, submits through the service and reports the service's outcome. Local queue state is never itself proof that the server accepted anything.",
       "details": {
         "boundaryOrTradeoff": "Keep unsent work distinct from server acceptance. After connectivity returns, obtain a valid session, submit through the service, and show its confirmed result.",
-        "errorCorrection": "Keep unsent work distinct from server acceptance. After connectivity returns, obtain a valid session, submit through the service, and show its confirmed result.",
-        "mechanismOrProperty": "Offline durability preserves local intent, not authorization. Synchronization must wait for a current session and the service’s actual outcome.",
-        "scenarioApplication": "A field inspector queues observations offline. The server session may expire before synchronization. Which recovery behavior is safe?",
+        "errorCorrection": "Keep unsent work distinct from server acceptance. After connectivity returns, obtain a valid session, submit through the service, and show its confirmed result. Deleting the queue, retrying with an expired session or persisting a long-lived token each trade data or security away without producing an accepted submission.",
+        "mechanismOrProperty": "Keep unsent work distinct from server acceptance. After connectivity returns, obtain a valid session, submit through the service, and show its confirmed result. Deleting the queue, retrying with an expired session or persisting a long-lived token each trade data or security away without producing an accepted submission.",
+        "scenarioApplication": "A field inspector queues observations offline, and the server session may expire before synchronization. Which recovery behavior is safe?",
         "transfer": "If the actor, resource, session, or stated product policy changes, reconsider the decision from the new evidence."
       },
       "messages": [
@@ -864,17 +874,17 @@
         {
           "kind": "wrong_option",
           "targetId": "delete_on_expiry",
-          "text": "The local work can be kept for recovery while access is restored; expiry alone does not require discarding the user's input."
+          "text": "The local work can be kept while access is restored, and expiry does not require discarding the inspector's input."
         },
         {
           "kind": "wrong_option",
           "targetId": "report_synced",
-          "text": "Queued local data has not been accepted by the service yet, so it is not synchronized."
+          "text": "A payload signed on the device proves only what the device holds, so the service would accept submissions backed by a key the user controls rather than by an authenticated session."
         },
         {
           "kind": "wrong_option",
           "targetId": "embed_long_token",
-          "text": "Persisting a long-lived secret does not safely refresh session authority and increases exposure."
+          "text": "Persisting a long-lived secret does not safely renew session authority and increases the exposure if the device or storage is compromised."
         }
       ]
     },
@@ -892,11 +902,11 @@
         },
         {
           "optionId": "report_synced",
-          "text": "Mark the observation synchronized when it enters the offline queue."
+          "text": "Sign each queued item on the device while offline and let the service accept it without a session."
         },
         {
           "optionId": "reauth_before_sync",
-          "text": "Keep work queued, reauthenticate online, and show only confirmed service results."
+          "text": "Keep the work queued, reauthenticate once online, and show confirmed service results."
         },
         {
           "optionId": "embed_long_token",
@@ -906,7 +916,7 @@
     },
     "mentalUnitId": "FESD-N09-B04",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A field inspector queues observations offline. The server session may expire before synchronization. Which recovery behavior is safe?",
+    "prompt": "A field inspector queues observations offline, and the server session may expire before synchronization. Which recovery behavior is safe?",
     "questionId": "fesd-n09-b04-i110",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html"
@@ -924,7 +934,8 @@
       ]
     },
     "constraints": [
-      "Realtime presence is ephemeral; the durable reply is authorized by the service for the current session."
+      "The reply is a durable record, while the presence indicator is ephemeral realtime state.",
+      "The server session expired at the moment the reply was submitted over the socket."
     ],
     "difficulty": "advanced_tradeoff",
     "feedback": {
@@ -1003,7 +1014,8 @@
       }
     },
     "constraints": [
-      "The article is public. Personalization is user-specific and must not be reused across users or shared-cache requests."
+      "The article text is the same for every reader, while a personalization panel shows the reader's name and saved items.",
+      "Readers can sign out and another account can sign in on the same browser."
     ],
     "difficulty": "advanced_failure",
     "feedback": {
@@ -1025,7 +1037,7 @@
         {
           "kind": "wrong_value",
           "targetId": "public_representation|session_copy",
-          "text": "Session material must not be embedded in publicly cacheable content."
+          "text": "A short cache lifetime still lets one reader's response be served to another during that window, so the personalized fields remain exposed."
         },
         {
           "kind": "omitted_dimension",
@@ -1082,7 +1094,7 @@
             },
             {
               "valueId": "session_copy",
-              "text": "Include the full authenticated session in the article response."
+              "text": "Embed the reader's display name in the article HTML and rely on short cache lifetimes."
             }
           ],
           "acceptedValueIds": [
@@ -1148,16 +1160,17 @@
       "optionId": "browser_managed_cookie"
     },
     "constraints": [
-      "HttpOnly prevents page scripts from reading the cookie; the browser can still attach it to matching requests."
+      "The dashboard's JavaScript calls the API with fetch on the same origin.",
+      "Dispatchers can control different vehicles depending on their role."
     ],
     "difficulty": "foundational",
     "feedback": {
       "type": "choice_single",
-      "reason": "The page script cannot read the session cookie, but the browser can send it and the service must validate it.",
+      "reason": "HttpOnly keeps the session cookie out of page scripts, which limits what an injected script can steal, but the browser still attaches the cookie to matching requests and the service must validate the session and authorize each action. It is not encryption and it is not authorization.",
       "details": {
         "boundaryOrTradeoff": "HttpOnly prevents page scripts from reading the cookie; the browser still sends a matching cookie. The service decides whether that session remains valid.",
-        "errorCorrection": "HttpOnly prevents page scripts from reading the cookie; the browser still sends a matching cookie. The service decides whether that session remains valid.",
-        "mechanismOrProperty": "HttpOnly prevents page script from reading the cookie value. The browser still attaches the cookie to eligible requests, and the service still validates it.",
+        "errorCorrection": "HttpOnly prevents page scripts from reading the cookie while the browser still sends it with matching requests. The service decides whether that session remains valid and what the user may do, and transport confidentiality comes from HTTPS and the Secure attribute, so none of those duties moves to the flag.",
+        "mechanismOrProperty": "HttpOnly prevents page scripts from reading the cookie while the browser still sends it with matching requests. The service decides whether that session remains valid and what the user may do, and transport confidentiality comes from HTTPS and the Secure attribute, so none of those duties moves to the flag.",
         "scenarioApplication": "A fleet dashboard uses a server-managed session cookie over HTTPS. What does HttpOnly guarantee when the browser requests the dashboard API?",
         "transfer": "If the actor, resource, session, or stated product policy changes, reconsider the decision from the new evidence."
       },
@@ -1165,22 +1178,22 @@
         {
           "kind": "wrong_option",
           "targetId": "cookie_blocks_requests",
-          "text": "HttpOnly blocks script access through document.cookie; it does not stop the browser attaching a matching cookie."
+          "text": "HttpOnly blocks script access through document.cookie, and it does not stop the browser from attaching a matching cookie to requests."
         },
         {
           "kind": "wrong_option",
           "targetId": "cookie_authorizes_all",
-          "text": "The cookie identifies the session; the service still checks permission for each vehicle and action it is asked to perform."
+          "text": "The cookie identifies the session, and the service still checks permission for each vehicle and action it is asked to perform."
         },
         {
           "kind": "wrong_option",
           "targetId": "script_add_header",
-          "text": "HttpOnly does the opposite: it blocks document.cookie access, so the browser sends the cookie and app code never sees it."
+          "text": "HttpOnly does the opposite, because it blocks document.cookie access so the browser sends the cookie and app code never sees it."
         },
         {
           "kind": "wrong_option",
           "targetId": "long_cache_session",
-          "text": "HttpOnly only affects script access; confidentiality in transit comes from HTTPS and the Secure attribute."
+          "text": "HttpOnly affects script access only, and confidentiality in transit comes from HTTPS and the Secure attribute rather than from this flag."
         }
       ]
     },
@@ -1194,11 +1207,11 @@
         },
         {
           "optionId": "cookie_authorizes_all",
-          "text": "A valid HttpOnly cookie also tells the API which vehicles the user may control."
+          "text": "A valid HttpOnly cookie also tells the API which vehicles this dispatcher is allowed to control."
         },
         {
           "optionId": "browser_managed_cookie",
-          "text": "Scripts cannot read HttpOnly; the browser sends the cookie for service validation."
+          "text": "Page scripts are blocked from reading the cookie, yet the browser still sends it for validation."
         },
         {
           "optionId": "script_add_header",
@@ -1225,39 +1238,40 @@
       "optionId": "reauth_each_operation"
     },
     "constraints": [
-      "Marker save and upload initiation have separate outcomes; session expiry does not imply either succeeded."
+      "The marker save goes through the editor's own endpoint, and the upload is started through a separate media service.",
+      "Producers edit markers for long stretches before saving, so unsaved edits can be extensive."
     ],
     "difficulty": "foundational_boundary",
     "feedback": {
       "type": "choice_single",
-      "reason": "Preserve local marker edits, reauthenticate before each protected request, and show each service result independently.",
+      "reason": "Marker save and upload initiation are separate protected operations, so each can succeed or fail on its own when the session expires. The UI keeps the local marker edits, restores authentication, and reports each service result separately instead of assuming either operation went through.",
       "details": {
         "boundaryOrTradeoff": "Keep marker state, marker persistence, and upload initiation as distinct outcomes. A valid session is required for each protected request and only the service can confirm it.",
-        "errorCorrection": "Keep marker state, marker persistence, and upload initiation as distinct outcomes. A valid session is required for each protected request and only the service can confirm it.",
-        "mechanismOrProperty": "Each protected operation can fail independently after session expiry. Keep local marker state and show each server-confirmed result separately.",
-        "scenarioApplication": "An audio studio saves markers and starts a media upload as independent operations. The session expires between them. How should the UI respond?",
+        "errorCorrection": "Keep marker state, marker persistence and upload initiation as distinct outcomes. A valid session is required for each protected request, and only the service can confirm what it accepted, so the client preserves local work, reauthenticates, reconciles each operation and shows each confirmed result on its own.",
+        "mechanismOrProperty": "Keep marker state, marker persistence and upload initiation as distinct outcomes. A valid session is required for each protected request, and only the service can confirm what it accepted, so the client preserves local work, reauthenticates, reconciles each operation and shows each confirmed result on its own.",
+        "scenarioApplication": "An audio studio app saves markers and starts a media upload as independent operations, and the session expires between them. How should the UI respond?",
         "transfer": "If the actor, resource, session, or stated product policy changes, reconsider the decision from the new evidence."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "camera_permission",
-          "text": "Microphone permission is unrelated to the server session; it neither expired with it nor authorizes the requests."
+          "text": "Reloading the page throws away unsaved marker edits and hides which operation actually reached the service before the session expired."
         },
         {
           "kind": "wrong_option",
           "targetId": "global_session_flag",
-          "text": "Sending a request is not the same as the service accepting it; each outcome must be confirmed separately."
+          "text": "The two operations are independent, so one may have been accepted and the other rejected, and a combined result would misstate at least one of them."
         },
         {
           "kind": "wrong_option",
           "targetId": "retry_both_blindly",
-          "text": "A timed-out mutation may already have succeeded, so its outcome has to be reconciled before any replay."
+          "text": "A request that timed out may already have succeeded, so its outcome has to be reconciled with the service before any replay."
         },
         {
           "kind": "wrong_option",
           "targetId": "discard_markers",
-          "text": "An upload failure does not erase the user's independent local marker edits, which can be saved once the session is restored."
+          "text": "An upload failure does not erase the independent local marker edits, which can still be saved once the session is restored."
         }
       ]
     },
@@ -1267,11 +1281,11 @@
       "options": [
         {
           "optionId": "camera_permission",
-          "text": "Re-request microphone permission before retrying the two operations after sign-in."
+          "text": "Ask the user to sign in, then reload the studio page so both operations start from a clean state."
         },
         {
           "optionId": "global_session_flag",
-          "text": "Show both operations as saved once the user signs in again, as the requests were already sent."
+          "text": "Restore the session, then report one combined result for the marker save and the upload."
         },
         {
           "optionId": "retry_both_blindly",
@@ -1279,17 +1293,17 @@
         },
         {
           "optionId": "discard_markers",
-          "text": "Discard local marker edits whenever upload authentication fails."
+          "text": "Discard local marker edits when upload authentication fails."
         },
         {
           "optionId": "reauth_each_operation",
-          "text": "Reauthenticate each request; preserve markers and report save and upload separately."
+          "text": "Restore the session, keep the marker edits, and show the marker save and the upload as separate results."
         }
       ]
     },
     "mentalUnitId": "FESD-N09-B04",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "An audio studio saves markers and starts a media upload as independent operations. The session expires between them. How should the UI respond?",
+    "prompt": "An audio studio app saves markers and starts a media upload as independent operations, and the session expires between them. How should the UI respond?",
     "questionId": "fesd-n09-b04-i114",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html"
@@ -1307,7 +1321,8 @@
       ]
     },
     "constraints": [
-      "Draft caches are account-scoped; local draft recovery does not publish or authorize a server write."
+      "Drafts are cached locally per document, and two people share the same workstation.",
+      "The previous user's draft cache still holds unpublished text when the new account signs in."
     ],
     "difficulty": "intermediate",
     "feedback": {
@@ -1386,7 +1401,8 @@
       }
     },
     "constraints": [
-      "The local upload identifier is opaque and contains no bearer secret. The service must authorize the current actor for the upload before accepting more chunks."
+      "The upload is paused for several days, and the curator may sign in again from a different device.",
+      "The resume request carries the upload ID."
     ],
     "difficulty": "intermediate_transfer",
     "feedback": {
@@ -1408,7 +1424,7 @@
         {
           "kind": "wrong_value",
           "targetId": "resume_locator|session_url",
-          "text": "The session identifier should not be exposed through URL channels."
+          "text": "A session ID in a URL can leak through browser history, logs and referrer headers, and anyone holding the link could act as the curator."
         },
         {
           "kind": "omitted_dimension",
@@ -1465,7 +1481,7 @@
             },
             {
               "valueId": "session_url",
-              "text": "Put the session ID in the upload URL for easy resume."
+              "text": "Put the session ID in the upload URL."
             }
           ],
           "acceptedValueIds": [
@@ -1486,7 +1502,7 @@
             },
             {
               "valueId": "no_auth_required",
-              "text": "Skip authentication because the upload ID is opaque."
+              "text": "Skip authentication when the upload ID is opaque."
             }
           ],
           "acceptedValueIds": [
@@ -1537,7 +1553,8 @@
       ]
     },
     "constraints": [
-      "Session validity, reservation permission, version conflict detection, and audit are separate checks."
+      "Operators can lose their session while a move request is open on screen.",
+      "Reservations carry a version number and an audit trail of moves."
     ],
     "difficulty": "advanced_tradeoff",
     "feedback": {
@@ -1606,16 +1623,17 @@
       "optionId": "http_only_transport"
     },
     "constraints": [
-      "The browser sends matching cookies on requests; JavaScript need not read the session identifier. The service computes the protected price."
+      "The checkout page and the API are served from the same origin.",
+      "The discount depends on the customer's loyalty tier and active promotions."
     ],
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "A Secure, HttpOnly cookie travels only over HTTPS and stays out of reach of page scripts, while the browser still attaches it to same-origin requests. Price and discount remain server decisions: the service recomputes them at checkout whatever the browser displayed.",
+      "reason": "A Secure, HttpOnly cookie travels over HTTPS and stays out of reach of page scripts, while the browser still attaches it to same-origin requests. Price and discount remain server decisions: the service recomputes them at checkout whatever the browser displayed.",
       "details": {
         "boundaryOrTradeoff": "HttpOnly prevents page scripts from reading the cookie; the browser still sends a matching cookie. Secure limits it to HTTPS. The service independently validates the order and price.",
-        "errorCorrection": "HttpOnly prevents page scripts from reading the cookie; the browser still sends a matching cookie. Secure limits it to HTTPS. The service independently validates the order and price.",
-        "mechanismOrProperty": "Secure restricts cookie transport to HTTPS and HttpOnly blocks script reads; neither validates discount authority, which remains a service decision.",
+        "errorCorrection": "HttpOnly prevents page scripts from reading the cookie, the browser still sends a matching cookie, and Secure limits it to HTTPS. The service independently validates the order and computes the price from its own catalog and promotions, because totals, signatures and tokens produced in the browser can all be altered.",
+        "mechanismOrProperty": "HttpOnly prevents page scripts from reading the cookie, the browser still sends a matching cookie, and Secure limits it to HTTPS. The service independently validates the order and computes the price from its own catalog and promotions, because totals, signatures and tokens produced in the browser can all be altered.",
         "scenarioApplication": "A same-origin retail app uses a server-managed session cookie over HTTPS. Which statement about the cookie and protected price is accurate?",
         "transfer": "If the actor, resource, session, or stated product policy changes, reconsider the decision from the new evidence."
       },
@@ -1623,22 +1641,22 @@
         {
           "kind": "wrong_option",
           "targetId": "script_read_token",
-          "text": "localStorage is readable by any script on the page, so an XSS bug exposes the session; an HttpOnly cookie keeps it out of script reach."
+          "text": "localStorage is readable by any script on the page, so an XSS bug exposes the session, while an HttpOnly cookie keeps it out of script reach."
         },
         {
           "kind": "wrong_option",
           "targetId": "client_price",
-          "text": "Being signed in does not make a price computed in the browser authoritative for the order."
+          "text": "Being signed in does not make a price computed in the browser authoritative for the order, because the browser can change it before sending."
         },
         {
           "kind": "wrong_option",
           "targetId": "same_site_is_authz",
-          "text": "A looser SameSite setting widens where the cookie is sent and is unrelated to price authority; the service must still compute the total."
+          "text": "A looser SameSite setting widens where the cookie is sent and is unrelated to price authority, so the service must still compute the total."
         },
         {
           "kind": "wrong_option",
           "targetId": "local_storage_cookie",
-          "text": "The browser cannot read an HttpOnly cookie, and anything signed client-side can be forged; the service computes the price itself."
+          "text": "The browser cannot read an HttpOnly cookie, and anything signed client-side can be forged, so the service has to compute the price itself."
         }
       ]
     },
@@ -1648,11 +1666,11 @@
       "options": [
         {
           "optionId": "script_read_token",
-          "text": "Store the session ID in localStorage and send it in a header on each checkout call."
+          "text": "Store the session ID in localStorage and send it in a header on checkout calls."
         },
         {
           "optionId": "http_only_transport",
-          "text": "Use a Secure, HttpOnly cookie; the service remains authoritative for price."
+          "text": "Use a Secure, HttpOnly cookie, and keep price authority in the service."
         },
         {
           "optionId": "client_price",
@@ -1694,7 +1712,8 @@
       }
     },
     "constraints": [
-      "Only approved filters are shareable. Credentials are private, row selection is local UI state, and the service authorizes the selected export."
+      "Admins copy the table URL into tickets and chat, and the export covers the rows they selected.",
+      "The export endpoint runs with the admin's session."
     ],
     "difficulty": "foundational",
     "feedback": {
@@ -1711,12 +1730,12 @@
         {
           "kind": "wrong_value",
           "targetId": "credential_state|url_credential",
-          "text": "URLs can leak through history, logs, and referrers."
+          "text": "A token in a URL can leak through history, logs and referrers, and anyone who receives the shared link would inherit the admin's access."
         },
         {
           "kind": "wrong_value",
           "targetId": "credential_state|global_credentials",
-          "text": "Unrelated components can observe and retain a secret they do not need."
+          "text": "Unrelated components can observe and retain a secret they have no need for, which widens the places a leak or a mistake can occur."
         },
         {
           "kind": "omitted_dimension",
@@ -1726,12 +1745,12 @@
         {
           "kind": "wrong_value",
           "targetId": "filter_state|all_query_state",
-          "text": "The query may contain private search terms or internal state."
+          "text": "The query can contain private search terms or internal state, so serializing all of it into a shareable URL exposes more than the approved filters."
         },
         {
           "kind": "wrong_value",
           "targetId": "filter_state|credential_filter",
-          "text": "Authentication material is not navigation state."
+          "text": "Authentication material is not navigation state, and a session reference in a shared URL lets whoever receives the link reuse the admin's session."
         },
         {
           "kind": "omitted_dimension",
@@ -1741,12 +1760,12 @@
         {
           "kind": "wrong_value",
           "targetId": "row_selection|url_selection",
-          "text": "Selection can expose private record identifiers and stale intent."
+          "text": "Selected IDs can expose private record identifiers and stale intent, and the service must still authorize the export for whoever opens the link."
         },
         {
           "kind": "wrong_value",
           "targetId": "row_selection|global_selection",
-          "text": "Other features or sessions could accidentally reuse this transient selection."
+          "text": "Other features or sessions could accidentally reuse this transient selection, so it belongs in feature-scoped state rather than shared global state."
         },
         {
           "kind": "omitted_dimension",
@@ -1769,11 +1788,11 @@
             },
             {
               "valueId": "url_credential",
-              "text": "Serialize the credential with shareable filters."
+              "text": "Add a short-lived access token to the URL so shared links open the same filtered view."
             },
             {
               "valueId": "global_credentials",
-              "text": "Expose credentials through shared global presentation state."
+              "text": "Keep the token in a store that all table components can read."
             }
           ],
           "acceptedValueIds": [
@@ -1794,7 +1813,7 @@
             },
             {
               "valueId": "credential_filter",
-              "text": "Treat the session credential as a URL filter."
+              "text": "Include the signed session reference in the URL so a teammate can open the same view."
             }
           ],
           "acceptedValueIds": [
@@ -1811,7 +1830,7 @@
             },
             {
               "valueId": "url_selection",
-              "text": "Put every selected row ID into the shareable URL."
+              "text": "Put the selected row IDs into the shareable URL so the export link is reproducible."
             },
             {
               "valueId": "global_selection",
@@ -1845,7 +1864,8 @@
       ]
     },
     "constraints": [
-      "A shareable URL may contain approved search state, never a bearer token or session identifier."
+      "Search filters reproduce a marketplace search when the URL is shared, and the URL also appears in referrers and server logs.",
+      "Sessions use bearer tokens that the app holds in memory."
     ],
     "difficulty": "foundational_boundary",
     "feedback": {

@@ -5,28 +5,29 @@
       "optionId": "fesd-n09-b01-i101_correct_decision"
     },
     "constraints": [
-      "The label must display as literal text; formatting is not allowed."
+      "Labels are plain text, and the product has no formatting feature for them.",
+      "Support has received links whose labels contain angle brackets and ampersands, and users compare the chip with what they typed."
     ],
     "difficulty": "foundational",
     "feedback": {
       "type": "choice_single",
-      "reason": "The label is defined as literal text, so it never needs the HTML parser. textContent creates a single text node, which displays characters such as < and & exactly as typed and cannot create elements or attributes.",
-      "details": "innerHTML, outerHTML, insertAdjacentHTML and document.write all invoke the HTML parser, so swapping one for another keeps the same risk. Escaping is needed only when a string is concatenated into HTML; with a text sink the browser handles it, and pre-encoding produces visible entities. CSP is a useful second layer, but it does not change what the sink does with the string.",
+      "reason": "A label that is plain text never needs the HTML parser. textContent creates one text node, so characters such as < and & appear exactly as typed and cannot create elements or attributes, whatever the URL contains.",
+      "details": "innerHTML, outerHTML, insertAdjacentHTML and document.write all invoke the HTML parser, so swapping one for another keeps the same risk. Escaping or stripping is needed only when a string is built into HTML; with a text sink the browser handles it, while pre-encoding shows visible entities and stripping alters real characters. CSP is a useful second layer, but it does not change what the sink does with the string.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i101_csp_only",
-          "text": "insertAdjacentHTML runs the same HTML parser as innerHTML, so markup inside the label is still turned into elements."
+          "text": "insertAdjacentHTML feeds the string to the same HTML parser as innerHTML, so a label containing tags would still become elements on the page."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i101_sanitize_as_text",
-          "text": "textContent already shows characters literally; encoding first makes the page display entities such as &lt; instead of the exact label."
+          "text": "Encoding before textContent displays literal entities such as &lt; instead of the typed characters, so the chip would no longer show the label users typed."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i101_regex_strip",
-          "text": "CSP can block some script execution, but the label is still parsed as markup, so injected elements appear instead of the exact text."
+          "text": "A tag-stripping sanitizer deletes parts of labels such as a<b that are legitimate text, so the chip would still not show the label exactly as typed."
         }
       ]
     },
@@ -36,7 +37,7 @@
       "options": [
         {
           "optionId": "fesd-n09-b01-i101_csp_only",
-          "text": "Switch the assignment from innerHTML to insertAdjacentHTML at the same spot."
+          "text": "Switch the assignment to insertAdjacentHTML at the same spot in the component."
         },
         {
           "optionId": "fesd-n09-b01-i101_sanitize_as_text",
@@ -44,17 +45,17 @@
         },
         {
           "optionId": "fesd-n09-b01-i101_correct_decision",
-          "text": "Assign the raw label to the element's textContent property instead."
+          "text": "Assign the raw label to the element's textContent property, not innerHTML."
         },
         {
           "optionId": "fesd-n09-b01-i101_regex_strip",
-          "text": "Add a strict nonce-based CSP to the page and keep the innerHTML assignment."
+          "text": "Run the label through a sanitizer that removes all tags, then keep the innerHTML call."
         }
       ]
     },
     "mentalUnitId": "FESD-N09-B01",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A filter label comes from the URL. The product must display its exact text and does not permit markup. The current component inserts the label with innerHTML. Which change preserves the requirement without interpreting the label as HTML?",
+    "prompt": "A filter chip renders a label taken from the URL query string by assigning it to innerHTML. Which change should the team make?",
     "questionId": "fesd-n09-b01-i101",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html",
@@ -68,28 +69,29 @@
       "optionId": "fesd-n09-b01-i102_correct_decision"
     },
     "constraints": [
-      "Supported formatting must remain, but comment HTML is untrusted."
+      "Facilitators format comments in an editor that emits a handful of tags.",
+      "Anyone with access to the board can post a comment, and a reconnect replays the comments the client missed."
     ],
     "difficulty": "foundational_boundary",
     "feedback": {
       "type": "choice_single",
-      "reason": "The product needs a small set of formatting tags, so the comment must be parsed as HTML; an allowlist sanitizer keeps those tags and drops everything else. Using the same sanitizer on initial render and on reconnect closes the path where missed comments arrive later.",
-      "details": "A maintained library such as DOMPurify understands parser quirks, event-handler attributes and javascript: URLs that hand-written filters miss. Every route into the same sink needs the same policy: initial fetch, reconnect backfill, edits and previews. Markdown is a good authoring format, but its HTML output still needs sanitizing when raw HTML is allowed through.",
+      "reason": "The product needs a few formatting tags, so comments must be parsed as HTML, and an allowlist sanitizer keeps those tags and drops everything else. Running the same sanitizer in the initial and the reconnect path closes the route where missed comments arrive later.",
+      "details": "A comment is untrusted input wherever it enters the page, so the control belongs at the sink and in every path that reaches it. One maintained allowlist sanitizer shared by the initial render and the reconnect replay keeps the permitted tags consistent. Markdown libraries, write-time filtering and trusting an authenticated socket each leave a path where raw HTML can still reach innerHTML.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i102_regex_strip",
-          "text": "Many Markdown renderers pass embedded raw HTML through by default, so an attacker's tags reach the page unless the output is sanitized as well."
+          "text": "A Markdown renderer with default settings passes raw HTML written in a comment straight through to the page, so its output would still be untrusted markup."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i102_text_only",
-          "text": "The socket connection is authenticated, but the comment inside it is still attacker-authored; reconnect payloads need the same sanitizer as the first load."
+          "text": "The reconnect path would insert whatever the socket delivers, and an attacker's comment replayed after a reconnect would reach the page without any sanitizing."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i102_csp_only",
-          "text": "Text rendering removes the formatting markup itself, so CSS has nothing left to target; the product requires the supported tags to render."
+          "text": "Sanitizing only at write time leaves comments stored before a rule change, or written through another route, unfiltered, and the client then trusts them blindly."
         }
       ]
     },
@@ -103,21 +105,21 @@
         },
         {
           "optionId": "fesd-n09-b01-i102_correct_decision",
-          "text": "Run one maintained allowlist sanitizer on the comment HTML in the initial and reconnect paths."
+          "text": "Run one maintained allowlist sanitizer on the comment HTML in both the initial and reconnect paths."
         },
         {
           "optionId": "fesd-n09-b01-i102_text_only",
-          "text": "Sanitize comments on first load and insert reconnect payloads from the authenticated socket directly."
+          "text": "Sanitize comments on first load and insert reconnect payloads from the socket as received."
         },
         {
           "optionId": "fesd-n09-b01-i102_csp_only",
-          "text": "Insert comments through textContent and restore bold and italic text with CSS classes."
+          "text": "Sanitize on the server when a comment is saved and render the stored HTML on the client as is."
         }
       ]
     },
     "mentalUnitId": "FESD-N09-B01",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A facilitator posts a board comment that allows a small set of formatting tags. The current view inserts the comment into innerHTML without first sanitizing it. Supported formatting must remain, but comment HTML is untrusted. How should the comment be rendered on initial load and reconnect?",
+    "prompt": "A facilitation tool renders board comments that may carry a few formatting tags such as bold and lists. The view assigns comment HTML to innerHTML, once on page load and again when the socket reconnects. How should comments be rendered?",
     "questionId": "fesd-n09-b01-i102",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html",
@@ -131,28 +133,29 @@
       "optionId": "fesd-n09-b01-i103_correct_decision"
     },
     "constraints": [
-      "The vendor must not be able to read confidential fields."
+      "The vendor is contracted, and its CDN host is listed in the page's script-src.",
+      "Case notes and party names sit in ordinary DOM elements of the same page, and the vendor's contract says it must not see case data."
     ],
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "A CSP host allowlist decides which script URLs may execute. It says nothing about what an allowed script can do afterwards: it shares the page's origin and can read the whole DOM. Isolation needs a real boundary, such as keeping the data off the page or running the vendor in a separate origin.",
-      "details": "A sandboxed iframe on another origin gets its own document and can only receive data the page sends it with postMessage. Encapsulation features such as shadow DOM and integrity checks such as SRI are valuable for other reasons, but neither limits a same-page script's access to page data. Data minimisation is often the simplest fix: do not render fields the vendor must not see on pages that load the vendor.",
+      "reason": "A CSP host allowlist decides which script URLs may execute and says nothing about what an allowed script does afterwards: it shares the page's origin and can read the whole DOM. Isolation needs a real boundary, such as keeping the data off the page or running the vendor in a separate origin.",
+      "details": "Content Security Policy and Subresource Integrity answer which code may load and whether its bytes match, not what the code may touch. Confidentiality from a third-party script needs a boundary the browser enforces: no sensitive fields on that page, or a sandboxed cross-origin iframe that cannot reach the parent DOM. Shadow DOM encapsulates styling and structure, not secrets.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i103_csp_host_isolation",
-          "text": "CSP decides whether a script may load; once loaded, the script runs with the page's privileges and can read any DOM node."
+          "text": "CSP does not put an allowed script in a private scope; once it runs it shares the page's origin and can read every element, including the confidential fields."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i103_dom_sanitize_fields",
-          "text": "A closed shadow root is an encapsulation feature, not a security boundary; same-page script can patch attachShadow or read the data before it is attached."
+          "text": "A closed shadow root hides the root reference but is not a security boundary against a script already running in the page, which can wrap attachShadow or read rendered text."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i103_sri_isolation",
-          "text": "SRI proves the fetched file matches the expected bytes; it does not restrict what that verified code can read once it runs."
+          "text": "An integrity hash only verifies the bytes that were fetched; the approved script still runs with the page's full access once it passes the check."
         }
       ]
     },
@@ -162,25 +165,25 @@
       "options": [
         {
           "optionId": "fesd-n09-b01-i103_correct_decision",
-          "text": "It controls which script may load; keep the fields off that page or run the vendor in a sandboxed cross-origin iframe."
+          "text": "It limits which scripts load, so keep the fields off the page or sandbox the vendor in a cross-origin iframe."
         },
         {
           "optionId": "fesd-n09-b01-i103_csp_host_isolation",
-          "text": "It also confines the vendor script to its own variables, so the confidential fields stay out of reach."
+          "text": "It also confines the vendor script to its own variables and functions, so page fields stay out of reach."
         },
         {
           "optionId": "fesd-n09-b01-i103_dom_sanitize_fields",
-          "text": "It governs script loading, and placing the confidential fields in a closed shadow root keeps them unreadable."
+          "text": "A closed shadow root around the confidential fields keeps them unreadable, and the allowlist limits which scripts load."
         },
         {
           "optionId": "fesd-n09-b01-i103_sri_isolation",
-          "text": "It decides which code loads, and adding an SRI hash to the vendor tag stops that script from reading page data."
+          "text": "The allowlist decides which code loads, and an SRI hash on the vendor tag stops that script from reading page data."
         }
       ]
     },
     "mentalUnitId": "FESD-N09-B01",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A case portal loads an approved analytics script on a page containing confidential case fields. The vendor must not be able to read confidential fields. What does CSP host allowlisting establish, and what does it leave exposed?",
+    "prompt": "A case portal loads an approved vendor analytics script on a page that shows confidential case fields. What does the CSP host allowlist for that script establish, and what does it leave open?",
     "questionId": "fesd-n09-b01-i103",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Third_Party_Javascript_Management_Cheat_Sheet.html",
@@ -195,28 +198,29 @@
       "optionId": "fesd-n09-b01-i104_correct_decision"
     },
     "constraints": [
-      "Translated content is text and may expand; translation markup is not permitted."
+      "Locale files are reviewed by staff, but the interpolated values include user names and counts.",
+      "Translated messages are plain text in every locale, and some expand well beyond their English length in a narrow layout."
     ],
     "difficulty": "intermediate_transfer",
     "feedback": {
       "type": "choice_single",
-      "reason": "Direction and expansion are layout concerns, not trust concerns. The translated message with its interpolated values is still text, so it should reach the page as a text node, and RTL handling belongs in the dir attribute, bdi elements created through the DOM, and CSS.",
-      "details": "i18n libraries usually escape interpolated values by default; problems start when a team switches to an HTML-returning API to fix layout. Elements such as bdi can be created with createElement and filled with textContent, which gives direction isolation without parsing strings. Plural rules and message length affect wrapping and truncation, not whether the string may be treated as markup.",
+      "reason": "Direction and expansion are layout concerns, not trust concerns. The translated message with its interpolated values is still text, so it should reach the page as a text node, and right-to-left handling belongs in the dir attribute and CSS.",
+      "details": "Bidirectional text is handled by the dir attribute, bdi elements created through the DOM, and CSS such as logical properties, not by building markup strings. Because interpolated values mix user input with translated wording, the safe path keeps the whole result as text. Reviewing locale files does not make interpolated user values safe to parse as HTML.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i104_regex_strip",
-          "text": "bdi is a sound choice for direction isolation, but building it by concatenating untrusted text into innerHTML lets interpolated values become markup."
+          "text": "Concatenating a bdi tag into a string still hands the whole message, including interpolated user names, to the HTML parser, so values containing tags become elements."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i104_csp_only",
-          "text": "The reviewed template may be safe, but the interpolated values come from users, so trusting the combined string turns those values into markup."
+          "text": "Staff review covers the locale file's wording, not the interpolated values, so a user name containing markup would pass through the trusted path unescaped."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i104_sanitize_as_text",
-          "text": "Translations are defined as text; a sanitizer still parses the string and can change characters such as < in the message, while a text sink keeps it exact."
+          "text": "A sanitizer that allows bdi and span keeps parsing HTML where none is needed, and it adds allowed tags that interpolated values could then use to create elements."
         }
       ]
     },
@@ -230,7 +234,7 @@
         },
         {
           "optionId": "fesd-n09-b01-i104_csp_only",
-          "text": "Mark the whole translated message as trusted HTML because the locale files are reviewed by staff."
+          "text": "Treat the translated message as trusted HTML and skip escaping for reviewed locale files."
         },
         {
           "optionId": "fesd-n09-b01-i104_sanitize_as_text",
@@ -238,13 +242,13 @@
         },
         {
           "optionId": "fesd-n09-b01-i104_correct_decision",
-          "text": "Insert the interpolated message as a text node and handle its direction with dir and CSS."
+          "text": "Insert the result as a text node and set the direction with dir and logical CSS."
         }
       ]
     },
     "mentalUnitId": "FESD-N09-B01",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A translator edits a long RTL message with plural interpolation. The current template passes interpolated locale text into an HTML-parsing path. Translated content is text and may expand; translation markup is not permitted. How should the interpolated result reach the page?",
+    "prompt": "A translator edits a long right-to-left message that uses plural interpolation, and the template passes the interpolated result into an HTML-parsing path. How should the result reach the page?",
     "questionId": "fesd-n09-b01-i104",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html",
@@ -258,28 +262,29 @@
       "optionId": "fesd-n09-b01-i105_correct_decision"
     },
     "constraints": [
-      "Both values originate from the uploaded filename and must display literally."
+      "Users choose their own filenames, and the stored file keeps the name it was uploaded with.",
+      "The same name is rendered in two separate components of the confirmation page."
     ],
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "type": "choice_single",
-      "reason": "A filename is attacker-chosen text, and both the document name and the validation message repeat it. A text sink displays the name exactly, including characters such as < and quotes, without ever invoking the HTML parser.",
-      "details": "Encoding is context-specific: HTML body, attribute, URL and JavaScript contexts each need their own rules, and the wrong encoder either fails to protect or corrupts the display. Using textContent avoids choosing an encoder at all. Server-side rules about allowed filenames are still useful for storage, but they are a separate control from how the name is shown.",
+      "reason": "A filename is attacker-chosen text, and the heading and the validation message both repeat it. A text sink displays the name as typed, including characters such as < and quotes, without invoking the HTML parser in either place.",
+      "details": "The fix has to cover every sink that receives the value, and a text sink is the simplest control because the browser never parses the string. Partial fixes, such as escaping one component or swapping the displayed value for an ID in one place, leave the second sink exposed, and URL encoding is the wrong encoder for HTML text.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i105_csp_only",
-          "text": "Path cleanup addresses file-system traversal, not HTML; a name containing an img tag with onerror survives it and is still parsed by innerHTML."
+          "text": "The validation message still repeats the uploaded name through innerHTML, so a filename containing markup would still become elements there."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i105_sanitize_as_text",
-          "text": "A generated storage name protects the server path, but the validation message still repeats the original filename and inserts it as HTML."
+          "text": "encodeURIComponent is a URL encoder, not an HTML escaper, so the page would show percent sequences and leave characters such as single quotes unhandled."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i105_regex_strip",
-          "text": "URL encoding is meant for URL components; it shows codes such as %20 instead of the literal name and is the wrong encoder for HTML output."
+          "text": "Escaping covers only the heading; the second component still inserts the raw filename through innerHTML, so the same injection remains open there."
         }
       ]
     },
@@ -289,25 +294,25 @@
       "options": [
         {
           "optionId": "fesd-n09-b01-i105_csp_only",
-          "text": "Strip path separators and the extension from the filename before inserting it."
+          "text": "Show a generated storage ID in the heading and keep innerHTML for the validation message."
         },
         {
           "optionId": "fesd-n09-b01-i105_sanitize_as_text",
-          "text": "Rename the stored file to a generated ID and keep innerHTML for the message."
+          "text": "Apply encodeURIComponent to the filename in both places and keep the innerHTML assignments."
         },
         {
           "optionId": "fesd-n09-b01-i105_correct_decision",
-          "text": "Render both strings through a text sink such as element.textContent."
+          "text": "Render the name in both places through a text sink, for example textContent."
         },
         {
           "optionId": "fesd-n09-b01-i105_regex_strip",
-          "text": "Encode the filename with encodeURIComponent before adding it to the HTML."
+          "text": "HTML-escape the filename in the heading and keep innerHTML for the validation message that repeats it."
         }
       ]
     },
     "mentalUnitId": "FESD-N09-B01",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A submission confirmation includes the uploaded document name and a validation message that repeats the uploaded filename. The current confirmation assigns the uploaded filename to innerHTML. Both values must display literally. Which rendering choice prevents the filename from becoming markup?",
+    "prompt": "A submission confirmation shows the uploaded document's name in a heading and repeats it in a validation message. Both places assign the filename to innerHTML. Which rendering choice stops the filename from becoming markup?",
     "questionId": "fesd-n09-b01-i105",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html",
@@ -321,28 +326,29 @@
       "optionId": "fesd-n09-b01-i106_correct_decision"
     },
     "constraints": [
-      "The title is plain text; the media URL is validated against an HTTPS host allowlist."
+      "The media URL already passes an HTTPS scheme and host allowlist check in the media code.",
+      "Titles are free text typed by lesson authors and may contain punctuation such as quotes and angle brackets."
     ],
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
       "reason": "The two values go to different sinks. The title is displayed text, so a text node prevents markup; the media URL becomes a resource address, so it needs scheme and host validation. Each control fits one context and does not cover the other.",
-      "details": "Context decides the defense: text content needs a text sink, URLs need parsing plus scheme and host allowlists to stop javascript: and unexpected origins, and HTML needs a sanitizer. A single helper applied everywhere usually fits none of them. Keeping URL checks next to the media code also makes it clear which value each check protects.",
+      "details": "Match the control to the sink. Text sinks stop markup from forming, while URL values need an allowlist of schemes and hosts before they reach src or href. Reusing one control for both either fails to stop markup in the title or mangles the URL, and a colon check addresses a different attack than element injection.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i106_sanitize_as_text",
-          "text": "A URL allowlist checks schemes and hosts; a title is not a URL, so the validator neither fits it nor stops markup inside it."
+          "text": "A host allowlist validates addresses; a title is not a URL, and an element such as an img tag with an onerror handler would still pass through innerHTML."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i106_regex_strip",
-          "text": "URL encoding is wrong for a title displayed as text, and encoding the media URL does not enforce the HTTPS host allowlist."
+          "text": "URL encoding is not HTML escaping, so the title would display percent sequences, and the single helper blurs two values that go to different sinks."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i106_csp_only",
-          "text": "Passing the media URL check says nothing about the title field; each value needs handling that matches its own sink."
+          "text": "Injection through innerHTML needs no colon, so a title such as an img tag with an event handler would pass the check and still become an element."
         }
       ]
     },
@@ -356,7 +362,7 @@
         },
         {
           "optionId": "fesd-n09-b01-i106_correct_decision",
-          "text": "Insert the title as a text node and keep URL scheme and host checks in the media code."
+          "text": "Insert the title as a text node and keep scheme and host checks in the media code."
         },
         {
           "optionId": "fesd-n09-b01-i106_regex_strip",
@@ -364,13 +370,13 @@
         },
         {
           "optionId": "fesd-n09-b01-i106_csp_only",
-          "text": "Trust the title because the media URL on the same lesson already passed validation."
+          "text": "Reject titles containing a colon on the server, the way scheme checks reject unknown URL schemes."
         }
       ]
     },
     "mentalUnitId": "FESD-N09-B01",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A lesson page shows a user-supplied lesson title beside a separately supplied media URL. The current title path uses innerHTML; the media URL has its own validation path. The title is plain text; the media URL is validated against an HTTPS host allowlist. Which check addresses title injection without confusing it with media URL validation?",
+    "prompt": "A lesson page shows a user-supplied title next to a separately supplied media URL. The title is assigned through innerHTML. Which change addresses title injection?",
     "questionId": "fesd-n09-b01-i106",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html",
@@ -384,28 +390,29 @@
       "optionId": "fesd-n09-b01-i107_correct_decision"
     },
     "constraints": [
-      "Preview and published pages must allow the same small formatting subset."
+      "Authors format text with bold, italics, lists and links from a small editor toolbar.",
+      "Authors recently reported a preview that looked right next to a published page that dropped one of their lists."
     ],
     "difficulty": "foundational",
     "feedback": {
       "type": "choice_single",
-      "reason": "Preview and published pages must allow the same formatting subset, so they should share one sanitizer configuration. Applying it at both sinks means an author sees exactly what readers will see, and no path renders unsanitized HTML.",
-      "details": "Previews are frequently shared with reviewers or embedded in admin tools, so a weaker preview path is a real attack surface. One configuration object reused by both renderers prevents drift when the allowed subset changes. Sanitizing at render time also protects content saved before a sanitizer fix.",
+      "reason": "Preview and published pages should share one sanitizer configuration. Applying it at both sinks means an author sees exactly what readers will see, and no path renders unsanitized HTML.",
+      "details": "A single maintained allowlist, applied at every HTML sink, gives one definition of the permitted subset and keeps preview faithful to publishing. Sanitizing at one stage, stripping a few tag names in the editor, or isolating the preview in a frame each leave either an unfiltered path or a mismatch between what authors review and what readers receive.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i107_text_only",
-          "text": "Preview is still a rendering surface; shared drafts or reviewer previews can run injected script before the publish-time sanitizer sees the content."
+          "text": "Only the published page would be filtered, so the preview would still run any script a pasted draft contains in the author's own session."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i107_csp_only",
-          "text": "Separate configs make preview and published pages disagree, and the looser preview config can let dangerous markup run."
+          "text": "The sandbox contains scripts, but the preview then shows markup that publishing will strip, so authors approve something readers never see."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i107_regex_strip",
-          "text": "Editor-side stripping can be bypassed by calling the save API directly, and removing two tag names misses event-handler attributes and javascript: URLs."
+          "text": "Removing two tag names misses event-handler attributes and other tags, and it filters at the editor only, not at either rendering sink."
         }
       ]
     },
@@ -423,7 +430,7 @@
         },
         {
           "optionId": "fesd-n09-b01-i107_csp_only",
-          "text": "Give preview a looser sanitizer config so authors can see markup they may later fix."
+          "text": "Show the preview in a sandboxed iframe with raw HTML and sanitize just the published page."
         },
         {
           "optionId": "fesd-n09-b01-i107_regex_strip",
@@ -433,7 +440,7 @@
     },
     "mentalUnitId": "FESD-N09-B01",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "An author preview and the published lesson both render user-authored limited rich text. The preview currently uses raw innerHTML, and published rendering must follow the same rule. Preview and published pages must allow the same small formatting subset. How should the two rendering paths handle the content?",
+    "prompt": "An authoring tool shows a preview of user-authored limited rich text and later publishes the lesson. The preview uses raw innerHTML, and the published page uses a different rendering path. How should the two paths handle the content?",
     "questionId": "fesd-n09-b01-i107",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html",
@@ -447,28 +454,29 @@
       "optionId": "fesd-n09-b01-i108_correct_decision"
     },
     "constraints": [
-      "Messages are plain text and updates can arrive after the view is open."
+      "Messages are plain text written by other users.",
+      "Live updates can arrive at any time after the panel is open, including while the list is being scrolled."
     ],
     "difficulty": "foundational_boundary",
     "feedback": {
       "type": "choice_single",
       "reason": "Messages are plain text no matter when they arrive. Both the initial render and each live update should create text nodes, because a value does not become trustworthy by coming over a live channel or by arriving after page load.",
-      "details": "Realtime features often add a second rendering path that bypasses the first one's safeguards. A shared render function or component for a message keeps one sink for both paths. Server-side escaping protects HTML the server writes; strings that the client inserts later need their own safe sink.",
+      "details": "A single helper that builds text nodes keeps the two paths from drifting apart. Fixing one path, escaping on one side only, or re-rendering through a template string leaves at least one route into the HTML parser, and an update arriving later through a socket carries the same untrusted text as the first render.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i108_regex_strip",
-          "text": "The server-escaped first render is safe, but live messages arrive as raw strings and innerHTML parses them as markup."
+          "text": "The live path would still insert raw message text through innerHTML, so a message arriving after load could inject elements even though the first render was escaped."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i108_csp_only",
-          "text": "Batching reduces DOM work, but the template still concatenates raw message text into HTML, so each message is parsed as markup."
+          "text": "Interpolating messages into one template string still passes them to the HTML parser, so batching changes the timing of the injection, not the sink."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i108_sanitize_as_text",
-          "text": "The initial load also assigns raw strings to innerHTML, so the first batch of messages can still inject markup."
+          "text": "The initial render would still assign messages through innerHTML, so messages already present when the view loads could inject elements."
         }
       ]
     },
@@ -490,13 +498,13 @@
         },
         {
           "optionId": "fesd-n09-b01-i108_correct_decision",
-          "text": "Route the initial messages and each live update through one shared text-rendering helper."
+          "text": "Route initial messages and live updates through one shared text-rendering helper."
         }
       ]
     },
     "mentalUnitId": "FESD-N09-B01",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A notification panel receives message text on initial load and through a live update. The current initial and live-update paths both assign message strings to innerHTML. Messages are plain text and updates can arrive after the view is open. How should both update paths insert message content?",
+    "prompt": "A notification panel assigns message strings to innerHTML, both when the view loads and when a live update arrives. How should the two insertion paths be changed?",
     "questionId": "fesd-n09-b01-i108",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html",
@@ -510,28 +518,29 @@
       "optionId": "fesd-n09-b01-i109_correct_decision"
     },
     "constraints": [
-      "Both server output and later client insertion may contain attacker-controlled account text."
+      "Display names are free text chosen at signup, and some contain angle brackets and quotes.",
+      "The server serializes the name into the HTML response, and the client code later updates the DOM with it."
     ],
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
       "reason": "There are two sinks: the server template that writes HTML and the client code that updates the DOM later. The server must HTML-escape the name in its template, and the client must use a text sink, so neither stage lets account text become markup.",
-      "details": "Most server template engines escape by default; the risk appears when code uses a raw or unescaped helper. On the client, textContent or framework text bindings give the same guarantee. Output encoding is preferred over input cleanup because the right escaping depends on where the value ends up, which the signup form cannot know.",
+      "details": "Output encoding is applied where the value is written and depends on the context, so each stage needs its own control: escaping in the server template and a text sink in client code. Sanitizing once at input, or hardening cookies, does not prevent either stage from interpreting the name as markup.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i109_csp_only",
-          "text": "The client update is safe, but the raw server serialization lets the account text become markup before any script runs."
+          "text": "The server-rendered HTML would carry the raw name into the parser, so a name with tags becomes elements before any client code runs."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i109_sanitize_as_text",
-          "text": "Input-time cleanup depends on one write path and one output context; names changed elsewhere or rendered in new contexts stay unescaped."
+          "text": "Stored sanitizing depends on the output context, which differs between a server template and a DOM update, and it alters the name rather than displaying it."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i109_regex_strip",
-          "text": "HttpOnly hides the cookie from script, but injected code can still act as the user, read the page and send requests."
+          "text": "HttpOnly stops script from reading the session cookie, but injected script can still act on the page, change content and send requests as the user."
         }
       ]
     },
@@ -541,25 +550,25 @@
       "options": [
         {
           "optionId": "fesd-n09-b01-i109_csp_only",
-          "text": "Set the name with textContent on the client and serialize it raw into the server HTML."
+          "text": "Set the name with textContent on the client and write it unescaped into the server HTML."
         },
         {
           "optionId": "fesd-n09-b01-i109_sanitize_as_text",
-          "text": "Store the name sanitized at signup so both stages can insert it without escaping."
+          "text": "Sanitize the name once at signup so both stages can insert it without further escaping."
         },
         {
           "optionId": "fesd-n09-b01-i109_correct_decision",
-          "text": "Escape the name in server HTML and set it with textContent on the client."
+          "text": "HTML-escape the name in the server template, then set it with textContent on the client."
         },
         {
           "optionId": "fesd-n09-b01-i109_regex_strip",
-          "text": "Set HttpOnly on the session cookie so injected script in either stage gains nothing."
+          "text": "Set the session cookie to HttpOnly and rely on that to contain script injected in either stage."
         }
       ]
     },
     "mentalUnitId": "FESD-N09-B01",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A page server-renders a personalization placeholder, then inserts the user’s name after login. The server serializes the name into HTML, and the client later inserts it through innerHTML. Both server output and later client insertion may contain attacker-controlled account text. Which protection covers both rendering stages?",
+    "prompt": "A page renders a personalization placeholder on the server and fills in the user's name after login on the client. Which protection covers both rendering stages?",
     "questionId": "fesd-n09-b01-i109",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html",
@@ -573,28 +582,29 @@
       "optionId": "fesd-n09-b01-i110_correct_decision"
     },
     "constraints": [
-      "Descriptions are plain text; version reconciliation must remain independent."
+      "Descriptions are plain text typed by organizers outside the company.",
+      "Each event carries a revision number, and the reconciliation code uses it to pick the current revision."
     ],
     "difficulty": "intermediate_transfer",
     "feedback": {
       "type": "choice_single",
       "reason": "Safe display and correct ordering are independent. A text sink stops the description from becoming markup, and the reconciliation code keeps deciding which revision is current by comparing versions. Neither control does the other's job.",
-      "details": "External calendar data comes from many organizers and can contain anything, so the render path treats it as untrusted text. Out-of-order delivery is normal for sync APIs; comparing a revision number or timestamp from the source decides which version wins. Keeping the two concerns in separate code makes each easier to test.",
+      "details": "Rendering and ordering are separate concerns, so each keeps its own mechanism. A text sink handles untrusted text, and revision numbers handled in reconciliation decide which version to show. Mixing them, for example by dropping revisions based on content or ordering by external timestamps, damages data without closing the injection route.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i110_sanitize_as_text",
-          "text": "Mixing trust filtering into version reconciliation can discard the newest valid revision and still leaves the render path on innerHTML."
+          "text": "Dropping a revision because its text has a tag can discard the current version, so the calendar would show stale details while markup concerns are still left to the sink."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i110_regex_strip",
-          "text": "The text sink fixes injection, but last-arrival-wins lets an older revision overwrite a newer one; ordering needs version comparison."
+          "text": "Organizer timestamps depend on external clocks and can be wrong, whereas the revision number is what the reconciliation code already uses to decide the current revision."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i110_csp_only",
-          "text": "An allowlisted organizer can still send or relay markup; trust in the sender does not make the description safe for an HTML sink."
+          "text": "An allowlist decides who may write, but a listed organizer's text can still contain markup, and the innerHTML sink would turn it into elements."
         }
       ]
     },
@@ -604,7 +614,7 @@
       "options": [
         {
           "optionId": "fesd-n09-b01-i110_sanitize_as_text",
-          "text": "Sanitize descriptions during reconciliation and drop versions whose text contains tags."
+          "text": "Sanitize descriptions during reconciliation and drop revisions whose text contains tags."
         },
         {
           "optionId": "fesd-n09-b01-i110_correct_decision",
@@ -612,7 +622,7 @@
         },
         {
           "optionId": "fesd-n09-b01-i110_regex_strip",
-          "text": "Render the description as text and accept whichever revision event arrives last."
+          "text": "Render the description as text and let the renderer sort revisions by the organizer's timestamp."
         },
         {
           "optionId": "fesd-n09-b01-i110_csp_only",
@@ -622,7 +632,7 @@
     },
     "mentalUnitId": "FESD-N09-B01",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A calendar event description comes from an external organizer and arrives out of version order. The current view assigns event descriptions to innerHTML. Descriptions are plain text; version reconciliation must remain independent. Which choice protects display while leaving event ordering logic intact?",
+    "prompt": "A calendar view shows event descriptions from external organizers, and events can arrive out of version order. The view assigns the description to innerHTML. Which change protects the display while keeping event ordering correct?",
     "questionId": "fesd-n09-b01-i110",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html",
@@ -636,28 +646,29 @@
       "optionId": "fesd-n09-b01-i111_correct_decision"
     },
     "constraints": [
-      "The memo is display-only text, and authorization must still be checked server-side."
+      "Reviewers approve payouts from this screen, and each approval is sent to the payout service.",
+      "Payees can write any text in the memo field."
     ],
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "type": "choice_single",
       "reason": "The memo is display-only text, so a text sink prevents it from becoming markup. That protects the page, not the money: the server still has to check that this reviewer may approve this payout and record the decision in an audit trail.",
-      "details": "Output encoding and authorization defend different things. XSS protection keeps attacker content from running in the reviewer's browser; authorization and audit decide whether a state change is allowed and who made it. Payout flows usually add amount limits and separation of duties on the server, none of which a rendering choice can provide.",
+      "details": "Preventing XSS and authorizing a transaction are separate controls. Output handling keeps untrusted memo text from running as script, while the payout service must decide on its own whether the authenticated reviewer may approve this payout and log it. Client-side gates, client-asserted roles and frame isolation all leave that server decision unmade.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i111_regex_strip",
-          "text": "Client-side gating is presentation; a direct API call still approves the payout, so the server must authorize it."
+          "text": "A client-side gate depends on a heuristic and on code the reviewer's browser runs, so it is no substitute for the server deciding who may approve a payout."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i111_csp_only",
-          "text": "An HMAC proves the memo was not altered; it says nothing about whether this reviewer may approve this payout."
+          "text": "A role value sent by the client is data the client controls, so the server would be trusting an assertion instead of checking the reviewer's permission itself."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i111_sanitize_as_text",
-          "text": "A sandboxed frame is heavy machinery for a text field and still renders markup; it also does nothing for payout authorization."
+          "text": "The frame contains the memo, but nothing in the approval path changes, so the server still lacks an authorization check and audit record for each approval."
         }
       ]
     },
@@ -667,15 +678,15 @@
       "options": [
         {
           "optionId": "fesd-n09-b01-i111_correct_decision",
-          "text": "Show the memo through a text node, and let the server authorize and audit each approval."
+          "text": "Show the memo through a text node, and let the server authorize and audit each approval request."
         },
         {
           "optionId": "fesd-n09-b01-i111_regex_strip",
-          "text": "Render the memo as text and block the Approve button in the client when the memo looks suspicious."
+          "text": "Block the Approve button in the client when the memo looks suspicious, and render the memo as text."
         },
         {
           "optionId": "fesd-n09-b01-i111_csp_only",
-          "text": "Sign the rendered memo with an HMAC so the server can trust the approval request."
+          "text": "Have the client attach the reviewer's role to each approval request, and render the memo as text."
         },
         {
           "optionId": "fesd-n09-b01-i111_sanitize_as_text",
@@ -685,7 +696,7 @@
     },
     "mentalUnitId": "FESD-N09-B01",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A payout review displays a memo supplied by the payee; the server independently authorizes the payout. The current payout view assigns the memo to innerHTML. The memo is display-only text, and authorization must still be checked server-side. Which choice addresses the memo without treating XSS protection as transaction authorization?",
+    "prompt": "A payout review screen shows a memo supplied by the payee, and the server separately authorizes each payout. The memo is assigned to innerHTML. How should the team handle the memo and the approval?",
     "questionId": "fesd-n09-b01-i111",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html",
@@ -699,28 +710,29 @@
       "optionId": "fesd-n09-b01-i112_correct_decision"
     },
     "constraints": [
-      "Labels are plain text and request version ordering is handled separately."
+      "Labels are plain text returned by the search API from indexed user content.",
+      "Cancellation with AbortController discards responses for queries that were superseded."
     ],
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
       "reason": "Stale-result cancellation decides which response is shown. It does not decide how that response enters the DOM. The labels are plain text, so the remaining control is a text sink for the winning result.",
-      "details": "Race handling and output encoding are separate layers: one is about time, the other about content. Search results often include titles written by other users, so they are untrusted even when the API is first-party. Framework bindings such as JSX text children escape automatically; risk returns when code uses raw HTML props.",
+      "details": "Request management and output handling solve different problems. AbortController or version checks pick the response to display, and the sink then decides whether its strings are parsed as markup. Using a text sink or the framework's escaped binding closes the injection route without changing the cancellation logic.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i112_regex_strip",
-          "text": "Cancellation decides which response wins; the winning, current response can still carry a label with markup."
+          "text": "Cancellation drops superseded responses, but the winning response is rendered, and a malicious label in it would still be parsed through innerHTML."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i112_csp_only",
-          "text": "JSON encoding escapes quotes and control characters, not < and >, so innerHTML still parses tags inside the label."
+          "text": "JSON.stringify produces a quoted JSON string, which neither escapes angle brackets for HTML nor shows the label as plain text on the page."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i112_sanitize_as_text",
-          "text": "Labels come from the response, which can include other users' data; checking the query string does not control what the server sends back."
+          "text": "The labels come from indexed user content, not from the query text, so cleaning the query leaves the stored label that reaches innerHTML untouched."
         }
       ]
     },
@@ -730,25 +742,25 @@
       "options": [
         {
           "optionId": "fesd-n09-b01-i112_regex_strip",
-          "text": "Rely on the AbortController cancellation so a late malicious response does not render."
+          "text": "Rely on AbortController cancellation to keep a late, malicious response from rendering."
         },
         {
           "optionId": "fesd-n09-b01-i112_csp_only",
-          "text": "Encode the labels with JSON.stringify before assigning them to innerHTML."
+          "text": "Encode the labels with JSON.stringify and assign the result to innerHTML."
         },
         {
           "optionId": "fesd-n09-b01-i112_sanitize_as_text",
-          "text": "Validate the query input on the client so the search API returns clean labels."
+          "text": "Validate the query on the client so the API returns clean labels."
         },
         {
           "optionId": "fesd-n09-b01-i112_correct_decision",
-          "text": "Render the winning result labels through textContent or the framework's escaped text binding."
+          "text": "Render the winning labels through textContent or the framework's escaped text binding."
         }
       ]
     },
     "mentalUnitId": "FESD-N09-B01",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A search result label comes from a query response; stale-result cancellation already works. The current result renderer assigns the label to innerHTML. Labels are plain text and request version ordering is handled separately. What remaining XSS control is required?",
+    "prompt": "A search results list assigns each label from the API response to innerHTML. Stale-result cancellation already works, so only the winning response is rendered. What control is still missing?",
     "questionId": "fesd-n09-b01-i112",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html",
@@ -762,28 +774,29 @@
       "optionId": "fesd-n09-b01-i113_correct_decision"
     },
     "constraints": [
-      "The product does not allow rich HTML in addresses."
+      "Addresses are plain text, such as Flat 4, 12 Mill Lane.",
+      "The provider is under contract, but part of its data comes from crowd-sourced place edits."
     ],
     "difficulty": "foundational",
     "feedback": {
       "type": "choice_single",
-      "reason": "The address contract is plain text, so the popup should never invoke the HTML parser. Most map libraries accept either an HTML string or a DOM node; passing a node built with textContent displays the address exactly and keeps markup inert.",
-      "details": "Third-party data is untrusted input even from a paid provider: geocoding results often include names and addresses that users or businesses submitted. Popup and tooltip APIs commonly have HTML-string variants, which deserve the same review as innerHTML. If a later feature needs rich content in popups, it should get its own sanitized path.",
+      "reason": "The address is plain text, so the popup should never invoke the HTML parser. Most map libraries accept either an HTML string or a DOM node, and passing a node built with textContent displays the address as given and keeps markup inert.",
+      "details": "Check which input types the popup API accepts. Libraries that offer both string and node forms let you avoid the HTML parser entirely, and a vendor contract or a length limit does not substitute for that choice. A text node displays characters such as & and < as typed, which is what an address needs.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i113_csp_only",
-          "text": "Geocoders echo user-submitted and crowd-sourced place data; a contract with the vendor does not make each address safe markup."
+          "text": "A contract states obligations but does not change what the page does with a string, so a crowd-sourced address containing tags would still become elements."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i113_sanitize_as_text",
-          "text": "HTML popup methods parse the string, so wrapping the address in a span still lets embedded markup run."
+          "text": "Wrapping the address in a span does not stop parsing; setHTML still passes the whole string through the HTML parser, so tags in the address remain live."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i113_regex_strip",
-          "text": "Short payloads such as an img tag with an onerror handler fit easily in 120 characters, so a length limit does not prevent injection."
+          "text": "A short string can still hold a working element, so truncating limits length without preventing markup from being parsed in the popup."
         }
       ]
     },
@@ -793,7 +806,7 @@
       "options": [
         {
           "optionId": "fesd-n09-b01-i113_csp_only",
-          "text": "Keep the HTML popup because the geocoding provider is a contracted vendor."
+          "text": "Keep the HTML popup and rely on the provider's contract for clean addresses."
         },
         {
           "optionId": "fesd-n09-b01-i113_sanitize_as_text",
@@ -801,7 +814,7 @@
         },
         {
           "optionId": "fesd-n09-b01-i113_correct_decision",
-          "text": "Build the popup content as a DOM node whose address is set through textContent."
+          "text": "Build the popup content as a DOM node and set the address through textContent."
         },
         {
           "optionId": "fesd-n09-b01-i113_regex_strip",
@@ -811,7 +824,7 @@
     },
     "mentalUnitId": "FESD-N09-B01",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A map popup displays a plain-text address received from a geocoding provider. The current popup assigns the address to innerHTML. The product does not allow rich HTML in addresses. Which sink should the popup use?",
+    "prompt": "A map popup shows an address string received from a geocoding provider and currently assigns it to innerHTML. Which sink should the popup use?",
     "questionId": "fesd-n09-b01-i113",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html",
@@ -825,28 +838,29 @@
       "optionId": "fesd-n09-b01-i114_correct_decision"
     },
     "constraints": [
-      "Callers must not accidentally route plain values into an HTML sink."
+      "Many teams use the dialog, and callers often pass values that came from user input.",
+      "Only the help content is expected to contain markup."
     ],
     "difficulty": "foundational_boundary",
     "feedback": {
       "type": "choice_single",
       "reason": "The contract should make the safe choice the default. Title and body props render as text, and rich help content goes through a separately named prop that always sanitizes. A caller then has to opt in to HTML explicitly instead of getting it by accident.",
-      "details": "Typed content boundaries are how design systems avoid XSS at scale: React's dangerouslySetInnerHTML is deliberately awkward for the same reason. Separating props also documents intent for reviewers. Trusted Types can enforce the rule further by rejecting plain strings at the rich-content sink.",
+      "details": "Shared components are where mistakes multiply, so the API shape carries the control. Separate props for text and for sanitized rich content make the HTML path explicit and reviewable, while a single flexible slot with a default, a flag or a lint warning relies on every caller remembering the right choice.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i114_sanitize_as_text",
-          "text": "Sanitizing plain values changes text such as 'a <b> c', and callers still cannot tell which strings will be parsed as HTML."
+          "text": "Sanitizing plain titles and bodies as HTML alters legitimate text, and a single prop leaves callers unable to say which kind of content they pass."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i114_regex_strip",
-          "text": "An HTML default sends plain strings into the HTML sink unless each caller remembers the flag, which is the accident the contract must prevent."
+          "text": "A flag defaulting to true leaves every careless caller on the HTML path, so plain values would still reach the sink unless each caller opts out."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i114_csp_only",
-          "text": "A lint rule cannot tell whether a runtime string is user input, and the component still parses each value as HTML."
+          "text": "A lint rule cannot tell which values came from users once they pass through variables or props, and warnings leave the unsafe slot in place."
         }
       ]
     },
@@ -856,7 +870,7 @@
       "options": [
         {
           "optionId": "fesd-n09-b01-i114_sanitize_as_text",
-          "text": "Use one content prop and run the sanitizer on each value before the HTML slot."
+          "text": "Use one content prop and run a sanitizer on each value before the HTML slot."
         },
         {
           "optionId": "fesd-n09-b01-i114_correct_decision",
@@ -864,7 +878,7 @@
         },
         {
           "optionId": "fesd-n09-b01-i114_regex_strip",
-          "text": "Add an isHtml flag to the single content prop that defaults to true for backward compatibility."
+          "text": "Add an isHtml flag to the single content prop that defaults to true for compatibility."
         },
         {
           "optionId": "fesd-n09-b01-i114_csp_only",
@@ -874,7 +888,7 @@
     },
     "mentalUnitId": "FESD-N09-B01",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A shared dialog accepts a title, body text, and optional rich help content from callers. The current shared component sends title and body strings through one innerHTML slot. Callers must not accidentally route plain values into an HTML sink. How should the component contract separate these content types?",
+    "prompt": "A shared dialog component takes a title, body text and optional rich help content, and currently sends all of them through one innerHTML slot. How should the component's contract change?",
     "questionId": "fesd-n09-b01-i114",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html",
@@ -888,28 +902,29 @@
       "optionId": "fesd-n09-b01-i115_correct_decision"
     },
     "constraints": [
-      "Telemetry text is untrusted and must not execute in the console."
+      "Telemetry is posted by browsers, including ones that attackers control.",
+      "Stack traces rely on line breaks and indentation to stay readable."
     ],
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "Telemetry is written by browsers that attackers control, so the console is another DOM sink for untrusted text. Rendering messages as text blocks injection, and redacting sensitive fields before storage limits what the console exposes if it is ever misused.",
-      "details": "Internal tools are attractive XSS targets because their users have elevated access. Error messages can include URL fragments, form values and user-supplied strings, so they need both output encoding and data minimisation. Placing a text node inside a pre or code element keeps line breaks without parsing HTML.",
+      "reason": "Telemetry is written by browsers that attackers control, so the console is another DOM sink for untrusted text. Rendering messages as text blocks injection, and white-space styling keeps the stack trace readable without any HTML parsing.",
+      "details": "Layout needs, such as preserving line breaks, are solved with CSS on a text node rather than by building markup. Client-side filtering cannot protect a server endpoint that accepts direct posts, and restricting the audience means a successful injection runs with the staff member's privileges.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i115_regex_strip",
-          "text": "A pre element preserves whitespace, but its content is still parsed as HTML; textContent inside pre keeps both formatting and safety."
+          "text": "The pre element preserves layout, but building it through innerHTML still parses the message as HTML, so a crafted error text can inject elements."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i115_csp_only",
-          "text": "The client sending telemetry can be attacker-controlled, so client-side stripping is easy to skip; the console must treat input as untrusted at its own sink."
+          "text": "A filter in the SDK runs in the sender's browser, and an attacker can post events directly to the endpoint without using the SDK at all."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i115_sanitize_as_text",
-          "text": "Fewer viewers do not make the payload inert; an injected message would run inside an on-call engineer's privileged console session."
+          "text": "Limiting who opens the console shrinks the audience but not the risk; an injected script would run in a privileged on-call session."
         }
       ]
     },
@@ -919,7 +934,7 @@
       "options": [
         {
           "optionId": "fesd-n09-b01-i115_correct_decision",
-          "text": "Render each message as text and redact sensitive fields before telemetry is stored."
+          "text": "Render each message as text and keep line breaks with CSS white-space pre-wrap."
         },
         {
           "optionId": "fesd-n09-b01-i115_regex_strip",
@@ -937,7 +952,7 @@
     },
     "mentalUnitId": "FESD-N09-B01",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "An incident console displays browser error messages supplied by client telemetry. The current console assigns the message string to innerHTML. Telemetry text is untrusted and must not execute in the console. Which display treatment is appropriate?",
+    "prompt": "An incident console shows browser error messages collected by client telemetry, and assigns each message to innerHTML. Which display treatment should the team adopt?",
     "questionId": "fesd-n09-b01-i115",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html",
@@ -951,28 +966,29 @@
       "optionId": "fesd-n09-b01-i116_correct_decision"
     },
     "constraints": [
-      "The feedback is plain text; booking status must be reconciled independently."
+      "Feedback text can include words typed by other users.",
+      "After the timeout the client does not know whether the server saved the booking."
     ],
     "difficulty": "intermediate_transfer",
     "feedback": {
       "type": "choice_single",
       "reason": "Two separate problems meet here. The feedback is plain text, so it goes through a text sink. The timeout leaves the booking outcome unknown, so the client must ask the server for the operation's status before showing it as confirmed or failed.",
-      "details": "An unknown outcome is a third state, not success or failure. Reconciliation usually uses an idempotency key or operation ID so the client can query or safely retry. Safe rendering of the feedback changes nothing about whether the server committed the booking, so the two controls are designed and tested separately.",
+      "details": "Output encoding and operation status are independent. A text sink handles the feedback, and an idempotency key or a status lookup tells the client what the server recorded. Retrying blindly, guessing failure or parsing display text to infer state each assert an outcome without evidence from the server.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i116_regex_strip",
-          "text": "Text rendering fixes injection, but a fresh request after a timeout can create a duplicate booking when the first one already committed."
+          "text": "A blind resubmission can create a second booking when the first request was saved, and it does not establish what the server recorded."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i116_csp_only",
-          "text": "A timeout does not mean failure; the server may have committed the booking, so the status has to be reconciled first."
+          "text": "Marking failure on a timeout claims an outcome the client does not know, and the user may rebook a reservation that already exists."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i116_sanitize_as_text",
-          "text": "Feedback is user-provided display text, not an authoritative status; the booking outcome must come from the server's operation record."
+          "text": "Feedback text is display content that others can influence, so deriving the status from its wording lets text, not the server record, decide the outcome."
         }
       ]
     },
@@ -1000,7 +1016,7 @@
     },
     "mentalUnitId": "FESD-N09-B01",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A booking page displays user-provided feedback after a request times out with an unknown server outcome. The current page assigns returned booking feedback to innerHTML. The feedback is plain text; booking status must be reconciled independently. Which design handles both concerns without claiming an ambiguous booking succeeded?",
+    "prompt": "A booking page shows server-returned feedback text, and after a request times out it must show a booking status. The page assigns the feedback to innerHTML. Which design handles both concerns?",
     "questionId": "fesd-n09-b01-i116",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html",
@@ -1014,28 +1030,29 @@
       "optionId": "fesd-n09-b01-i117_correct_decision"
     },
     "constraints": [
-      "Only the documented formatting subset may render; partial-provider failure remains visible."
+      "Suppliers document a small subset of formatting tags such as bold and lists, and the page shows descriptions with that formatting.",
+      "Results from suppliers that responded stay visible when another supplier errors."
     ],
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "type": "choice_single",
-      "reason": "Supplier HTML is untrusted and may use only the documented subset, so each fragment passes through the allowlist sanitizer before any HTML sink, including the preview. Partial failure is a separate state: the failed provider is shown as unavailable while the others' results stay visible.",
-      "details": "Sanitizing per fragment lets each provider's result render as soon as it arrives, which fits a partial-failure design. A sanitizer governs which markup is allowed; it cannot make missing data complete, so failure needs its own explicit UI. Every rendering surface for the same content should share one sanitizer configuration.",
+      "reason": "Supplier HTML is untrusted and may use only the documented subset, so each fragment passes through the allowlist sanitizer before any HTML sink, including the preview. Partial failure is a separate state: the failed supplier is shown as unavailable while the other results stay visible.",
+      "details": "Sanitizing per fragment keeps one supplier's markup from affecting another's and keeps the allowlist consistent across preview and result. Failure handling is a separate state that should be visible per supplier, not merged into a single banner or hidden by waiting for all responses.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i117_csp_only",
-          "text": "One merged pass delays results until the slowest provider finishes, and a failing provider can block the others' visible results."
+          "text": "Sanitizing a merged string lets an unclosed tag in one fragment affect its neighbours, and a failed supplier would leave a gap that nothing marks."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i117_regex_strip",
-          "text": "The preview path bypasses the cache-time sanitizer, so raw supplier HTML still reaches innerHTML in one of the two views."
+          "text": "The preview view would show unsanitized supplier HTML, so one rendering path would still parse untrusted markup."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i117_text_only",
-          "text": "This keeps failure visible but discards the documented formatting subset that the product requires to render."
+          "text": "A text sink removes the formatting suppliers document, so bold text and lists would appear as literal tag characters."
         }
       ]
     },
@@ -1045,25 +1062,25 @@
       "options": [
         {
           "optionId": "fesd-n09-b01-i117_csp_only",
-          "text": "Merge the provider fragments and sanitize the combined HTML once the slowest provider responds."
+          "text": "Merge the fragments into one string and sanitize it once when the page is assembled."
         },
         {
           "optionId": "fesd-n09-b01-i117_regex_strip",
-          "text": "Sanitize fragments when the server caches them and render the client preview from the raw provider response."
+          "text": "Sanitize fragments when the server caches them and render the client preview from the raw supplier response."
         },
         {
           "optionId": "fesd-n09-b01-i117_correct_decision",
-          "text": "Sanitize each supplier fragment with the maintained allowlist and mark the failed provider as unavailable."
+          "text": "Sanitize each supplier fragment with the maintained allowlist and mark the failed supplier as unavailable."
         },
         {
           "optionId": "fesd-n09-b01-i117_text_only",
-          "text": "Render each fragment through textContent and list the failed provider in a separate status banner."
+          "text": "Render each fragment through textContent and list the failed supplier in a separate status banner."
         }
       ]
     },
     "mentalUnitId": "FESD-N09-B01",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A travel supplier returns limited rich HTML, and one provider can fail while others succeed. The current preview and result view assign provider fragments to innerHTML. Only the documented formatting subset may render; partial-provider failure remains visible. How should content and provider failure be handled?",
+    "prompt": "A travel page shows limited rich-text fragments from several suppliers, and one supplier can fail while the others succeed. The preview and result views assign each fragment to innerHTML. How should content and failure be handled?",
     "questionId": "fesd-n09-b01-i117",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html",
@@ -1077,28 +1094,29 @@
       "optionId": "fesd-n09-b01-i118_correct_decision"
     },
     "constraints": [
-      "Display names are plain text; device access prompts stay in their own flow."
+      "Names are chosen by participants and relayed unchanged by the signaling server.",
+      "Camera and microphone permission prompts run in a separate flow from the participant list."
     ],
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
       "reason": "A display name is plain text chosen by another participant, so every place that shows it should create a text node. Camera and microphone prompts are about local device access and do not validate or sanitize anything another participant sends.",
-      "details": "In realtime apps the same remote value often appears in several components: the roster, captions, speaker notifications and chat. Each one is a sink. A single display-name component that renders text keeps them consistent. Data channels and signaling messages are both attacker-reachable, so trust decisions belong at the rendering sink.",
+      "details": "Untrusted values need a safe sink at each display point, not only in the main list. Validation on the signaling server is a useful extra layer but cannot replace output handling, and shadow DOM encapsulates structure without stopping scripts from running inside it.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i118_sanitize_as_text",
-          "text": "The speaker toast shows the same remote name, so leaving it on innerHTML keeps an injection path open."
+          "text": "The speaker toast would still parse the same name as HTML, so a crafted name could inject elements whenever that participant speaks."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i118_regex_strip",
-          "text": "Server validation helps, but peers can send names directly over the data channel, so the client sink must still render text."
+          "text": "Server-side validation helps, but a pattern check cannot reliably catch every markup form, and the innerHTML sink would still interpret whatever passes."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b01-i118_csp_only",
-          "text": "Shadow DOM scopes styles and structure, but innerHTML inside a shadow root still parses markup and runs event-handler attributes."
+          "text": "A shadow root scopes styles and DOM queries; injected elements inside it still run, so the name continues to be interpreted as markup."
         }
       ]
     },
@@ -1112,7 +1130,7 @@
         },
         {
           "optionId": "fesd-n09-b01-i118_correct_decision",
-          "text": "Insert names as text nodes and leave the device-access flow unchanged."
+          "text": "Insert names as text nodes wherever the client displays them, roster and speaker toast alike."
         },
         {
           "optionId": "fesd-n09-b01-i118_regex_strip",
@@ -1126,7 +1144,7 @@
     },
     "mentalUnitId": "FESD-N09-B01",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A video call shows each participant's display name as sent by that participant's client. The participant list assigns the name to innerHTML. Device access prompts are handled in a separate flow. Which change stops a display name from becoming markup?",
+    "prompt": "A video call participant list assigns each display name, as sent by the participant's client, to innerHTML. Which change stops a display name from becoming markup?",
     "questionId": "fesd-n09-b01-i118",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html",

@@ -16,7 +16,9 @@
     },
     "constraints": [
       "Playback starts from a keyboard-operated control.",
-      "The network is slow enough that playback sometimes stalls to buffer."
+      "The network is slow enough that playback sometimes stalls to buffer.",
+      "Stalls are routine and can repeat every few seconds.",
+      "The page already contains a status region that the application can write to."
     ],
     "difficulty": "foundational",
     "feedback": {
@@ -26,7 +28,7 @@
         "mechanismOrProperty": "The playing event fires when playback actually begins or resumes, waiting when it stalls for data, and pause when it stops; together they track the true state.",
         "scenarioApplication": "A stall during a lesson produces one Buffering message, and the next playing event produces Playing, while the learner's focus remains on the play control.",
         "boundaryOrTradeoff": "The play event fires when playback is requested, before data is ready, and canplay fires on loading and after seeks, so neither tells the learner what the media is doing.",
-        "errorCorrection": "timeupdate fires about four times a second, an inserted alert is assertive and may be missed, and a focus move to a status element strands the keyboard user away from the player.",
+        "errorCorrection": "timeupdate fires several times a second, a message limited to Playing and Paused leaves stalls unreported, an inserted alert is assertive and interrupts speech, and a focus move to a status element strands the keyboard user away from the player.",
         "transfer": "Other media or progress widgets can map their announcements to events that confirm state and keep the status region mounted."
       },
       "messages": [
@@ -47,13 +49,13 @@
         },
         {
           "kind": "wrong_value",
-          "targetId": "b04_1_announcement_content|b04_1_lesson_context",
-          "text": "Adding the lesson title to each state message makes it longer to hear for no new information, since the learner already knows the lesson."
+          "targetId": "b04_1_announcement_content|b04_1_play_pause_only",
+          "text": "A stall silences the audio with no explanation for a screen-reader user, who cannot see the spinner, so the state that matters most on a slow network goes unreported."
         },
         {
           "kind": "wrong_value",
           "targetId": "b04_1_completion_focus|b04_1_alert_each_time",
-          "text": "An alert element is assertive and is inserted fresh each time, so it interrupts the speech and is announced less reliably than text in an existing region."
+          "text": "An alert is assertive, so each routine Playing or Buffering message cuts into the speech in progress, and stalls can repeat every few seconds."
         },
         {
           "kind": "wrong_value",
@@ -115,8 +117,8 @@
               "text": "Name the state and the elapsed time on each timeupdate event, which gives the learner a running position."
             },
             {
-              "valueId": "b04_1_lesson_context",
-              "text": "Name the state together with the lesson title, which keeps the learner oriented after each change."
+              "valueId": "b04_1_play_pause_only",
+              "text": "Name Playing and Paused only, and leave buffering to the visible spinner, which keeps messages few."
             }
           ],
           "acceptedValueIds": [
@@ -242,7 +244,7 @@
         "mechanismOrProperty": "Coalescing updates in the application, for example with a short debounce, turns many DOM changes into one text change in the status region.",
         "scenarioApplication": "Three messages inside a second produce a single announcement with the count, and the browse cursor stays on the item the user was reading.",
         "boundaryOrTradeoff": "A count says that something is new but not what it is; the details are fetched on demand by moving through the list, which is the trade for a short message.",
-        "errorCorrection": "A live region with additions relevant reads each inserted item in full, and a burst of alerts replaces one another because an assertive message interrupts the previous one.",
+        "errorCorrection": "A live region with additions relevant reads each inserted item in full, a burst of alerts replaces one another because an assertive message interrupts the previous one, and announcing only the first message hides how many arrived.",
         "transfer": "Chat logs, activity feeds and queues with bursty arrivals can use the same pattern: summarize the change and let navigation provide the detail."
       },
       "messages": [
@@ -259,7 +261,7 @@
         {
           "kind": "wrong_option",
           "targetId": "b04_3_alternative_3",
-          "text": "A label on the list is read only when the user reaches the list, so the update is not announced while the user is reading another item."
+          "text": "The user hears one message and never learns that more arrived, so the list sounds unchanged; a count says how much is new."
         }
       ]
     },
@@ -281,7 +283,7 @@
         },
         {
           "optionId": "b04_3_alternative_3",
-          "text": "Write the new count into the accessible label of the list so that it is read when the user next reaches it."
+          "text": "Announce the full text of the first message of each burst in a polite status and skip the others."
         }
       ]
     },
@@ -382,7 +384,8 @@
     },
     "constraints": [
       "Updates can arrive out of order, and each carries an event version.",
-      "The viewer is browsing the calendar with a screen reader."
+      "The viewer is browsing the calendar with a screen reader.",
+      "Attendees work in different time zones."
     ],
     "difficulty": "advanced_tradeoff",
     "feedback": {
@@ -391,30 +394,30 @@
       "details": {
         "mechanismOrProperty": "A per-event version number lets the client discard older payloads, so state and announcement come from the same accepted record.",
         "scenarioApplication": "If version 7 arrives before version 6, the client announces version 7's time once and drops the late version 6.",
-        "boundaryOrTradeoff": "Waiting for reconciliation can delay an announcement slightly, a deliberate trade against a message that is later contradicted.",
-        "errorCorrection": "Announcing on arrival and correcting later speaks wrong times, a refresh-based trigger lags behind, an assertive alert interrupts browsing, and a focus move disorients the viewer.",
+        "boundaryOrTradeoff": "Waiting for reconciliation can delay an announcement slightly, a deliberate trade against a message that is later contradicted; the time is given in the viewer's zone so no conversion is left to them.",
+        "errorCorrection": "Holding for earlier versions can block on a lost one, waiting for a quiet period starves under steady edits, an organizer-zone or relative time misleads the viewer, an assertive alert interrupts browsing and a region inside the grid can be rebuilt silently.",
         "transfer": "Collaborative editors and boards that merge out-of-order changes can announce from the reconciled state, not from raw messages."
       },
       "messages": [
         {
           "kind": "wrong_value",
-          "targetId": "b04_5_event_version|b04_5_arrival_order",
-          "text": "An older version can arrive after a newer one, so announcing on arrival may speak a time that is then corrected, which confuses the viewer."
+          "targetId": "b04_5_event_version|b04_5_hold_for_earlier",
+          "text": "A version that is delayed or never arrives blocks every later announcement for that event, though the newest version alone is enough to report the current time."
         },
         {
           "kind": "wrong_value",
-          "targetId": "b04_5_event_version|b04_5_poll_cycle",
-          "text": "A refresh-based trigger waits for the next cycle, so the viewer hears about a change late and cannot tell which event it concerned."
+          "targetId": "b04_5_event_version|b04_5_settle_delay",
+          "text": "While edits keep arriving the quiet period never ends, so the viewer hears nothing, and the two-second wait is a guess that is not tied to versions."
         },
         {
           "kind": "wrong_value",
-          "targetId": "b04_5_event_message|b04_5_generic_change",
-          "text": "A message without the new time leaves the viewer to search the calendar for what moved, which is what the announcement should save."
+          "targetId": "b04_5_event_message|b04_5_organizer_zone",
+          "text": "The viewer would have to convert the time and a mistake lands them at the wrong hour, so the announcement should use the viewer's own time zone."
         },
         {
           "kind": "wrong_value",
-          "targetId": "b04_5_event_message|b04_5_full_calendar",
-          "text": "Reading the day again repeats events that did not change, so the one that moved is buried in a longer message."
+          "targetId": "b04_5_event_message|b04_5_relative_time",
+          "text": "A relative phrase is true only at the moment of speech, goes stale when the message waits behind other speech, and hides the actual time."
         },
         {
           "kind": "wrong_value",
@@ -423,8 +426,8 @@
         },
         {
           "kind": "wrong_value",
-          "targetId": "b04_5_calendar_focus|b04_5_focus_changed_event",
-          "text": "Moving focus to the changed event pulls the viewer out of the date they were reading and loses their place in the calendar."
+          "targetId": "b04_5_calendar_focus|b04_5_region_in_grid",
+          "text": "A region inside the grid is rebuilt when events re-sort, and a live region that is replaced together with its text is often not announced, so the update may be silent."
         },
         {
           "kind": "omitted_dimension",
@@ -456,12 +459,12 @@
               "text": "Announce when the highest event version has been applied to the calendar state."
             },
             {
-              "valueId": "b04_5_arrival_order",
-              "text": "Announce each update as it arrives and announce a correction if an older version lands afterwards."
+              "valueId": "b04_5_hold_for_earlier",
+              "text": "Hold later updates of an event until every earlier version has arrived, then announce in order."
             },
             {
-              "valueId": "b04_5_poll_cycle",
-              "text": "Announce when the next scheduled refresh of the calendar view completes with changes."
+              "valueId": "b04_5_settle_delay",
+              "text": "Announce once no update has arrived for two seconds, using the latest version received by then."
             }
           ],
           "acceptedValueIds": [
@@ -473,16 +476,16 @@
           "label": "Message",
           "values": [
             {
-              "valueId": "b04_5_generic_change",
-              "text": "Name the event and say that its details changed, leaving the time to the visual calendar."
+              "valueId": "b04_5_organizer_zone",
+              "text": "Name the event and its new time in the organizer's time zone stored with the event."
             },
             {
               "valueId": "b04_5_identify_event_time",
-              "text": "Name the event and its new time, taken from the accepted version."
+              "text": "Name the event and its new time in the viewer's time zone, taken from the accepted version."
             },
             {
-              "valueId": "b04_5_full_calendar",
-              "text": "Read the affected day's event list again so that the viewer gets the new order."
+              "valueId": "b04_5_relative_time",
+              "text": "Name the event and its new start as a relative phrase, such as in two hours."
             }
           ],
           "acceptedValueIds": [
@@ -498,8 +501,8 @@
               "text": "Write into an assertive alert region and leave focus on the control being read."
             },
             {
-              "valueId": "b04_5_focus_changed_event",
-              "text": "Move focus to the changed event so that its details are read in context."
+              "valueId": "b04_5_region_in_grid",
+              "text": "Write into a polite status region rendered inside the grid next to the changed event."
             },
             {
               "valueId": "b04_5_preserve_calendar_focus",
@@ -758,19 +761,19 @@
         "mechanismOrProperty": "Native state attributes such as aria-expanded are exposed to assistive technology, which announces a change when the focused element's state changes.",
         "scenarioApplication": "After the release the widget still reports Expanded or Invalid from the same attributes, and the new colors only change how the states look.",
         "boundaryOrTradeoff": "Color alone does not convey state to people who cannot see it, so state needs a programmatic expression in addition to any token styling.",
-        "errorCorrection": "A label that embeds state repeats it with the role and breaks translation, hidden text is an unreliable stand-in for state, and each focus move interrupts keyboard use.",
+        "errorCorrection": "A label that embeds state repeats it with the role and breaks translation, hidden text is an unreliable stand-in for state, a refocus trick fires blur handlers, and a live region on the root repeats what the attributes already announce.",
         "transfer": "A token or theme change can be verified for contrast and focus visibility without adding announcements."
       },
       "messages": [
         {
           "kind": "wrong_value",
-          "targetId": "b04_9_change_kind|b04_9_theme_notice",
-          "text": "A token update is not a state change a user acts on, so announcing it adds a message with no consequence for the task."
+          "targetId": "b04_9_change_kind|b04_9_style_observer",
+          "text": "Class and style also change for hover, focus and every theme update, so the observer announces styling noise and still misses states that change without a style change."
         },
         {
           "kind": "wrong_value",
-          "targetId": "b04_9_change_kind|b04_9_color_state",
-          "text": "Color alone gives screen-reader users no state at all and fails people who cannot distinguish the colors, whatever the tokens are."
+          "targetId": "b04_9_change_kind|b04_9_after_blur",
+          "text": "A screen-reader user needs the new state while operating the control, so a summary after leaving it arrives too late to be used."
         },
         {
           "kind": "wrong_value",
@@ -784,13 +787,13 @@
         },
         {
           "kind": "wrong_value",
-          "targetId": "b04_9_focus_stability|b04_9_replay_widget",
-          "text": "Moving focus to the root after each change interrupts the keyboard user who is operating a control inside the widget."
+          "targetId": "b04_9_focus_stability|b04_9_refocus_control",
+          "text": "Blurring and refocusing fires blur handlers, which can close an open popup, and the screen reader reads the control's name and role again instead of the change."
         },
         {
           "kind": "wrong_value",
-          "targetId": "b04_9_focus_stability|b04_9_move_to_theme",
-          "text": "The theme settings are not part of the widget task, so moving focus there for a visual token change takes the user out of the interaction."
+          "targetId": "b04_9_focus_stability|b04_9_live_root",
+          "text": "The state attributes already make the focused control announce its new state, so a live region on the root reads the same change twice and adds other changes inside the widget."
         },
         {
           "kind": "omitted_dimension",
@@ -818,16 +821,16 @@
           "label": "Trigger",
           "values": [
             {
-              "valueId": "b04_9_theme_notice",
-              "text": "Announce a single message that the theme changed when the new tokens load."
+              "valueId": "b04_9_style_observer",
+              "text": "Announce when the widget's class or style changes, watched with a MutationObserver."
             },
             {
               "valueId": "b04_9_state_change_only",
               "text": "Announce user-relevant state changes and let token updates pass without a message."
             },
             {
-              "valueId": "b04_9_color_state",
-              "text": "Show selected, expanded and error through the new token colors and leave them unannounced."
+              "valueId": "b04_9_after_blur",
+              "text": "Collect state changes and announce them as one summary when the widget loses focus."
             }
           ],
           "acceptedValueIds": [
@@ -861,15 +864,15 @@
           "values": [
             {
               "valueId": "b04_9_preserve_active_control",
-              "text": "Keep focus on the widget control being used."
+              "text": "Keep focus on the widget control being used while its state changes."
             },
             {
-              "valueId": "b04_9_replay_widget",
-              "text": "Move focus to the widget root after each state change so that the new state is read as a group."
+              "valueId": "b04_9_refocus_control",
+              "text": "Call blur and then focus on the control after each state change so that it is read again."
             },
             {
-              "valueId": "b04_9_move_to_theme",
-              "text": "Move focus to the theme settings after a token update so that the user can check the result."
+              "valueId": "b04_9_live_root",
+              "text": "Put aria-live assertive on the widget root so that each change is read as a group."
             }
           ],
           "acceptedValueIds": [
@@ -962,7 +965,9 @@
       "optionId": "b04_11_scoped_status"
     },
     "constraints": [
-      "The clinic system returned 503 and creates no booking on that response."
+      "The clinic system returned 503 and creates no booking on that response.",
+      "The patient can leave the page or pick another time while a request is pending.",
+      "Other patients may take the slot in the meantime."
     ],
     "difficulty": "advanced_tradeoff",
     "feedback": {
@@ -971,7 +976,7 @@
       "details": {
         "mechanismOrProperty": "A definite outcome message such as No appointment was booked is more useful than a technical error text, and it tells the patient what to do next.",
         "scenarioApplication": "The slot stays selected in the form state, and Retry resubmits the same request without the patient repeating any choice.",
-        "boundaryOrTradeoff": "Automatic retries are safe only when the operation is idempotent; a booking POST without an idempotency key can create duplicates when a slow success follows a timeout.",
+        "boundaryOrTradeoff": "Automatic retries need a time limit and the patient's consent here, because a retry that succeeds later books a slot the patient may no longer want.",
         "errorCorrection": "A toast with a timer can vanish before a screen-reader user reaches its button, and resetting the form throws away the selection the patient already made.",
         "transfer": "Other reservation or checkout flows can reuse it: state that nothing was committed, keep the user's choice, and put the recovery next to the message."
       },
@@ -984,7 +989,7 @@
         {
           "kind": "wrong_option",
           "targetId": "b04_11_alternative_2",
-          "text": "Background retries without an idempotency key can book the slot twice, and the patient is left unsure whether anything exists."
+          "text": "An open-ended background retry can book a slot the patient has already left or replaced, and until it ends the patient cannot tell whether an appointment will exist."
         },
         {
           "kind": "wrong_option",
@@ -1111,7 +1116,9 @@
     },
     "constraints": [
       "The call can stay active when one subsystem fails.",
-      "The user presses a switch control to change the microphone."
+      "The user presses a switch control to change the microphone.",
+      "A failed switch leaves the call running on the previous microphone.",
+      "Other participants are speaking while the switch result arrives."
     ],
     "difficulty": "foundational",
     "feedback": {
@@ -1148,7 +1155,7 @@
         {
           "kind": "wrong_value",
           "targetId": "b04_13_call_focus|b04_13_assertive_status",
-          "text": "An assertive region interrupts current speech, and a device-switch result does not need that urgency while the call continues."
+          "text": "An assertive region interrupts the speech in progress, and a switch that failed while the old microphone keeps working needs no urgency."
         },
         {
           "kind": "wrong_value",
@@ -1486,7 +1493,7 @@
         "mechanismOrProperty": "A short coalescing delay turns bursts of presence changes into one message, and a second region keeps durable outcomes apart from them.",
         "scenarioApplication": "Presence updates are reported at a sensible rate for followed agents, and Saved or Sent is spoken only when the reply service confirms.",
         "boundaryOrTradeoff": "The delay trades immediacy of presence news for readability, a choice that suits ephemeral information better than delivery receipts.",
-        "errorCorrection": "Announcing every heartbeat floods speech, announcing Sent on click claims delivery before the service agrees, and describedby on the composer is read on focus, not as news.",
+        "errorCorrection": "Announcing every heartbeat floods speech, repeating the whole list buries each change, announcing Sent on click claims delivery before the service agrees, and a focus bounce or a title change either disturbs typing or goes unheard.",
         "transfer": "Chat and collaboration tools can separate ephemeral signals from confirmed outcomes in different regions."
       },
       "messages": [
@@ -1497,8 +1504,8 @@
         },
         {
           "kind": "wrong_value",
-          "targetId": "b04_17_presence_event|b04_17_label_presence",
-          "text": "A label on an agent row is read only when the row is visited, so the agent typing in the composer never hears the change."
+          "targetId": "b04_17_presence_event|b04_17_full_list",
+          "text": "Repeating the whole list at every change buries the one change in a long message and keeps the speech busy while the agent types."
         },
         {
           "kind": "wrong_value",
@@ -1512,13 +1519,13 @@
         },
         {
           "kind": "wrong_value",
-          "targetId": "b04_17_draft_focus|b04_17_describedby_presence",
-          "text": "The aria-describedby text is read when the composer receives focus, so presence changes while typing would not be announced as they happen."
+          "targetId": "b04_17_draft_focus|b04_17_focus_bounce",
+          "text": "Leaving and re-entering the composer fires blur and focus handlers, the screen reader reads the composer's name again, and keys typed during the move can be lost."
         },
         {
           "kind": "wrong_value",
-          "targetId": "b04_17_draft_focus|b04_17_focus_presence",
-          "text": "Moving focus to an agent who becomes active takes the agent out of the composer in the middle of a sentence."
+          "targetId": "b04_17_draft_focus|b04_17_title_count",
+          "text": "A change to the document title is generally not spoken while the page keeps focus, so the agent never hears the presence change."
         },
         {
           "kind": "omitted_dimension",
@@ -1554,8 +1561,8 @@
               "text": "Announce each presence change in the polite region as it arrives."
             },
             {
-              "valueId": "b04_17_label_presence",
-              "text": "Write presence into the aria-label of each agent row so that it is read when the row is visited."
+              "valueId": "b04_17_full_list",
+              "text": "Announce the full list of agents who are online each time any presence change arrives."
             }
           ],
           "acceptedValueIds": [
@@ -1588,12 +1595,12 @@
           "label": "Focus",
           "values": [
             {
-              "valueId": "b04_17_describedby_presence",
-              "text": "Keep focus in the composer and mirror presence into its aria-describedby so that it is read while the agent types."
+              "valueId": "b04_17_focus_bounce",
+              "text": "Move focus to the presence status when it changes and return focus to the composer straight after."
             },
             {
-              "valueId": "b04_17_focus_presence",
-              "text": "Move focus to an agent who becomes active so that the agent can reply to them."
+              "valueId": "b04_17_title_count",
+              "text": "Keep focus in the composer and show the online count in the document title."
             },
             {
               "valueId": "b04_17_preserve_composer",
@@ -1768,7 +1775,7 @@
         "mechanismOrProperty": "A scoped message names the subsystem that failed, such as Upload failed, and the recovery action lives next to the subsystem it repairs.",
         "scenarioApplication": "The marker field keeps focus and keeps working; the upload panel shows Retry as a labelled button that the producer can reach later.",
         "boundaryOrTradeoff": "A global blocking dialog is justified only when a shared failure interrupts every task, which is not the case for an isolated upload.",
-        "errorCorrection": "A tooltip is not a reliable accessible name for an icon button, a generic background-task message hides which subsystem broke, and a modal blocks the work in progress.",
+        "errorCorrection": "A hover tooltip built as a separate element is not an accessible name for an icon button, which needs a label of its own; a generic background-task message hides which subsystem broke, and a modal blocks the work in progress.",
         "transfer": "Independent subsystems in editors and consoles can each report their own status and recovery, leaving healthy parts untouched."
       },
       "messages": [
@@ -1780,7 +1787,7 @@
         {
           "kind": "wrong_option",
           "targetId": "b04_20_alternative_2",
-          "text": "An icon button named only by a tooltip may have no reliable accessible name, so the producer may not know that the button retries the upload."
+          "text": "A custom tooltip is a separate element shown on hover, not the button's accessible name, so a keyboard or screen-reader user reaches an icon button that has no name."
         },
         {
           "kind": "wrong_option",
@@ -1799,7 +1806,7 @@
         },
         {
           "optionId": "b04_20_alternative_2",
-          "text": "Announce the failure in a polite status and offer Retry as an icon button whose name comes from a tooltip."
+          "text": "Announce the failure in a polite status and offer Retry as a button that has an icon and no text, with its name in a custom tooltip on hover."
         },
         {
           "optionId": "b04_20_scoped_status",

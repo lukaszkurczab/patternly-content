@@ -81,7 +81,7 @@ test("nine real canonical banks are deterministic and structurally valid despite
     assert.equal(track.observed.questions, trackItems.length);
   }
   assert.equal(ids.size, first.observed.questions);
-  assert.deepEqual(first.interactionCounts, { choice_single: 15552, choice_multiple: 446, ordering: 399, complexity: 279, decision_matrix: 83 });
+  assert.deepEqual(first.interactionCounts, { choice_single: 15616, choice_multiple: 446, ordering: 341, complexity: 279, decision_matrix: 77 });
   assert.deepEqual(first.interactionCounts, countInteractions(allUnits(first).flatMap((unit) => unit.items)));
   assert.equal(first.sourceManifest.sha256, sha256(first.sourceManifest.files));
   assert.ok(!first.sourceManifest.files.some(({ file }) => [CURRENT_AUDIT_STATE_PATH, INVENTORY_REPORT_PATH].includes(file)));

@@ -15,59 +15,59 @@
       }
     },
     "constraints": [
-      "A valid collaborator message does not make its URL value trusted.",
-      "The reconnect operation must preserve the current board state even if navigation is rejected."
+      "Collaborators are signed-in users, and each reconnect message carries both board synchronization fields and the return target.",
+      "The board must still show the current drawing after a reconnect."
     ],
     "difficulty": "foundational",
     "feedback": {
       "type": "decision_matrix",
-      "reason": "State synchronization and navigation have different trust rules, so a URL rejection should not erase a valid board update.",
-      "details": "State synchronization and navigation have different trust rules, so a URL rejection should not erase a valid board update. A parsed origin and route allowlist prevents scheme/host confusion that a string prefix check misses. Rejected navigation should preserve the current board state and make the action understandable.",
+      "reason": "Board synchronization and navigation have different trust rules, so a rejected return target should not erase a valid board update, and the destination needs its own check.",
+      "details": "A parsed origin and an explicit route list catch scheme and host tricks that a text prefix or a domain-suffix check miss. A rejected target leaves the collaborator on the current board with a notice, and the synchronization fields are still applied under the collaboration protocol's own authorization.",
       "messages": [
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i101_message_state|fesd_n09_b08_i101_message_state_url_state",
-          "text": "Reconnect state: Treat the collaborator-supplied URL as synchronization state and apply it without validation. does not satisfy the scenario because state synchronization and navigation have different trust rules, so a URL rejection should not erase a valid board update"
+          "text": "Coupling the two does not satisfy the scenario because one malformed return target would discard valid edits that the collaborator was entitled to send."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i101_message_state|fesd_n09_b08_i101_message_state_drop_state",
-          "text": "Reconnect state: Discard the whole reconnect update whenever its navigation target is invalid. does not satisfy the scenario because state synchronization and navigation have different trust rules, so a URL rejection should not erase a valid board update"
+          "text": "Treating the return target as trusted state does not satisfy the scenario because authentication of the sender says nothing about whether the destination is safe to open."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "fesd_n09_b08_i101_message_state",
-          "text": "Reconnect state: this dimension is required because state synchronization and navigation have different trust rules, so a URL rejection should not erase a valid board update"
+          "text": "Reconnect state: this dimension is required because a reconnect message mixes board state with a navigation target, so the scenario needs a stated rule for how each is treated."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i101_destination_check|fesd_n09_b08_i101_destination_check_prefix",
-          "text": "Navigation destination: Accept every URL whose string begins with the application hostname. does not satisfy the scenario because a parsed origin and route allowlist prevents scheme/host confusion that a string prefix check misses"
+          "text": "A text prefix does not satisfy the scenario because a URL such as the hostname followed by an at-sign and another host passes the check while pointing elsewhere."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i101_destination_check|fesd_n09_b08_i101_destination_check_any_https",
-          "text": "Navigation destination: Allow any HTTPS destination because the transport is encrypted. does not satisfy the scenario because a parsed origin and route allowlist prevents scheme/host confusion that a string prefix check misses"
+          "text": "A suffix match does not satisfy the scenario because an attacker can register a different domain whose name ends with the same characters."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "fesd_n09_b08_i101_destination_check",
-          "text": "Navigation destination: this dimension is required because a parsed origin and route allowlist prevents scheme/host confusion that a string prefix check misses"
+          "text": "Navigation destination: this dimension is required because the return target is text from another user, so the scenario needs a stated rule for what is allowed before navigation."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i101_rejected_target|fesd_n09_b08_i101_rejected_target_open_anyway",
-          "text": "Rejected target: Open the supplied destination in a new tab to avoid losing sync. does not satisfy the scenario because rejected navigation should preserve the current board state and make the action understandable"
+          "text": "Opening the target in a new tab does not satisfy the scenario because noopener limits window references, not what the destination page can do to the user."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i101_rejected_target|fesd_n09_b08_i101_rejected_target_silent_home",
-          "text": "Rejected target: Silently redirect to an unrelated home page and discard the user context. does not satisfy the scenario because rejected navigation should preserve the current board state and make the action understandable"
+          "text": "Redirecting home without a notice does not satisfy the scenario because the collaborator loses their place and is not told that the return target was rejected."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "fesd_n09_b08_i101_rejected_target",
-          "text": "Rejected target: this dimension is required because rejected navigation should preserve the current board state and make the action understandable"
+          "text": "Rejected target: this dimension is required because some targets will be rejected, so the scenario needs a stated behavior for what the collaborator sees."
         }
       ]
     },
@@ -81,15 +81,15 @@
           "values": [
             {
               "valueId": "fesd_n09_b08_i101_message_state_accepted",
-              "text": "Apply authorized synchronization fields through the collaboration protocol, independently of navigation."
+              "text": "Apply the authorized synchronization fields through the collaboration protocol, independently of the navigation target."
             },
             {
               "valueId": "fesd_n09_b08_i101_message_state_url_state",
-              "text": "Treat the collaborator-supplied URL as synchronization state and apply it without validation."
+              "text": "Apply the synchronization fields only when the return target also passes the protocol's schema check."
             },
             {
               "valueId": "fesd_n09_b08_i101_message_state_drop_state",
-              "text": "Discard the whole reconnect update whenever its navigation target is invalid."
+              "text": "Apply the return target together with the board state, since the sender is an authenticated collaborator."
             }
           ],
           "acceptedValueIds": [
@@ -102,15 +102,15 @@
           "values": [
             {
               "valueId": "fesd_n09_b08_i101_destination_check_accepted",
-              "text": "Parse the target and allow only an approved same-origin board route before navigating."
+              "text": "Parse the target and allow an approved same-origin board route before navigating."
             },
             {
               "valueId": "fesd_n09_b08_i101_destination_check_prefix",
-              "text": "Accept every URL whose string begins with the application hostname."
+              "text": "Allow the target when its text starts with the application's hostname."
             },
             {
               "valueId": "fesd_n09_b08_i101_destination_check_any_https",
-              "text": "Allow any HTTPS destination because the transport is encrypted."
+              "text": "Allow the target when it parses as HTTPS on a host whose name ends with the application's domain."
             }
           ],
           "acceptedValueIds": [
@@ -123,15 +123,15 @@
           "values": [
             {
               "valueId": "fesd_n09_b08_i101_rejected_target_accepted",
-              "text": "Reject the unsafe destination and remain on the current board with a clear notice."
+              "text": "Reject the unapproved destination and stay on the current board with a clear notice."
             },
             {
               "valueId": "fesd_n09_b08_i101_rejected_target_open_anyway",
-              "text": "Open the supplied destination in a new tab to avoid losing sync."
+              "text": "Open the rejected destination in a new tab with noopener, so the board tab keeps its state."
             },
             {
               "valueId": "fesd_n09_b08_i101_rejected_target_silent_home",
-              "text": "Silently redirect to an unrelated home page and discard the user context."
+              "text": "Send the collaborator to the application home page without a notice and keep the board state in storage."
             }
           ],
           "acceptedValueIds": [
@@ -142,7 +142,7 @@
     },
     "mentalUnitId": "FESD-N09-B08",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A collaborator can edit a shared whiteboard and can include a “return to board” target in a reconnect message. Synchronization state is trusted by the app, but navigation input is not. Select the correct decision for each dimension.",
+    "prompt": "A collaborator can edit a shared whiteboard and can include a “return to board” target in a reconnect message. Select the correct decision for each dimension.",
     "questionId": "fesd-n09-b08-i101",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html"
@@ -155,29 +155,29 @@
       "optionId": "fesd_n09_b08_i102_quarantine"
     },
     "constraints": [
-      "The uploaded bytes are untrusted even when the filename and declared media type look acceptable.",
-      "The preview must not inherit the confidential application origin."
+      "The upload already passed a file-signature and size check.",
+      "Workspace APIs authenticate with cookies scoped to the application origin."
     ],
     "difficulty": "foundational_boundary",
     "feedback": {
       "type": "choice_single",
-      "reason": "A submitted active document remains untrusted; validation and origin isolation limit what it can do to the confidential application.",
-      "details": "File type and signature checks are useful parts of the declared pipeline, but neither makes active content safe to execute on the application origin.",
+      "reason": "An uploaded active document remains untrusted after a type check, so the preview needs a separate origin that does not inherit the confidential application's privileges.",
+      "details": "File signature and size checks are useful steps in the pipeline, but they do not make active content safe to execute on the application origin. Quarantining the upload and serving an approved preview from an isolated origin with a restrictive policy keeps scripts away from workspace cookies and APIs.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd_n09_b08_i102_inline",
-          "text": "Serving active content from the confidential application origin preserves access to that origin even when the file is placed on a separate path."
+          "text": "A content policy on a path leaves the file on the application origin, so its scripts keep the cookies and API access of the confidential workspace."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd_n09_b08_i102_mime",
-          "text": "The client-supplied media type can be forged, and keeping active bytes on the application origin exposes the confidential workspace."
+          "text": "A sandbox that allows scripts and the same origin gives the document the origin's privileges back, so it can reach the workspace APIs again."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd_n09_b08_i102_sanitize",
-          "text": "Removing visible script tags in the client does not establish that all active document features are safe to execute in the trusted workspace DOM."
+          "text": "Pattern-based stripping misses event handlers and other active features, so the document would still run in the trusted workspace DOM."
         }
       ]
     },
@@ -187,19 +187,19 @@
       "options": [
         {
           "optionId": "fesd_n09_b08_i102_quarantine",
-          "text": "Validate and quarantine the file, then serve the approved preview from an isolated origin with a restrictive content policy."
+          "text": "Quarantine the file, then serve an approved preview from a separate sandboxed origin with a restrictive content policy."
         },
         {
           "optionId": "fesd_n09_b08_i102_inline",
-          "text": "Check the file signature and size, then serve the original upload under a dedicated path on the confidential application origin and treat that path as sufficient isolation."
+          "text": "Serve the original file from a dedicated path on the application origin, with a restrictive content policy on that path."
         },
         {
           "optionId": "fesd_n09_b08_i102_mime",
-          "text": "Trust the browser-supplied Content-Type, set an attachment filename, and keep the file on the confidential origin so the preview can reuse signed-in workspace APIs."
+          "text": "Render the preview in an iframe on the application origin whose sandbox attribute allows scripts and the same origin."
         },
         {
           "optionId": "fesd_n09_b08_i102_sanitize",
-          "text": "Strip visible script tags in the client, preserve the document’s other active features, and preview it in the workspace DOM after the UI reports sanitization complete."
+          "text": "Strip script tags from the document with a regular expression, then render the result inside the workspace page."
         }
       ]
     },
@@ -224,8 +224,7 @@
       ]
     },
     "constraints": [
-      "A localized RTL lesson link includes a route and query values supplied by the lesson author.",
-      "The four elements must express actual prerequisites, not a preferred review checklist."
+      "Link labels are translated for each locale, and the route is chosen by the lesson author."
     ],
     "difficulty": "intermediate",
     "feedback": {
@@ -256,25 +255,25 @@
       "elements": [
         {
           "elementId": "fesd_n09_b08_i103_step_3",
-          "text": "Resolve the completed URL against the application origin and check its parsed route against the allowlist. Scenario: A localized RTL lesson link includes a route and query values supplied by the lesson author."
+          "text": "Resolve the completed URL against the application origin and check its parsed route against the allowlist."
         },
         {
           "elementId": "fesd_n09_b08_i103_step_1",
-          "text": "Represent the intended destination as an approved route identifier, separate from its localized label. Scenario: A localized RTL lesson link includes a route and query values supplied by the lesson author."
+          "text": "Represent the intended destination as an approved route identifier, separate from its localized label."
         },
         {
           "elementId": "fesd_n09_b08_i103_step_4",
-          "text": "Render the validated link with correct RTL direction and text isolation. Scenario: A localized RTL lesson link includes a route and query values supplied by the lesson author."
+          "text": "Render the validated link with correct RTL direction and text isolation."
         },
         {
           "elementId": "fesd_n09_b08_i103_step_2",
-          "text": "Encode each untrusted route parameter as a URL component. Scenario: A localized RTL lesson link includes a route and query values supplied by the lesson author."
+          "text": "Encode each untrusted route parameter as a URL component."
         }
       ]
     },
     "mentalUnitId": "FESD-N09-B08",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A localized RTL lesson link includes a route and query values supplied by the lesson author. Order the security decisions so each step has the evidence and precondition it needs.",
+    "prompt": "A localized RTL lesson link includes a route and query values supplied by the lesson author. Order the steps that build the link and show it.",
     "questionId": "fesd-n09-b08-i103",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html"
@@ -292,8 +291,7 @@
       ]
     },
     "constraints": [
-      "A submitted document is visible in the upload queue before its scanning and type checks finish.",
-      "The four elements must express actual prerequisites, not a preferred review checklist."
+      "Uploads come from signed-in users and can be large."
     ],
     "difficulty": "intermediate_transfer",
     "feedback": {
@@ -324,25 +322,25 @@
       "elements": [
         {
           "elementId": "fesd_n09_b08_i104_step_3",
-          "text": "Authorize the requested access and move only a validated file to non-executable storage. Scenario: A submitted document is visible in the upload queue before its scanning and type checks finish."
+          "text": "Authorize the requested access and move only a validated file to non-executable storage."
         },
         {
           "elementId": "fesd_n09_b08_i104_step_1",
-          "text": "Receive the upload into a non-public quarantine location. Scenario: A submitted document is visible in the upload queue before its scanning and type checks finish."
+          "text": "Receive the upload into a non-public quarantine location."
         },
         {
           "elementId": "fesd_n09_b08_i104_step_4",
-          "text": "Serve the file or isolated preview only after the full validation decision succeeds. Scenario: A submitted document is visible in the upload queue before its scanning and type checks finish."
+          "text": "Serve the file or isolated preview only after the full validation decision succeeds."
         },
         {
           "elementId": "fesd_n09_b08_i104_step_2",
-          "text": "Check size, allowlisted extension, detected content/signature, and scan outcome. Scenario: A submitted document is visible in the upload queue before its scanning and type checks finish."
+          "text": "Check size, allowlisted extension, detected content/signature, and scan outcome."
         }
       ]
     },
     "mentalUnitId": "FESD-N09-B08",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A submitted document is visible in the upload queue before its scanning and type checks finish. Order the security decisions so each step has the evidence and precondition it needs.",
+    "prompt": "A submitted document is visible in the upload queue before its scanning and type checks finish. Order the steps from receiving the file to serving it.",
     "questionId": "fesd-n09-b08-i104",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html"
@@ -365,59 +363,59 @@
       }
     },
     "constraints": [
-      "The return parameter can be edited by anyone who receives the shared URL.",
-      "Playback metadata and redirect destination are separate inputs."
+      "Anyone who receives a shared link can edit the return parameter before opening it.",
+      "The first version of the link was created by a partner that the team trusts."
     ],
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "type": "decision_matrix",
-      "reason": "Shared URL parameters remain attacker-controlled even if the original partner is trusted.",
-      "details": "Shared URL parameters remain attacker-controlled even if the original partner is trusted. A parsed, explicit route allowlist is narrower than suffix matching or an HTTPS-only check. A safe local fallback preserves the lesson and prevents an invalid external redirect.",
+      "reason": "Shared URL parameters stay attacker-controlled even when the first link came from a trusted partner, so the return route needs its own check.",
+      "details": "A parsed value matched against an explicit same-origin list of course paths is narrower than a suffix match, a leading-slash pattern, or a bare origin comparison. When validation fails, the player stays on its approved route with a safe fallback, which preserves the lesson and avoids an external redirect.",
       "messages": [
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i105_return_input|fesd_n09_b08_i105_return_input_partner_trust",
-          "text": "Return parameter: Trust the partner that created the first link and skip validation. does not satisfy the scenario because shared URL parameters remain attacker-controlled even if the original partner is trusted"
+          "text": "A partner list does not satisfy the scenario because the identifier travels in the same editable link, so a forwarded or edited link keeps the trusted label."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i105_return_input|fesd_n09_b08_i105_return_input_metadata",
-          "text": "Return parameter: Treat the return destination as ordinary playback metadata. does not satisfy the scenario because shared URL parameters remain attacker-controlled even if the original partner is trusted"
+          "text": "A leading-slash pattern does not satisfy the scenario because values such as a double slash are read by browsers as a different host."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "fesd_n09_b08_i105_return_input",
-          "text": "Return parameter: this dimension is required because shared URL parameters remain attacker-controlled even if the original partner is trusted"
+          "text": "Return parameter: this dimension is required because the return value travels in a link that others can edit, so the scenario needs a stated rule for how it is treated."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i105_route_policy|fesd_n09_b08_i105_route_policy_host_suffix",
-          "text": "Allowed route: Accept any host whose name ends with the application domain. does not satisfy the scenario because a parsed, explicit route allowlist is narrower than suffix matching or an HTTPS-only check"
+          "text": "A suffix rule does not satisfy the scenario because a registered domain that happens to end with the same characters would be accepted as a course host."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i105_route_policy|fesd_n09_b08_i105_route_policy_https_only",
-          "text": "Allowed route: Accept every HTTPS URL as a safe return target. does not satisfy the scenario because a parsed, explicit route allowlist is narrower than suffix matching or an HTTPS-only check"
+          "text": "An origin match alone does not satisfy the scenario because paths on the same origin, such as account pages, are not approved places to land after playback."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "fesd_n09_b08_i105_route_policy",
-          "text": "Allowed route: this dimension is required because a parsed, explicit route allowlist is narrower than suffix matching or an HTTPS-only check"
+          "text": "Allowed route: this dimension is required because the return route decides where the learner lands, so the scenario needs a stated rule for which routes are allowed."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i105_invalid_return|fesd_n09_b08_i105_invalid_return_external_fallback",
-          "text": "Rejected return: Send invalid targets to an arbitrary external fallback supplied in the link. does not satisfy the scenario because a safe local fallback preserves the lesson and prevents an invalid external redirect"
+          "text": "A fallback taken from the link does not satisfy the scenario because it is another value the sender of the link controls."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i105_invalid_return|fesd_n09_b08_i105_invalid_return_drop_lesson",
-          "text": "Rejected return: Discard the lesson state when the return path is rejected. does not satisfy the scenario because a safe local fallback preserves the lesson and prevents an invalid external redirect"
+          "text": "Clearing progress does not satisfy the scenario because the learner loses playback state that the validation failure had no reason to touch."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "fesd_n09_b08_i105_invalid_return",
-          "text": "Rejected return: this dimension is required because a safe local fallback preserves the lesson and prevents an invalid external redirect"
+          "text": "Rejected return: this dimension is required because some return values will fail validation, so the scenario needs a stated behavior for the learner."
         }
       ]
     },
@@ -431,15 +429,15 @@
           "values": [
             {
               "valueId": "fesd_n09_b08_i105_return_input_accepted",
-              "text": "Treat the return URL as untrusted input and parse it before use."
+              "text": "Treat the return value as untrusted input and parse it before using it."
             },
             {
               "valueId": "fesd_n09_b08_i105_return_input_partner_trust",
-              "text": "Trust the partner that created the first link and skip validation."
+              "text": "Accept the value when the link's partner identifier is on the trusted list."
             },
             {
               "valueId": "fesd_n09_b08_i105_return_input_metadata",
-              "text": "Treat the return destination as ordinary playback metadata."
+              "text": "Validate the value with a regular expression that requires a leading slash."
             }
           ],
           "acceptedValueIds": [
@@ -452,15 +450,15 @@
           "values": [
             {
               "valueId": "fesd_n09_b08_i105_route_policy_accepted",
-              "text": "Resolve the route against an explicit same-origin course-path allowlist."
+              "text": "Resolve the route against an explicit same-origin list of course paths."
             },
             {
               "valueId": "fesd_n09_b08_i105_route_policy_host_suffix",
-              "text": "Accept any host whose name ends with the application domain."
+              "text": "Accept hosts whose name ends with the application's domain."
             },
             {
               "valueId": "fesd_n09_b08_i105_route_policy_https_only",
-              "text": "Accept every HTTPS URL as a safe return target."
+              "text": "Accept a value when its origin equals the application origin, whatever the path."
             }
           ],
           "acceptedValueIds": [
@@ -477,11 +475,11 @@
             },
             {
               "valueId": "fesd_n09_b08_i105_invalid_return_external_fallback",
-              "text": "Send invalid targets to an arbitrary external fallback supplied in the link."
+              "text": "Send the learner to a fallback URL stored in the link's own fallback parameter."
             },
             {
               "valueId": "fesd_n09_b08_i105_invalid_return_drop_lesson",
-              "text": "Discard the lesson state when the return path is rejected."
+              "text": "Send the learner to the course catalog and clear the lesson progress for that session."
             }
           ],
           "acceptedValueIds": [
@@ -492,7 +490,7 @@
     },
     "mentalUnitId": "FESD-N09-B08",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A lesson player shares links with a return parameter. The player may return only to approved course routes after playback, even when the link came from a trusted partner. Select the correct decision for each dimension.",
+    "prompt": "A lesson player shares links with a return parameter, and the player sends the learner to that route after playback. Select the correct decision for each dimension.",
     "questionId": "fesd-n09-b08-i105",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html"
@@ -505,29 +503,29 @@
       "optionId": "fesd_n09_b08_i106_frame"
     },
     "constraints": [
-      "The protected page response controls who may frame that page.",
-      "Publishing remains authorized by the server on every publish request."
+      "Approval requests are authenticated with the editor's session cookie.",
+      "The preview page is served by the team's own application."
     ],
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "An enforced frame-ancestors policy on the protected response prevents an unapproved ancestor from embedding it.",
-      "details": "A meta-only frame-ancestors policy does not enforce this control. Keep server-side publish authorization because anti-framing does not authorize a transaction.",
+      "reason": "An enforced frame-ancestors policy on the protected response stops an unapproved ancestor from embedding it, and publishing still needs its own server-side authorization.",
+      "details": "Framing is controlled by the response of the page being embedded, delivered as a Content-Security-Policy header. A meta element, a frame-busting script, and the obsolete ALLOW-FROM value are each unreliable here. Anti-framing does not authorize a transaction, so the publish request keeps its own server-side check.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd_n09_b08_i106_meta",
-          "text": "The frame-ancestors directive is enforced from a CSP response header; a meta element, including one on the parent, does not protect the target response."
+          "text": "The frame-ancestors directive is not honored from a meta element, and a rule on the parent cannot protect the response that the other site embeds."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd_n09_b08_i106_client",
-          "text": "A client-side visibility check is bypassable and cannot replace the server’s authorization decision for publishing."
+          "text": "A script runs after the framed page has loaded and can be blocked by sandboxed frames, so it does not stop another site from displaying the page."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd_n09_b08_i106_keyboard",
-          "text": "Keyboard and screen-reader quality does not prevent another site from framing and visually deceiving the user."
+          "text": "ALLOW-FROM is obsolete and ignored by current browsers, so it does not restrict which sites can embed the preview and leaves the page frameable."
         }
       ]
     },
@@ -537,25 +535,25 @@
       "options": [
         {
           "optionId": "fesd_n09_b08_i106_frame",
-          "text": "Return an enforced Content-Security-Policy response header with frame-ancestors 'none' on the protected publishing page."
+          "text": "Send an enforced Content-Security-Policy header with frame-ancestors 'none' on the preview response, and keep server authorization on every publish request."
         },
         {
           "optionId": "fesd_n09_b08_i106_meta",
-          "text": "Add frame-ancestors none to a meta element in the protected page and repeat it in the parent document, so either document can enforce the same framing restriction."
+          "text": "Put frame-ancestors in a meta element on the preview page and repeat it in the parent document, so either document can enforce the restriction."
         },
         {
           "optionId": "fesd_n09_b08_i106_client",
-          "text": "Hide the approval button when window.top differs, close the embedded view, and let that client-side check stand in for the server authorization on a publish request."
+          "text": "Run a frame-busting script that compares window.top with window.self and navigates the top window to the preview address when framed."
         },
         {
           "optionId": "fesd_n09_b08_i106_keyboard",
-          "text": "Run keyboard, focus and screen-reader tests on the preview; if the approval controls remain usable, assume the page cannot be framed deceptively."
+          "text": "Set X-Frame-Options to ALLOW-FROM with the editor domain, so just that site can embed the preview and the browser enforces it."
         }
       ]
     },
     "mentalUnitId": "FESD-N09-B08",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A publishing preview contains an approval button and must not be embedded by an untrusted site. Which response policy addresses hostile framing while preserving the actual authorization check?",
+    "prompt": "A publishing preview contains an approval button, and other sites should not be able to embed it. Which response policy addresses hostile framing while the server still authorizes each publish request?",
     "questionId": "fesd-n09-b08-i106",
     "sourceRefs": [
       "https://www.w3.org/TR/CSP3/",
@@ -574,8 +572,7 @@
       ]
     },
     "constraints": [
-      "A trusted notification channel delivers a message with a destination URL supplied by another user.",
-      "The four elements must express actual prerequisites, not a preferred review checklist."
+      "Notification payloads include a free-text field and a destination URL written by the sender."
     ],
     "difficulty": "foundational",
     "feedback": {
@@ -606,25 +603,25 @@
       "elements": [
         {
           "elementId": "fesd_n09_b08_i107_step_3",
-          "text": "Parse it and allow only the approved internal notification routes. Scenario: A trusted notification channel delivers a message with a destination URL supplied by another user."
+          "text": "Parse it and allow only the approved internal notification routes."
         },
         {
           "elementId": "fesd_n09_b08_i107_step_1",
-          "text": "Validate the notification sender and message schema for the expected event. Scenario: A trusted notification channel delivers a message with a destination URL supplied by another user."
+          "text": "Validate the notification sender and message schema for the expected event."
         },
         {
           "elementId": "fesd_n09_b08_i107_step_4",
-          "text": "Open the accepted route and explain or discard an unapproved destination without losing the notification. Scenario: A trusted notification channel delivers a message with a destination URL supplied by another user."
+          "text": "Open the accepted route and explain or discard an unapproved destination without losing the notification."
         },
         {
           "elementId": "fesd_n09_b08_i107_step_2",
-          "text": "Extract the destination URL as untrusted data rather than trusted channel metadata. Scenario: A trusted notification channel delivers a message with a destination URL supplied by another user."
+          "text": "Extract the destination URL as untrusted data rather than trusted channel metadata."
         }
       ]
     },
     "mentalUnitId": "FESD-N09-B08",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A trusted notification channel delivers a message with a destination URL supplied by another user. Order the security decisions so each step has the evidence and precondition it needs.",
+    "prompt": "A trusted notification channel delivers a message with a destination URL written by another user. Order the steps from receiving the message to opening the destination.",
     "questionId": "fesd-n09-b08-i107",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html"
@@ -637,29 +634,29 @@
       "optionId": "fesd-n09-b08-i108_separate_frame_policies"
     },
     "constraints": [
-      "The protected page and the help widget are different resources with different embedding requirements.",
-      "The protected page’s framing rule must be enforced by the browser."
+      "The personalized page and the help widget are separate URLs served by the same application.",
+      "The partner's site runs on its own origin."
     ],
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "type": "choice_single",
-      "reason": "Enforce a restrictive frame-ancestors policy on the protected page response and configure the help widget’s partner allowance independently.",
-      "details": "The widget’s embedding exception does not weaken the protected page’s policy. The browser evaluates framing policy for the resource being embedded, so the page and widget need policies that match their separate contracts.",
+      "reason": "Each response carries its own framing policy, so the personalized page can deny every parent while the widget response names the partner.",
+      "details": "The browser evaluates the framing policy delivered with the resource being embedded. Because the page and the widget are separate responses, the widget's exception for the partner does not loosen the personalized page. CORS and login checks govern other behavior and cannot stand in for frame-ancestors.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b08-i108_shared_partner_allow",
-          "text": "The widget’s approved embed relationship does not authorize the partner to frame the separate page that contains personalized data."
+          "text": "A shared rule lets the partner frame the personalized page too, and the referrer can be missing or spoofed, so it is not a dependable guard."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b08-i108_meta_frame_policy",
-          "text": "The frame-ancestors directive is enforced through the protected response policy; a meta element does not establish that ancestor restriction."
+          "text": "CORS controls which origins may read responses, not which sites may display a page in a frame, so the partner could not embed the widget this way."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b08-i108_report_only_test",
-          "text": "Report-Only reports policy violations but does not enforce a block on the protected page."
+          "text": "A login check does not stop a framing site from showing the signed-in page to a user, so the personalized page still needs its own framing policy."
         }
       ]
     },
@@ -669,25 +666,25 @@
       "options": [
         {
           "optionId": "fesd-n09-b08-i108_separate_frame_policies",
-          "text": "Send an enforced frame-ancestors policy that denies unapproved parents on the protected page, and separately allow the named partner for the help-widget resource."
+          "text": "Send frame-ancestors 'none' on the personalized page response and a frame-ancestors rule naming the partner on the help widget response."
         },
         {
           "optionId": "fesd-n09-b08-i108_shared_partner_allow",
-          "text": "Allow the partner as an ancestor of the protected page too, so the help widget and personalized page share one convenient framing policy."
+          "text": "Send one frame-ancestors rule naming the partner on the whole application, and hide personalized fields when the referrer is not the partner's site."
         },
         {
           "optionId": "fesd-n09-b08-i108_meta_frame_policy",
-          "text": "Put the protected page’s frame-ancestors rule in a meta element and treat it as equivalent to an enforced response header."
+          "text": "Send X-Frame-Options SAMEORIGIN on the whole application and add the partner's origin to the CORS allow list for the widget."
         },
         {
           "optionId": "fesd-n09-b08-i108_report_only_test",
-          "text": "Use a Report-Only framing policy on the protected page and count the absence of a browser block as enforcement."
+          "text": "Send a frame-ancestors rule on the widget naming the partner and rely on the personalized page's login check to protect it."
         }
       ]
     },
     "mentalUnitId": "FESD-N09-B08",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A protected personalized page must not be embedded by arbitrary sites, while one separate help widget may be embedded by a partner. Which policy design enforces both requirements?",
+    "prompt": "A protected personalized page must not be embedded by arbitrary sites, while one separate help widget page may be embedded by a partner. Which policy design meets both needs?",
     "questionId": "fesd-n09-b08-i108",
     "sourceRefs": [
       "https://www.w3.org/TR/CSP3/",
@@ -711,59 +708,59 @@
       }
     },
     "constraints": [
-      "Event ordering is determined by timestamps and synchronization state.",
-      "A details URL supplied with an event is an independent navigation target."
+      "Events arrive from a sync API with timestamps and sequence numbers.",
+      "The details URL is written by whoever created the event."
     ],
     "difficulty": "intermediate",
     "feedback": {
       "type": "decision_matrix",
-      "reason": "Ordering and link trust are independent: sequence fields determine order, while destination policy governs navigation.",
-      "details": "Ordering and link trust are independent: sequence fields determine order, while destination policy governs navigation. A specific route allowlist prevents arbitrary redirects even when the event API itself is trusted. Preserve valid event data while preventing the unsafe link from navigating.",
+      "reason": "Ordering and link trust are independent: sequence fields decide the order, and a destination policy decides navigation.",
+      "details": "Sequence and time metadata give a stable order even when synchronization changes the batch. A parsed route allowlist prevents arbitrary redirects even when the event API itself is trusted, and an unsafe link is disabled or explained while the valid event stays on the calendar.",
       "messages": [
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i109_event_order|fesd_n09_b08_i109_event_order_url_order",
-          "text": "Event order: Use URL text to determine event order. does not satisfy the scenario because ordering and link trust are independent: sequence fields determine order, while destination policy governs navigation"
+          "text": "Ordering by response time does not satisfy the scenario because a re-sync can deliver an older event after a newer one."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i109_event_order|fesd_n09_b08_i109_event_order_host_order",
-          "text": "Event order: Sort by provider hostname and assume this also validates the event destination. does not satisfy the scenario because ordering and link trust are independent: sequence fields determine order, while destination policy governs navigation"
+          "text": "Arrival position does not satisfy the scenario because batches can be reordered or split, so it does not reflect when the events occur."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "fesd_n09_b08_i109_event_order",
-          "text": "Event order: this dimension is required because ordering and link trust are independent: sequence fields determine order, while destination policy governs navigation"
+          "text": "Event order: this dimension is required because synchronization can reshuffle events, so the scenario needs a stated rule for what decides the order."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i109_event_target|fesd_n09_b08_i109_event_target_raw_url",
-          "text": "Details destination: Navigate to the event URL exactly as received. does not satisfy the scenario because a specific route allowlist prevents arbitrary redirects even when the event API itself is trusted"
+          "text": "A scheme check does not satisfy the scenario because it accepts every HTTPS host, including pages that mimic the calendar."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i109_event_target|fesd_n09_b08_i109_event_target_https",
-          "text": "Details destination: Allow all HTTPS URLs because the event arrived through the calendar API. does not satisfy the scenario because a specific route allowlist prevents arbitrary redirects even when the event API itself is trusted"
+          "text": "An organizer's domain does not satisfy the scenario because the organizer is whoever created the event, so the destination is still chosen by an outsider."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "fesd_n09_b08_i109_event_target",
-          "text": "Details destination: this dimension is required because a specific route allowlist prevents arbitrary redirects even when the event API itself is trusted"
+          "text": "Details destination: this dimension is required because the details URL is written by event creators, so the scenario needs a stated rule for which destinations are opened."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i109_bad_target|fesd_n09_b08_i109_bad_target_drop_event",
-          "text": "Invalid destination: Drop an otherwise valid event when only its details URL is invalid. does not satisfy the scenario because preserve valid event data while preventing the unsafe link from navigating"
+          "text": "Hiding the event does not satisfy the scenario because a valid meeting disappears from the calendar over a problem with only its link."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i109_bad_target|fesd_n09_b08_i109_bad_target_open_new",
-          "text": "Invalid destination: Open an invalid target in a new tab to isolate its risk. does not satisfy the scenario because preserve valid event data while preventing the unsafe link from navigating"
+          "text": "A new tab with noopener does not satisfy the scenario because the user still lands on an unapproved destination and the navigation still happens."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "fesd_n09_b08_i109_bad_target",
-          "text": "Invalid destination: this dimension is required because preserve valid event data while preventing the unsafe link from navigating"
+          "text": "Invalid destination: this dimension is required because some details URLs will be rejected, so the scenario needs a stated behavior for the event itself."
         }
       ]
     },
@@ -777,15 +774,15 @@
           "values": [
             {
               "valueId": "fesd_n09_b08_i109_event_order_accepted",
-              "text": "Order events from validated event time and sequence metadata, not from the navigation URL."
+              "text": "Order events from validated event time and sequence metadata, not from the details URL."
             },
             {
               "valueId": "fesd_n09_b08_i109_event_order_url_order",
-              "text": "Use URL text to determine event order."
+              "text": "Order events by the time of the sync response that last contained them."
             },
             {
               "valueId": "fesd_n09_b08_i109_event_order_host_order",
-              "text": "Sort by provider hostname and assume this also validates the event destination."
+              "text": "Order events by their position in the sync batch as it arrived."
             }
           ],
           "acceptedValueIds": [
@@ -802,11 +799,11 @@
             },
             {
               "valueId": "fesd_n09_b08_i109_event_target_raw_url",
-              "text": "Navigate to the event URL exactly as received."
+              "text": "Navigate to the event URL after checking that it starts with https://."
             },
             {
               "valueId": "fesd_n09_b08_i109_event_target_https",
-              "text": "Allow all HTTPS URLs because the event arrived through the calendar API."
+              "text": "Navigate when the URL's host belongs to the event organizer's own domain."
             }
           ],
           "acceptedValueIds": [
@@ -823,11 +820,11 @@
             },
             {
               "valueId": "fesd_n09_b08_i109_bad_target_drop_event",
-              "text": "Drop an otherwise valid event when only its details URL is invalid."
+              "text": "Hide the whole event until the organizer corrects the URL."
             },
             {
               "valueId": "fesd_n09_b08_i109_bad_target_open_new",
-              "text": "Open an invalid target in a new tab to isolate its risk."
+              "text": "Open the details link in a new tab with noopener, so the calendar stays untouched."
             }
           ],
           "acceptedValueIds": [
@@ -838,7 +835,7 @@
     },
     "mentalUnitId": "FESD-N09-B08",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A calendar app displays events in an order that may change during synchronization. Each event may also provide a “view details” URL. Select the correct decision for each dimension.",
+    "prompt": "A calendar app shows events whose order can change during synchronization, and each event can carry a “view details” URL. Select the correct decision for each dimension.",
     "questionId": "fesd-n09-b08-i109",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html"
@@ -851,29 +848,29 @@
       "optionId": "fesd_n09_b08_i110_frame"
     },
     "constraints": [
-      "The policy must be enforced by the protected page response.",
-      "Payout approval still requires server-side authorization."
+      "Approval requests are authenticated with the approver's session cookie and role.",
+      "Approvers sometimes open the page from links inside other web applications."
     ],
     "difficulty": "intermediate_transfer",
     "feedback": {
       "type": "choice_single",
-      "reason": "The policy on the protected response restricts which ancestors may embed that resource.",
-      "details": "Putting frame-ancestors in a meta element does not provide this enforcement. Keep server-side payout authorization: preventing framing is not permission to approve a transaction.",
+      "reason": "The policy on the protected response restricts which ancestors may embed that page, which is what frame-ancestors expresses.",
+      "details": "Anti-framing is a property of the response being embedded. Cookie attributes, opener policies, and request tokens address other attacks and leave the page frameable. Server-side authorization still decides who may approve a payout, but it does not prevent a user from being tricked into clicking inside a framed page.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd_n09_b08_i110_meta",
-          "text": "A meta-only frame-ancestors directive is not enforced; the browser needs the policy in the protected resource’s response header."
+          "text": "SameSite changes which cookies a cross-site frame sends, but the page can still be framed and displayed, and links from other sites would break the session."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd_n09_b08_i110_keyboard",
-          "text": "Keyboard testing checks operability and does not restrict which origins can embed the payout page."
+          "text": "The opener policy separates browsing context groups for windows, and it does not decide which sites may embed the page in a frame."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd_n09_b08_i110_auth",
-          "text": "Server authorization prevents unauthorized payouts but does not stop hostile framing or protect the user from deceptive presentation."
+          "text": "The framed page is the real page and carries its own token, so a clickjacked click still submits a valid request that the token cannot tell apart."
         }
       ]
     },
@@ -883,25 +880,25 @@
       "options": [
         {
           "optionId": "fesd_n09_b08_i110_frame",
-          "text": "Return an enforced Content-Security-Policy response header with frame-ancestors 'none'."
+          "text": "Send an enforced Content-Security-Policy header with frame-ancestors 'none' on that page's response."
         },
         {
           "optionId": "fesd_n09_b08_i110_meta",
-          "text": "Put frame-ancestors 'none' in a meta element; it has the same enforcement as a response header."
+          "text": "Set the session cookie to SameSite=Strict, so a cross-site frame loads the page without the approver's session."
         },
         {
           "optionId": "fesd_n09_b08_i110_keyboard",
-          "text": "Rely on keyboard testing to show that the approval control is not vulnerable to framing."
+          "text": "Add a Cross-Origin-Opener-Policy header with same-origin, so other origins lose their references to the page."
         },
         {
           "optionId": "fesd_n09_b08_i110_auth",
-          "text": "Keep the framing policy absent and treat an authenticated approval request as proof the page was not clickjacked."
+          "text": "Require a one-time confirmation token on each approval request, so a framed copy lacks the permission to approve."
         }
       ]
     },
     "mentalUnitId": "FESD-N09-B08",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A payout-approval page must never be embedded by another site. For the browsers in this scenario, which response policy directly prevents hostile framing of that page?",
+    "prompt": "A payout-approval page must not be embedded by another site. For the browsers in this scenario, which response policy directly prevents hostile framing of that page?",
     "questionId": "fesd-n09-b08-i110",
     "sourceRefs": [
       "https://www.w3.org/TR/CSP3/",
@@ -915,29 +912,29 @@
       "optionId": "fesd-n09-b08-i111_resolve_and_allowlist"
     },
     "constraints": [
-      "The result URL and redirect parameter are untrusted input.",
-      "The selected result can be resolved through a trusted search record."
+      "Results come from user-submitted listings whose URLs are written by the listing owners.",
+      "Each result has an identifier in the search index."
     ],
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "type": "choice_single",
-      "reason": "Resolve the selected result from its trusted identifier, validate any return route independently, and never treat the raw result URL as an authorized redirect.",
-      "details": "A trusted search record establishes the result destination; the separate return route still needs its own same-origin or allowlist check. Encoding or adding a scheme check to an attacker-supplied full URL does not authorize its destination.",
+      "reason": "Resolve the selected result from its identifier, validate any return route separately, and treat the raw result URL as untrusted input rather than as redirect authority.",
+      "details": "The search index establishes the real destination of a result, and any internal return route gets its own same-origin or allowlist check. Encoding, trimming the query, or comparing a text prefix of an attacker-written URL does not authorize the host it names.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b08-i111_encode_raw_url",
-          "text": "Encoding changes representation but does not authorize the destination; the attacker-controlled result URL can still point off site."
+          "text": "Encoding changes the representation but not the destination, so a listing owner's off-site URL still decodes to the same off-site address."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b08-i111_https_any_host",
-          "text": "HTTPS authenticates the destination host but does not make an arbitrary external host an approved redirect target."
+          "text": "Trimming the query still leaves the host chosen by the listing owner, so the redirect can still point to an attacker's site."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b08-i111_prefix_check",
-          "text": "A textual prefix can be spoofed with userinfo or a lookalike host; parse the URL and compare its normalized origin with the allowlist."
+          "text": "A text prefix can be spoofed with userinfo or a lookalike host, so it does not establish that the destination is the application."
         }
       ]
     },
@@ -947,25 +944,25 @@
       "options": [
         {
           "optionId": "fesd-n09-b08-i111_resolve_and_allowlist",
-          "text": "Resolve the selected result by its trusted identifier, parse and allowlist any internal return route separately, and reject the raw result URL as redirect authority."
+          "text": "Resolve the clicked result by its index identifier, and redirect only to a route that passes an origin allowlist."
         },
         {
           "optionId": "fesd-n09-b08-i111_encode_raw_url",
-          "text": "URL-encode the supplied result URL and redirect to it, treating encoding as proof that it is an internal destination."
+          "text": "URL-encode the result URL before placing it in the redirect parameter, then redirect to the decoded value."
         },
         {
           "optionId": "fesd-n09-b08-i111_https_any_host",
-          "text": "Allow any HTTPS destination because TLS protects the user even when the search result controls the redirect host."
+          "text": "Strip the query string and fragment from the result URL, then redirect to the remaining scheme, host, and path."
         },
         {
           "optionId": "fesd-n09-b08-i111_prefix_check",
-          "text": "Accept destinations whose text begins with the application hostname, without parsing the URL authority or resolving the result record."
+          "text": "Redirect when the result URL starts with the application's hostname, comparing the text without resolving the result record."
         }
       ]
     },
     "mentalUnitId": "FESD-N09-B08",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A search result includes a raw result URL that the application currently forwards as a redirect parameter. Which redirect contract prevents attacker-controlled destinations while preserving the selected result?",
+    "prompt": "A search result list forwards each result's raw URL as a redirect parameter after logging the click. Which redirect contract blocks attacker-chosen destinations and keeps the selected result?",
     "questionId": "fesd-n09-b08-i111",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html"
@@ -983,8 +980,7 @@
       ]
     },
     "constraints": [
-      "A map provider returns a navigation link for a selected location; smooth map rendering is also an acceptance requirement.",
-      "The four elements must express actual prerequisites, not a preferred review checklist."
+      "The location identity and the provider link come back in the same response."
     ],
     "difficulty": "advanced_failure",
     "feedback": {
@@ -1015,25 +1011,25 @@
       "elements": [
         {
           "elementId": "fesd_n09_b08_i112_step_3",
-          "text": "Open an approved destination with a safe external-window relationship when leaving the app. Scenario: A map provider returns a navigation link for a selected location; smooth map rendering is also an acceptance requirement."
+          "text": "Open an approved destination with a safe external-window relationship when leaving the app."
         },
         {
           "elementId": "fesd_n09_b08_i112_step_1",
-          "text": "Receive the location identity and provider link as separate fields. Scenario: A map provider returns a navigation link for a selected location; smooth map rendering is also an acceptance requirement."
+          "text": "Receive the location identity and provider link as separate fields."
         },
         {
           "elementId": "fesd_n09_b08_i112_step_4",
-          "text": "After the navigation attempt, record map-rendering performance separately without treating smooth rendering as destination approval. Scenario: A map provider returns a navigation link for a selected location; smooth map rendering is also an acceptance requirement."
+          "text": "After the navigation attempt, record map-rendering performance separately without treating smooth rendering as destination approval."
         },
         {
           "elementId": "fesd_n09_b08_i112_step_2",
-          "text": "Parse the provider link and confirm its scheme, origin, and route are on the approved navigation list. Scenario: A map provider returns a navigation link for a selected location; smooth map rendering is also an acceptance requirement."
+          "text": "Parse the provider link and confirm its scheme, origin, and route are on the approved navigation list."
         }
       ]
     },
     "mentalUnitId": "FESD-N09-B08",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A map provider returns a navigation link for a selected location; smooth map rendering is also an acceptance requirement. Order the security decisions so each step has the evidence and precondition it needs.",
+    "prompt": "A map provider returns a navigation link for a selected location, and smooth map rendering is also an acceptance requirement. Order the steps from receiving the link to recording the outcome.",
     "questionId": "fesd-n09-b08-i112",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html"
@@ -1056,59 +1052,59 @@
       }
     },
     "constraints": [
-      "The widget is allowed only on a specific partner origin.",
-      "The protected host response is responsible for restricting who may frame it."
+      "The widget is served from its own origin and the partner's site runs on another origin.",
+      "Host pages carry approval controls for signed-in staff."
     ],
     "difficulty": "foundational",
     "feedback": {
       "type": "decision_matrix",
-      "reason": "The protected host response must carry the enforced policy that controls its ancestors.",
-      "details": "The protected host response must carry the enforced policy that controls its ancestors. The widget and host have different framing requirements and should have distinct policies. Report-only records violations but does not enforce; framing protection also does not replace host authorization.",
+      "reason": "The host response needs its own enforced frame-ancestors policy, and the widget response needs a separate one naming its two approved parents.",
+      "details": "Framing policy is delivered with the response being embedded, so the host and the widget each need their own. Naming the partner in the host's rule would let the partner frame the host. If the widget's policy rejects a context, the widget stays blocked and the host keeps its controls, and report-only mode is a rollout aid rather than enforcement.",
       "messages": [
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i113_host_framing|fesd_n09_b08_i113_host_framing_parent_policy",
-          "text": "Host application framing: Put a frame policy on the parent document and assume it protects the host response. does not satisfy the scenario because the protected host response must carry the enforced policy that controls its ancestors"
+          "text": "A policy on the widget response does not satisfy the scenario because the host application is a different response, and its own headers decide who can frame it."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i113_host_framing|fesd_n09_b08_i113_host_framing_meta_policy",
-          "text": "Host application framing: Use a meta frame-ancestors element on the host application. does not satisfy the scenario because the protected host response must carry the enforced policy that controls its ancestors"
+          "text": "Sandbox attributes restrict the widget inside the host and have no effect on whether another site can embed the host itself, so this does not satisfy the scenario because the host stays frameable."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "fesd_n09_b08_i113_host_framing",
-          "text": "Host application framing: this dimension is required because the protected host response must carry the enforced policy that controls its ancestors"
+          "text": "Host application framing: this dimension is required because other sites could frame the host and its approval controls, so the scenario needs a stated rule for the host response."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i113_widget_allowlist|fesd_n09_b08_i113_widget_allowlist_host_open",
-          "text": "Widget embedding: Allow every origin to frame the host so the widget can work. does not satisfy the scenario because the widget and host have different framing requirements and should have distinct policies"
+          "text": "Changing the host's rule does not satisfy the scenario because it lets the partner frame the host and its approval controls, and says nothing about the widget response."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i113_widget_allowlist|fesd_n09_b08_i113_widget_allowlist_none_widget",
-          "text": "Widget embedding: Block all framing of the widget and claim this also protects the host page. does not satisfy the scenario because the widget and host have different framing requirements and should have distinct policies"
+          "text": "The frame-src directive limits what the host may embed, so it does not satisfy the scenario because it cannot permit the partner to embed the widget."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "fesd_n09_b08_i113_widget_allowlist",
-          "text": "Widget embedding: this dimension is required because the widget and host have different framing requirements and should have distinct policies"
+          "text": "Widget embedding: this dimension is required because the widget has two approved parents, so the scenario needs a stated rule on the widget's own response."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i113_publish_failure|fesd_n09_b08_i113_publish_failure_disable_host",
-          "text": "Policy failure: Disable host authorization checks because CSP is active. does not satisfy the scenario because report-only records violations but does not enforce; framing protection also does not replace host authorization"
+          "text": "Widening the host's rule does not satisfy the scenario because it exposes the host and its controls to other sites to fix a problem with the widget."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i113_publish_failure|fesd_n09_b08_i113_publish_failure_report_only",
-          "text": "Policy failure: Use report-only policy and treat logged violations as blocked frames. does not satisfy the scenario because report-only records violations but does not enforce; framing protection also does not replace host authorization"
+          "text": "Report-only mode does not satisfy the scenario because it logs violations without blocking, so the host stays frameable until enforcement starts."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "fesd_n09_b08_i113_publish_failure",
-          "text": "Policy failure: this dimension is required because report-only records violations but does not enforce; framing protection also does not replace host authorization"
+          "text": "Policy failure: this dimension is required because embedding policies can reject a context in the field, so the scenario needs a stated behavior for that case."
         }
       ]
     },
@@ -1122,15 +1118,15 @@
           "values": [
             {
               "valueId": "fesd_n09_b08_i113_host_framing_accepted",
-              "text": "Return an enforced frame-ancestors 'none' policy on the host application response."
+              "text": "Return an enforced frame-ancestors 'none' policy on the host application's responses."
             },
             {
               "valueId": "fesd_n09_b08_i113_host_framing_parent_policy",
-              "text": "Put a frame policy on the parent document and assume it protects the host response."
+              "text": "Send X-Frame-Options SAMEORIGIN on the widget's responses and assume the host is covered."
             },
             {
               "valueId": "fesd_n09_b08_i113_host_framing_meta_policy",
-              "text": "Use a meta frame-ancestors element on the host application."
+              "text": "Add sandbox attributes to the widget's iframe element, which stops other sites from framing the host."
             }
           ],
           "acceptedValueIds": [
@@ -1143,15 +1139,15 @@
           "values": [
             {
               "valueId": "fesd_n09_b08_i113_widget_allowlist_accepted",
-              "text": "Allow only the approved partner origin in the widget’s own embedding policy."
+              "text": "Give the widget's response a frame-ancestors rule that names the host and the partner site."
             },
             {
               "valueId": "fesd_n09_b08_i113_widget_allowlist_host_open",
-              "text": "Allow every origin to frame the host so the widget can work."
+              "text": "Add the partner site to the host application's frame-ancestors rule so the partner can embed the widget."
             },
             {
               "valueId": "fesd_n09_b08_i113_widget_allowlist_none_widget",
-              "text": "Block all framing of the widget and claim this also protects the host page."
+              "text": "Allow the partner by listing it in the host's frame-src directive."
             }
           ],
           "acceptedValueIds": [
@@ -1164,15 +1160,15 @@
           "values": [
             {
               "valueId": "fesd_n09_b08_i113_publish_failure_accepted",
-              "text": "Fail closed for the widget when its allowed embedding context is absent, while keeping host controls protected."
+              "text": "If the widget's policy rejects its embedding context, keep the widget blocked and the host's own controls protected."
             },
             {
               "valueId": "fesd_n09_b08_i113_publish_failure_disable_host",
-              "text": "Disable host authorization checks because CSP is active."
+              "text": "Widen the host's frame-ancestors rule temporarily until the widget loads in its frame."
             },
             {
               "valueId": "fesd_n09_b08_i113_publish_failure_report_only",
-              "text": "Use report-only policy and treat logged violations as blocked frames."
+              "text": "Deploy the framing policies in report-only mode first and enforce them after a release without reports."
             }
           ],
           "acceptedValueIds": [
@@ -1183,7 +1179,7 @@
     },
     "mentalUnitId": "FESD-N09-B08",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A host application embeds one approved scheduling widget. The host application itself must never be framed by other sites. Select the correct decision for each dimension.",
+    "prompt": "A host application embeds one approved scheduling widget, which one partner site may also embed. Other sites should not be able to embed the host application. Select the correct decision for each dimension.",
     "questionId": "fesd-n09-b08-i113",
     "sourceRefs": [
       "https://www.w3.org/TR/CSP3/",
@@ -1197,29 +1193,29 @@
       "optionId": "fesd_n09_b08_i114_headers"
     },
     "constraints": [
-      "The report includes the protected page URL and affected browser version.",
-      "The accessibility suite passed, but it does not inspect the response framing policy."
+      "The report includes the protected page URL and the affected browser version.",
+      "The page's functional tests pass in that browser."
     ],
     "difficulty": "foundational_boundary",
     "feedback": {
       "type": "choice_single",
-      "reason": "Framing behavior is governed by the protected resource’s response policy and browser enforcement.",
-      "details": "Separate clickjacking evidence from redirect evidence. A client-side frame check and an accessibility pass do not replace inspection of enforced response headers.",
+      "reason": "Framing behavior is governed by the protected resource's response policy and the browser's enforcement of it, so the response headers are the first evidence.",
+      "details": "Clickjacking evidence comes from the headers on the framed response and from reproducing the report in the same browser. API read rules, cookie attributes, and a client-side frame check address other questions and do not tell the team whether the response policy was present and enforced.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd_n09_b08_i114_a11y",
-          "text": "Accessibility checks do not show whether the response’s enforced framing policy blocked the reported browser."
+          "text": "CORS governs which origins may read API responses, not whether a page can be displayed in a frame, so the headers it checks are not the framing control."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd_n09_b08_i114_referrer",
-          "text": "An external referrer alone does not prove an open redirect; the reported behavior requires inspecting the protected response’s framing policy."
+          "text": "SameSite affects which cookies are sent in cross-site requests but does not prevent a page from being framed, so it cannot show which framing control failed."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd_n09_b08_i114_hide",
-          "text": "A script check is client-controlled and can run after content is displayed; it does not replace browser enforcement of the response policy."
+          "text": "A script runs after the page is displayed and is browser-controlled, so it adds a mitigation without showing which response control failed."
         }
       ]
     },
@@ -1229,19 +1225,19 @@
       "options": [
         {
           "optionId": "fesd_n09_b08_i114_headers",
-          "text": "Inspect the protected response’s enforced CSP frame-ancestors and X-Frame-Options headers, then reproduce with the reported browser."
+          "text": "Inspect the protected response's enforced CSP frame-ancestors and X-Frame-Options headers, then reproduce with the reported browser."
         },
         {
           "optionId": "fesd_n09_b08_i114_a11y",
-          "text": "Repeat keyboard and screen-reader testing on the reported browser, inspect the focus order, and treat a passing result as evidence that the page response blocks framing."
+          "text": "Compare the CORS headers on the account API for the framing site's origin, as the framed page loaded data from it."
         },
         {
           "optionId": "fesd_n09_b08_i114_referrer",
-          "text": "Assume the incident was an open redirect because the report contains an external referrer."
+          "text": "Review the SameSite attribute on the session cookie, as the framed page showed the signed-in account."
         },
         {
           "optionId": "fesd_n09_b08_i114_hide",
-          "text": "Add a client-side check for window.top and close the page when framed, without verifying response headers."
+          "text": "Add a script that closes the page when framed, then wait to see whether the incident recurs."
         }
       ]
     },
@@ -1261,29 +1257,29 @@
       "optionId": "fesd-n09-b08-i115_reconcile_both_gates"
     },
     "constraints": [
-      "The original booking may have committed despite the timeout.",
-      "The return URL is untrusted and navigation must wait for booking reconciliation and route validation."
+      "The booking request may have committed on the server although the client timed out.",
+      "The return URL arrives in the query string of the appointment page."
     ],
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "Reconcile the booking with its authoritative operation reference, validate the return route independently, and keep the result pending until both decisions are known.",
-      "details": "The booking status lookup and URL validation are independent checks, so either may happen first or in parallel. The client can confirm and navigate only after it has an authoritative booking outcome and an approved destination.",
+      "reason": "Reconcile the booking through its operation reference, validate the return route independently, and keep the result pending until both are known.",
+      "details": "The booking lookup and the URL validation are independent checks, so either may happen first or in parallel. The client confirms and navigates after it has an authoritative booking outcome and an approved destination, which avoids both a duplicate booking and an open redirect.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b08-i115_timeout_means_failure",
-          "text": "A timeout does not reveal whether the server committed the booking, and the supplied route also needs independent validation."
+          "text": "A timeout does not show that the booking failed, so inviting a second booking can create a duplicate appointment."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b08-i115_success_then_raw_redirect",
-          "text": "Submitting does not prove the booking committed, and a raw return URL can direct the user to an unapproved external destination."
+          "text": "Submitting does not prove the booking committed, and a scheme check lets any HTTPS host receive the user."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b08-i115_route_proves_booking",
-          "text": "A valid internal route says nothing about the booking operation; its server-side outcome still needs reconciliation."
+          "text": "A valid internal route says nothing about the booking operation, so its server-side outcome still needs a lookup."
         }
       ]
     },
@@ -1293,19 +1289,19 @@
       "options": [
         {
           "optionId": "fesd-n09-b08-i115_reconcile_both_gates",
-          "text": "Query the booking operation using its existing reference, validate the return URL against allowed internal routes, and navigate only after the booking outcome and route are both resolved."
+          "text": "Look up the booking by its reference and validate the return URL against allowed routes, then confirm and navigate."
         },
         {
           "optionId": "fesd-n09-b08-i115_timeout_means_failure",
-          "text": "Treat the timeout as proof the booking failed, then navigate to the supplied return URL and invite an immediate new booking."
+          "text": "Treat the timeout as a failed booking, validate the return URL, and navigate there with an invitation to book the appointment again."
         },
         {
           "optionId": "fesd-n09-b08-i115_success_then_raw_redirect",
-          "text": "Treat form submission as booking success and follow the return URL without validating its origin."
+          "text": "Treat the form submission as a successful booking and navigate to the return URL when its scheme is https and the page has finished loading."
         },
         {
           "optionId": "fesd-n09-b08-i115_route_proves_booking",
-          "text": "Validate the return URL first and use that successful route check as evidence that the booking request committed."
+          "text": "Validate the return URL first and take a successful validation as the signal that the booking committed on the server."
         }
       ]
     },
@@ -1324,29 +1320,29 @@
       "optionId": "fesd-n09-b08-i116_conditional_partner_route"
     },
     "constraints": [
-      "The partner destination is untrusted input.",
-      "The allowed route depends on the provider-specific origin and path."
+      "Each provider's origin and itinerary path patterns are stored in the planner's configuration.",
+      "Candidate links arrive in provider responses that the planner does not control."
     ],
     "difficulty": "intermediate_transfer",
     "feedback": {
       "type": "choice_single",
-      "reason": "Parse and normalize the candidate before comparing it with that partner’s allowlist; open only a match and reject other routes while retaining itinerary data.",
-      "details": "The open and reject actions are mutually exclusive outcomes, not steps in one workflow. The shared prerequisite is a normalized candidate checked against the exact partner policy.",
+      "reason": "Parse and normalize the candidate before comparing it with that provider's allowlist, open a match, and reject other routes while keeping itinerary data.",
+      "details": "Opening and rejecting are alternative outcomes of one comparison, not steps in a workflow. The shared prerequisite is a normalized candidate checked against the exact provider policy, because text matching and certificate checks do not identify which origin and route the browser will load.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b08-i116_always_open_then_reject",
-          "text": "Opening before checking the allowlist exposes the user to the destination; opening and rejecting are alternate outcomes, not successive steps."
+          "text": "The noopener setting cuts the window reference, but the user still lands on whatever destination the candidate names."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b08-i116_host_substring",
-          "text": "A hostname substring can occur in an attacker-controlled path or lookalike authority and does not match a parsed origin."
+          "text": "A name inside the host or path also appears in lookalike hosts and in redirect parameters, so it does not match a parsed origin."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b08-i116_https_only",
-          "text": "HTTPS protects a connection to a host but does not prove that the host and route are approved for this provider."
+          "text": "A valid certificate shows that some site holds a certificate for its own domain, not that the host and route are approved for this provider."
         }
       ]
     },
@@ -1356,25 +1352,25 @@
       "options": [
         {
           "optionId": "fesd-n09-b08-i116_conditional_partner_route",
-          "text": "Normalize the candidate URL and compare its exact origin and path with that partner’s allowlist; open a match, otherwise reject navigation and keep the itinerary visible."
+          "text": "Normalize the candidate URL, compare its origin and path with that provider's allowlist, and open a match, keeping the itinerary."
         },
         {
           "optionId": "fesd-n09-b08-i116_always_open_then_reject",
-          "text": "Open every candidate first and then reject it if the partner allowlist does not include its route."
+          "text": "Open each candidate in a new tab with noopener, as a separate tab keeps the planner isolated from the page it lands on after the click."
         },
         {
           "optionId": "fesd-n09-b08-i116_host_substring",
-          "text": "Accept a URL whenever the partner hostname appears anywhere in its text, including in a query or a lookalike hostname."
+          "text": "Accept a candidate when the provider's name appears in its host or path, so partner subdomains and tracking redirects pass through."
         },
         {
           "optionId": "fesd-n09-b08-i116_https_only",
-          "text": "Accept any HTTPS URL for every provider because encryption is enough to establish that an itinerary destination is trusted."
+          "text": "Accept URLs that use HTTPS and present a valid certificate, as the provider holds the certificate for its own domain and its partners."
         }
       ]
     },
     "mentalUnitId": "FESD-N09-B08",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A travel planner opens partner itinerary links, and each provider has a known set of permitted itinerary routes. Which decision safely handles an allowed and a disallowed candidate?",
+    "prompt": "A travel planner opens partner itinerary links, and each provider has a known set of permitted itinerary routes. How should it handle one allowed and one disallowed candidate?",
     "questionId": "fesd-n09-b08-i116",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html"
@@ -1397,59 +1393,59 @@
       }
     },
     "constraints": [
-      "The provider frame is allowed only from the documented call origin.",
-      "Media device permission does not prove that a frame origin is trusted."
+      "The provider serves the call surface from one documented origin.",
+      "Staff open the room while signed in to the host application."
     ],
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "type": "decision_matrix",
-      "reason": "The host must restrict which provider can be embedded; device permission and frame trust are separate browser controls.",
-      "details": "The host must restrict which provider can be embedded; device permission and frame trust are separate browser controls. Camera and microphone permission must be requested for the intended origin and user action, independently of CSP. A policy failure should not broaden the allowed origins or misreport connection state.",
+      "reason": "The host restricts which provider can be embedded, and device permission is a separate browser control that frame trust does not grant.",
+      "details": "The host's frame-src directive limits what it embeds, and frame-ancestors on the host governs a different direction of embedding. Camera and microphone access is requested through the browser flow for the intended origin and a user action, and a failed frame is reported as unavailable without loosening any policy.",
       "messages": [
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i117_call_frame|fesd_n09_b08_i117_call_frame_any_frame",
-          "text": "Call frame: Allow any origin to frame the call because the user grants camera permission. does not satisfy the scenario because the host must restrict which provider can be embedded; device permission and frame trust are separate browser controls"
+          "text": "The frame-ancestors rule on the host controls who may embed the host, so naming the provider there does not satisfy the scenario because it lets the provider frame the host."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i117_call_frame|fesd_n09_b08_i117_call_frame_page_none",
-          "text": "Call frame: Set frame-ancestors only on the provider page and assume it restricts ancestors of the host. does not satisfy the scenario because the host must restrict which provider can be embedded; device permission and frame trust are separate browser controls"
+          "text": "The sandbox attribute does not name approved origins, so it does not satisfy the scenario because any origin loaded in the frame stays accepted."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "fesd_n09_b08_i117_call_frame",
-          "text": "Call frame: this dimension is required because the host must restrict which provider can be embedded; device permission and frame trust are separate browser controls"
+          "text": "Call frame: this dimension is required because the host decides which origins it embeds, so the scenario needs a stated rule for the call frame."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i117_media_permission|fesd_n09_b08_i117_media_permission_csp_permission",
-          "text": "Device access: Treat the frame allowlist as automatic camera and microphone authorization. does not satisfy the scenario because camera and microphone permission must be requested for the intended origin and user action, independently of CSP"
+          "text": "A Permissions-Policy allow list lets a frame request devices but does not replace the user's decision, so it does not satisfy the scenario because the prompt still applies."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i117_media_permission|fesd_n09_b08_i117_media_permission_always_allow",
-          "text": "Device access: Grant device permissions to all embedded origins for call reliability. does not satisfy the scenario because camera and microphone permission must be requested for the intended origin and user action, independently of CSP"
+          "text": "Granting devices in advance does not satisfy the scenario because it widens access to partner origins before the user has chosen to join a call."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "fesd_n09_b08_i117_media_permission",
-          "text": "Device access: this dimension is required because camera and microphone permission must be requested for the intended origin and user action, independently of CSP"
+          "text": "Device access: this dimension is required because device access is a separate grant from embedding, so the scenario needs a stated rule for how it is requested."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i117_frame_failure|fesd_n09_b08_i117_frame_failure_weaken",
-          "text": "Frame failure: Relax the host frame policy for any provider that fails to load. does not satisfy the scenario because a policy failure should not broaden the allowed origins or misreport connection state"
+          "text": "Widening the list does not satisfy the scenario because the approved origin is the control, and loosening it admits other origins to fix one failure."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd_n09_b08_i117_frame_failure|fesd_n09_b08_i117_frame_failure_fake_call",
-          "text": "Frame failure: Show a connected state based on signaling even though the call surface is unavailable. does not satisfy the scenario because a policy failure should not broaden the allowed origins or misreport connection state"
+          "text": "Showing a connected state does not satisfy the scenario because signaling can stay open while the call surface is missing, which leaves participants waiting."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "fesd_n09_b08_i117_frame_failure",
-          "text": "Frame failure: this dimension is required because a policy failure should not broaden the allowed origins or misreport connection state"
+          "text": "Frame failure: this dimension is required because the call frame can fail to load, so the scenario needs a stated behavior for that case."
         }
       ]
     },
@@ -1463,15 +1459,15 @@
           "values": [
             {
               "valueId": "fesd_n09_b08_i117_call_frame_accepted",
-              "text": "Constrain the call frame to the approved provider origin in the host response policy."
+              "text": "Constrain the call frame to the approved provider origin in the host's CSP frame-src directive."
             },
             {
               "valueId": "fesd_n09_b08_i117_call_frame_any_frame",
-              "text": "Allow any origin to frame the call because the user grants camera permission."
+              "text": "Name the provider origin in the host's frame-ancestors rule so the provider can appear in the call."
             },
             {
               "valueId": "fesd_n09_b08_i117_call_frame_page_none",
-              "text": "Set frame-ancestors only on the provider page and assume it restricts ancestors of the host."
+              "text": "Set the call frame's sandbox attribute to allow-same-origin so the browser admits the approved provider."
             }
           ],
           "acceptedValueIds": [
@@ -1484,15 +1480,15 @@
           "values": [
             {
               "valueId": "fesd_n09_b08_i117_media_permission_accepted",
-              "text": "Request camera and microphone permission through the browser’s user-mediated permission flow for the intended call origin."
+              "text": "Request camera and microphone access through the browser's permission flow for the call origin, in response to a user action."
             },
             {
               "valueId": "fesd_n09_b08_i117_media_permission_csp_permission",
-              "text": "Treat the frame allowlist as automatic camera and microphone authorization."
+              "text": "Delegate the devices to the call frame with a Permissions-Policy allow list on the host, and skip the browser prompt."
             },
             {
               "valueId": "fesd_n09_b08_i117_media_permission_always_allow",
-              "text": "Grant device permissions to all embedded origins for call reliability."
+              "text": "Grant devices in advance to frames from the provider and its partners, so calls start faster for staff."
             }
           ],
           "acceptedValueIds": [
@@ -1505,15 +1501,15 @@
           "values": [
             {
               "valueId": "fesd_n09_b08_i117_frame_failure_accepted",
-              "text": "If the approved call frame cannot load, report the call surface unavailable and retain host session controls."
+              "text": "If the approved call frame cannot load, show the call as unavailable and keep the host's session controls."
             },
             {
               "valueId": "fesd_n09_b08_i117_frame_failure_weaken",
-              "text": "Relax the host frame policy for any provider that fails to load."
+              "text": "If the call frame is blocked, widen the host's frame-src list until a frame loads."
             },
             {
               "valueId": "fesd_n09_b08_i117_frame_failure_fake_call",
-              "text": "Show a connected state based on signaling even though the call surface is unavailable."
+              "text": "If the call frame cannot load, show the call as connected while the signaling channel is open."
             }
           ],
           "acceptedValueIds": [
@@ -1524,7 +1520,7 @@
     },
     "mentalUnitId": "FESD-N09-B08",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A video-call room embeds a provider’s call surface. The host page must allow only the approved provider frame, while camera and microphone permissions remain separately controlled. Select the correct decision for each dimension.",
+    "prompt": "A video-call room embeds a provider's call surface. Camera and microphone permissions are requested separately from the embedding. Select the correct decision for each dimension.",
     "questionId": "fesd-n09-b08-i117",
     "sourceRefs": [
       "https://www.w3.org/TR/CSP3/",
@@ -1538,29 +1534,29 @@
       "optionId": "fesd_n09_b08_i118_validate"
     },
     "constraints": [
-      "Camera capture and keyboard/touch operation remain separate accessibility requirements.",
-      "The client-supplied filename and MIME type are not trusted evidence of file contents."
+      "The upload endpoint receives the filename, MIME type, and item identifier from the client.",
+      "The scanner page is used by staff from several warehouses."
     ],
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "Input modality determines how the user supplies the image; the upload boundary must independently validate content and authorization.",
-      "details": "Keep keyboard/touch acceptance as its own requirement. Validate server-side, limit size and storage exposure, and reject unsupported content before attaching it.",
+      "reason": "Input modality determines how the user supplies the image, while the upload boundary validates content and authorization independently of it.",
+      "details": "Keyboard and touch operation remain their own requirement. The server does not trust the client's filename, MIME type, or re-encoding, limits size, restricts formats, checks content, authorizes the user for the target item, and stores the file where it cannot execute.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd_n09_b08_i118_mime",
-          "text": "The camera API and declared MIME type do not prove that uploaded bytes have an allowed format or are safe to store."
+          "text": "A declared type and a browser decode come from the client, so a crafted file can claim an image type and still carry other content."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd_n09_b08_i118_client",
-          "text": "Client-side extension checks can be bypassed and do not establish server authorization for the target item."
+          "text": "Client code can be bypassed by sending the request directly, so the server cannot rely on the browser having re-encoded anything."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd_n09_b08_i118_accessibility",
-          "text": "Keyboard and touch acceptance confirms input access, not the image’s bytes, size, type or authorization to attach it."
+          "text": "This validates content but not who may attach, so a member of staff could attach files to items outside their warehouse."
         }
       ]
     },
@@ -1570,25 +1566,25 @@
       "options": [
         {
           "optionId": "fesd_n09_b08_i118_validate",
-          "text": "Enforce size limits, allowlisted image formats, content/signature checks and item-level authorization, then store the file outside executable application content."
+          "text": "Enforce a size limit, an image format allowlist, content checks, and item-level authorization, and store the file outside executable content."
         },
         {
           "optionId": "fesd_n09_b08_i118_mime",
-          "text": "Accept any file declared as an image by the client, decode it in the browser and rely on the camera interface to guarantee the type before attachment."
+          "text": "Accept the file when the client's declared MIME type is an image type and the browser decoded it, then attach it to the item."
         },
         {
           "optionId": "fesd_n09_b08_i118_client",
-          "text": "Validate the filename extension in JavaScript, resize the image locally and publish the resulting bytes directly to the item without rechecking item-level authorization."
+          "text": "Re-encode the image in the browser and send the re-encoded bytes, as the output of the encoder carries no scripts."
         },
         {
           "optionId": "fesd_n09_b08_i118_accessibility",
-          "text": "Pass keyboard and touch acceptance, then use the fact that the camera flow returned a File object as validation that the uploaded bytes and target record are safe."
+          "text": "Check the extension and leading bytes on the server and attach the file to the item named in the request."
         }
       ]
     },
     "mentalUnitId": "FESD-N09-B08",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A warehouse scanner accepts camera-captured item labels as image uploads. The flow must support keyboard and touch input, while uploaded bytes remain untrusted. Which server-side handling is appropriate before the image is attached to an item?",
+    "prompt": "A warehouse scanner page uploads camera-captured item labels as images, and staff operate it by keyboard and touch. Which server-side handling is appropriate before the image is attached to an item?",
     "questionId": "fesd-n09-b08-i118",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html"
@@ -1601,29 +1597,29 @@
       "optionId": "fesd-n09-b08-i119_independent_logout_redirect"
     },
     "constraints": [
-      "The return path is untrusted input.",
-      "A successful redirect check must not skip server session revocation or local credential clearing."
+      "The return path comes from the query string of the logout link.",
+      "Logout has to clear a server session and local credentials in the browser."
     ],
     "difficulty": "foundational",
     "feedback": {
       "type": "choice_single",
-      "reason": "Complete logout and independently validate the requested same-origin route; navigate only when the revocation outcome is handled and the path is approved.",
-      "details": "Logout processing and destination validation are independent prerequisites, so there is no required order between those checks. Neither a valid path nor a revoked session makes the other requirement unnecessary.",
+      "reason": "Complete the logout and validate the requested route independently, then navigate once the revocation is handled and the path is approved.",
+      "details": "Logout processing and destination validation are independent prerequisites, so neither makes the other unnecessary. A valid path does not end the session, and a revoked session does not make a query-supplied destination safe to follow, so the client completes the logout first and then navigates only to an approved route.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b08-i119_validate_then_keep_session",
-          "text": "An approved same-origin path does not revoke the server session or clear local credentials; the logout action must still complete."
+          "text": "An approved path does not revoke anything, and leaving the session alive until a later page loads keeps the account signed in meanwhile."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b08-i119_raw_return_after_logout",
-          "text": "Session revocation does not constrain a query-controlled destination; the path must pass its own origin and route checks."
+          "text": "A leading slash passes values that browsers treat as another host, so the destination is not confined to the application."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b08-i119_redirect_is_logout",
-          "text": "Changing pages is a client navigation and does not prove that the server invalidated the session or that the destination is approved."
+          "text": "Moving to another page is client navigation, and it does not tell the server to invalidate the session that other devices or tabs may use."
         }
       ]
     },
@@ -1633,25 +1629,25 @@
       "options": [
         {
           "optionId": "fesd-n09-b08-i119_independent_logout_redirect",
-          "text": "Revoke the server session and clear local credentials; separately parse and allowlist the return path, then navigate only after logout is handled and the route is approved."
+          "text": "Revoke the server session and clear local credentials, then navigate to the return path if it is an approved route."
         },
         {
           "optionId": "fesd-n09-b08-i119_validate_then_keep_session",
-          "text": "Validate the return path and preserve the session so the destination can reuse the user’s existing credentials."
+          "text": "Validate the return path, then navigate to it and let the destination page clear the session when it loads in the browser."
         },
         {
           "optionId": "fesd-n09-b08-i119_raw_return_after_logout",
-          "text": "Revoke the session but navigate directly to the unparsed query parameter because logout has already made the redirect safe."
+          "text": "Revoke the session, then redirect to the query value after checking that it begins with a single slash character."
         },
         {
           "optionId": "fesd-n09-b08-i119_redirect_is_logout",
-          "text": "Send the user to the sign-in page and treat that navigation as proof that the server session was revoked."
+          "text": "Clear local credentials and navigate to the sign-in page, which counts as ending the server session for this browser."
         }
       ]
     },
     "mentalUnitId": "FESD-N09-B08",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "After logout, a query parameter chooses the next page. Session revocation and redirect validation are separate requirements. Which design preserves both without making one check stand in for the other?",
+    "prompt": "After logout, a query parameter chooses the next page. How should logout handle the session and the redirect?",
     "questionId": "fesd-n09-b08-i119",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html",
@@ -1665,29 +1661,29 @@
       "optionId": "fesd-n09-b08-i120_authorize_and_validate"
     },
     "constraints": [
-      "Queued owner, record, and file data can be modified while offline.",
-      "The file must remain quarantined until current authorization and file validation pass."
+      "Queue entries carry an owner, a record identifier, and the file, and the device user can edit them while offline.",
+      "Staff may be signed out or reassigned before the replay happens."
     ],
     "difficulty": "foundational_boundary",
     "feedback": {
       "type": "choice_single",
-      "reason": "Treat the queued request as untrusted, reauthorize the user and record at replay, validate the image in quarantine, and publish only if both independent checks succeed.",
-      "details": "Authorization and file validation can be performed in either order or in parallel; neither is a prerequisite for the other. Publication is the common gate that waits until both have passed.",
+      "reason": "Treat the queued request as untrusted, reauthorize the user for the record at replay, validate the file in quarantine, and publish only when both checks pass.",
+      "details": "Authorization and file validation are independent checks that can run in either order or in parallel. Publication is the shared gate that waits until both have passed, because a device-held record, a stored result, or a device-side signature can all be altered by whoever controls the queue.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b08-i120_trust_queued_owner",
-          "text": "Local queue fields can be modified and may outlive sign-out or permission changes, so identity and record access must be checked at replay."
+          "text": "Access can be revoked or the user reassigned before replay, and a stored result can be edited like any other queue field."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b08-i120_publish_then_scan",
-          "text": "A file that has not passed quarantine validation must not become available before the scan and type checks finish."
+          "text": "Publishing before the scan makes an unvalidated file visible to others, and a later scan can only report what was already exposed."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b08-i120_authorization_after_publish",
-          "text": "Publishing before checking current record permission can expose an upload to an unauthorized user or attach it to the wrong record."
+          "text": "The signing key and the entry both live on the device, so whoever can edit the queue can also re-sign a modified entry."
         }
       ]
     },
@@ -1697,25 +1693,25 @@
       "options": [
         {
           "optionId": "fesd-n09-b08-i120_authorize_and_validate",
-          "text": "At replay, reauthorize the current user for the intended record and validate the queued image in quarantine; publish only after both checks pass."
+          "text": "At replay, reauthorize the user for the target record and validate the queued file in quarantine, then publish."
         },
         {
           "optionId": "fesd-n09-b08-i120_trust_queued_owner",
-          "text": "Trust the queued owner and record identifiers because the original device created the upload before it went offline."
+          "text": "Check the user's access when the entry is queued and reuse that result when the entry replays later."
         },
         {
           "optionId": "fesd-n09-b08-i120_publish_then_scan",
-          "text": "Publish the queued file immediately and scan it afterward so the inspection is available while validation runs."
+          "text": "Publish the queued file at replay and scan it afterward, so the inspection is available while validation runs."
         },
         {
           "optionId": "fesd-n09-b08-i120_authorization_after_publish",
-          "text": "Validate the file first and publish it, then check whether the current user may attach it to the protected record."
+          "text": "Sign each queue entry on the device when it is created, and publish at replay when the signature verifies against the device key."
         }
       ]
     },
     "mentalUnitId": "FESD-N09-B08",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "An offline inspection app queues image uploads locally and replays them when connectivity returns. Which replay policy prevents a modified queue item or file from being published without both required checks?",
+    "prompt": "An offline inspection app queues image uploads locally and replays them when connectivity returns. Which replay policy prevents a modified queue item or file from being published?",
     "questionId": "fesd-n09-b08-i120",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html"

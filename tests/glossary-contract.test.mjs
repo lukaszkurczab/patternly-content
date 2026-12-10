@@ -113,12 +113,12 @@ test("alias matching is whole-word; acronyms are case-sensitive", () => {
   assert.equal(countSentences("A list, e.g. arrays. Second sentence."), 2);
 });
 
-test("usage: listed terms must exist and occur in prompt or constraints, not only in options", () => {
+test("usage: listed terms must exist and occur in prompt, not only in constraints or options", () => {
   const bank = JSON.parse(JSON.stringify(glossary([sli, slo])));
   assert.equal(validateGlossaryUsage(bank, [question()]).valid, true);
   const viaConstraint = question({ prompt: "Pick the right signal." });
   viaConstraint.constraints = ["Use the service level indicator agreed with the product team."];
-  assert.equal(validateGlossaryUsage(bank, [viaConstraint]).valid, true);
+  assert.equal(validateGlossaryUsage(bank, [viaConstraint]).valid, false, "constraints are not searched");
   assert.equal(validateGlossaryUsage(bank, [question({ glossaryTermIds: ["unknown-term"] })]).valid, false);
   const onlyInOption = question({ prompt: "Pick the right signal.", correctText: "An SLO on latency" });
   onlyInOption.glossaryTermIds = ["service-level-objective"];

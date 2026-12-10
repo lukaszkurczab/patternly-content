@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
 import { acceptedTrackIdsFromRuntimeBindings } from "./track-runtime-bindings.mjs";
+import { isKnownDifficultyLabel } from "./difficulty-vocabulary.mjs";
 
 export const QUESTION_INTERACTION_TYPES = Object.freeze([
   "choice_single",
@@ -350,7 +351,7 @@ function validateQuestionInternal(question, options = {}) {
 
   for (const key of ["questionId", "trackId", "nodeId", "mentalUnitId"]) trimCleanString(question[key], `question.${key}`, errors);
   learnerTextString(question.prompt, "question.prompt", errors);
-  nullableString(question.difficulty, "question.difficulty", errors);
+  if (nullableString(question.difficulty, "question.difficulty", errors) && !isKnownDifficultyLabel(question.difficulty)) addError(errors, "question.difficulty", `is not in the difficulty vocabulary (${question.difficulty})`);
   if (Array.isArray(catalogTrackIds) && !catalogTrackIds.includes(question.trackId)) addError(errors, "question.trackId", `is not present in the supplied catalog (${question.trackId})`);
   for (const key of OPTIONAL_QUESTION_KEYS) {
     if (!Object.prototype.hasOwnProperty.call(question, key)) continue;

@@ -144,7 +144,7 @@ test("the three reviewed option sets avoid answer-length cues and remain one-dec
   assert.match(option(dependency, "D").text, /distinct contained subnets/i);
   const exposure = question(network, "AZ104-N07-B02.json", "007");
   assert.match(exposure.prompt, /no other inbound traffic may be admitted during deployment/i);
-  assert.match(option(exposure, "B").text, /broad inbound traffic during production exposure, then narrow/i);
+  assert.match(option(exposure, "B").text, /skip the NSG, then attach the NIC and test/i);
   assert.match(option(exposure, "C").text, /apply an NSG for approved service traffic to the NIC/i);
   assert.match(exposure.feedback.details.mechanismOrProperty, /Associate the NSG with the NIC or subnet before exposing/i);
 });

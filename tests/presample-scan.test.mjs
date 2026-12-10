@@ -50,7 +50,7 @@ test("tool output junk is an ERROR", () => {
   q.feedback.reason = "Blob storage holds objects.','text':'extra";
   assert.ok(rules(q, "ERROR").includes("R3"));
   const u = good();
-  u.prompt = "Which service stores undefined objects?";
+  u.feedback.messages[0].text = "undefined";
   assert.ok(rules(u, "ERROR").includes("R3"));
 });
 

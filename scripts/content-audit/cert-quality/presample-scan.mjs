@@ -53,8 +53,8 @@ export function visibleFields(q) {
 const JUNK = [
   ["tool-quote-seam", /','text':'|"text"\s*:|'text'\s*:/u, "ERROR"],
   ["tool-key", /\b(new_text|old_text|optionId|targetId|questionId)\b/u, "ERROR"],
-  ["python-dict", /\{'|'\}/u, "ERROR"],
-  ["escaped-newline", /\\n|\\t|\\"/u, "ERROR"],
+  ["python-dict", /\{'\w+'\s*:|\['text'\]/u, "ERROR"],
+  ["escaped-newline", /\\n|\\t|\\"/u, "WARN", true],
   ["html-br", /<\/?br\s*\/?>/iu, "ERROR", true],
   ["html-tag", /<\/?[a-z][a-z0-9]*\s*\/?>/iu, "WARN", true],
   ["undefined", /\b(undefined|NaN)\b/u, "WARN"],

@@ -330,7 +330,8 @@ for label, whitespace in cases:
       const candidate = clone(questionsByType.get("choice_single"));
       const mixed = `id${whitespace}internal`;
       setField(candidate, field, mixed);
-      assert.equal(validateQuestion(candidate).valid, true, `runtime rejected internal ${label} in ${field}`);
+      // difficulty is restricted to the shared difficulty vocabulary; an internal-whitespace label is a spelling error, not a valid id.
+      assert.equal(validateQuestion(candidate).valid, field !== "difficulty", `runtime rejected internal ${label} in ${field}`);
       const actual = field === "sourceRefs" ? candidate.sourceRefs[0] : candidate[field];
       assert.equal(actual, mixed, `runtime changed internal ${label} in ${field}`);
     }

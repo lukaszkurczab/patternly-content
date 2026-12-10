@@ -6,7 +6,7 @@
 //
 // Three bank-level rules are enforced here:
 //   1. every `glossaryTermIds` entry exists in the bank glossary;
-//   2. one alias of each listed term occurs in the question's prompt or constraints
+//   2. one alias of each listed term occurs in the question's prompt
 //      (options are deliberately not searched: the glossary must not help eliminate options);
 //   3. a definition explains the concept and must not decide a question: neither the
 //      definition nor the example may contain the text of a correct answer of any question
@@ -208,7 +208,7 @@ export function validateGlossaryUsage(glossary, questions, { reviews = null } = 
       addError(errors, label, "requires a bank glossary at content/glossaries/<trackId>.json");
       continue;
     }
-    const searchable = [question.prompt, ...(question.constraints ?? [])];
+    const searchable = [question.prompt];
     for (const termId of question.glossaryTermIds) {
       const term = terms.get(termId);
       if (!term) {
@@ -216,7 +216,7 @@ export function validateGlossaryUsage(glossary, questions, { reviews = null } = 
         continue;
       }
       const occurs = term.aliases.some((alias) => searchable.some((value) => findAliasOccurrence(value, alias)));
-      if (!occurs) addError(errors, label, `no alias of ${termId} occurs in prompt or constraints`);
+      if (!occurs) addError(errors, label, `no alias of ${termId} occurs in prompt`);
     }
   }
   const reviewed = new Set((reviews?.answerOverlapReviews ?? []).map((review) => `${review.termId}\u0000${review.questionId}`));

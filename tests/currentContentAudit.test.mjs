@@ -542,10 +542,14 @@ test("real unit projection preserves reviews after unrelated metadata/source/rou
   assert.equal(retained(unknownProjection), 0);
 });
 
-test("real CLI write-read-reconcile preserves a matching synthetic review; actual inventory deterministic", { timeout: 120_000 }, async () => {
+// Each reconcile.mjs run reads and hashes the whole canonical pool (~16.7k questions): ~30 s of CPU on an idle
+// machine, >110 s wall-clock under heavy load. The test makes four runs, so the limits scale with
+// PATTERNLY_AUDIT_CLI_TIMEOUT_MS (per run) and default to values that leave room for a loaded machine.
+const CLI_RUN_TIMEOUT_MS = Number(process.env.PATTERNLY_AUDIT_CLI_TIMEOUT_MS) > 0 ? Number(process.env.PATTERNLY_AUDIT_CLI_TIMEOUT_MS) : 240_000;
+test("real CLI write-read-reconcile preserves a matching synthetic review; actual inventory deterministic", { timeout: CLI_RUN_TIMEOUT_MS * 4 + 60_000 }, async () => {
   const output = await mkdtemp(path.join(os.tmpdir(), "audit-cli-roundtrip-test-"));
   const script = new URL("../scripts/content-audit/reconcile.mjs", import.meta.url).pathname;
-  const run = (args) => JSON.parse(execFileSync(process.execPath, [script, ...args], { encoding: "utf8", timeout: 60_000 }));
+  const run = (args) => JSON.parse(execFileSync(process.execPath, [script, ...args], { encoding: "utf8", timeout: CLI_RUN_TIMEOUT_MS }));
   try {
     const firstPath = path.join(output, "first.json");
     const emptyPath = path.join(output, "empty-input.json");

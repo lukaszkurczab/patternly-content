@@ -569,7 +569,7 @@
         {
           "kind": "wrong_option",
           "targetId": "analytics_is_audit",
-          "text": "Analytics is optional and can be dropped for users who decline tracking, so the audit trail would have gaps exactly where evidence is still required."
+          "text": "Analytics and audit records serve different purposes, so applying the audit retention rule to optional analytics keeps tracking data longer than its purpose justifies."
         },
         {
           "kind": "wrong_option",
@@ -579,7 +579,7 @@
         {
           "kind": "wrong_option",
           "targetId": "no_audit",
-          "text": "A private flag is a convention rather than an access control, and storing audit facts in an optional pipeline lets consent or sampling remove them."
+          "text": "Audit evidence must exist for every reservation move, so writing it only for users who accepted tracking leaves gaps exactly where evidence is still required."
         }
       ]
     },
@@ -597,15 +597,15 @@
         },
         {
           "optionId": "analytics_is_audit",
-          "text": "Use the analytics events as the audit trail, and retain them under the audit retention rule."
+          "text": "Retain the analytics aggregates under the same audit retention rule, and keep audit facts in a restricted record."
         },
         {
           "optionId": "audit_to_all_vendors",
-          "text": "Keep audit facts in a restricted record, and send the same facts to analytics with the user identifier hashed."
+          "text": "Send the same facts to analytics with the user identifier hashed, and keep audit facts in a restricted record."
         },
         {
           "optionId": "no_audit",
-          "text": "Store audit facts inside the analytics events and mark them private so analysts skip them."
+          "text": "Write audit facts to analytics just for users who accepted tracking, and keep them in a restricted record."
         }
       ]
     },
@@ -635,11 +635,11 @@
     "difficulty": "foundational",
     "feedback": {
       "type": "ordering",
-      "reason": "Classify the checkout failure and emit only bounded stage, release, and error-code fields, excluding payment secrets and unnecessary personal data.",
+      "reason": "Classify the failure, choose bounded stage, release and error-code fields, normalize the event without card or personal data, then send it to the approved collector.",
       "details": {
         "boundaryOrTradeoff": "The failure category and diagnostic purpose determine the minimum useful signal. Choose bounded fields from the failure context before forming the outbound diagnostic. The event must exclude payment secrets and unnecessary personal data before transmission.",
         "errorCorrection": "Classify the checkout failure and emit only bounded stage, release, and error-code fields, excluding payment secrets and unnecessary personal data.",
-        "mechanismOrProperty": "Classify the checkout failure and emit only bounded stage, release, and error-code fields, excluding payment secrets and unnecessary personal data. The rule applies at the telemetry/data minimization boundary named in this scenario.",
+        "mechanismOrProperty": "Classifying the failure first tells you which diagnostic signal is actually needed. Only then can you pick the bounded stage, release and error code, strip card fields and personal data when building the event, and finally send the sanitized event to the approved collector.",
         "scenarioApplication": "Checkout diagnostics must explain failures without collecting payment secrets or unnecessary personal data. What sequence enforces that boundary?",
         "transfer": "If the session, actor, resource, or data purpose changes, reassess only the affected boundary."
       },
@@ -984,7 +984,7 @@
             },
             {
               "valueId": "policy_scoped",
-              "text": "Apply the product's stated retention period and reader roles."
+              "text": "Keep events for the ninety-day period and limit reading to the roles that need them."
             },
             {
               "valueId": "vendor_default",
@@ -999,7 +999,7 @@
     },
     "mentalUnitId": "FESD-N09-B07",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A marketplace search URL can contain sensitive terms, and diagnostics need failure codes but not the raw search query. Which value in each dimension is appropriate?",
+    "prompt": "A marketplace search URL can contain sensitive terms, and failure events feed support dashboards. Which value in each dimension is appropriate?",
     "questionId": "fesd-n09-b07-i109",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html",
@@ -1105,10 +1105,11 @@
       "reason": "Retain the required signer, document revision, timestamp, and outcome in an access-restricted audit record under the product’s retention rule.",
       "details": {
         "boundaryOrTradeoff": "The signing purpose and applicable product obligation determine what evidence must be retained. The required signer, revision, time, and outcome facts must be selected before creating the audit record. A record must exist before its access restriction and retention lifecycle can be applied.",
-        "errorCorrection": "Retain the required signer, document revision, timestamp, and outcome in an access-restricted audit record under the product’s retention rule.",
-        "mechanismOrProperty": "Retain the required signer, document revision, timestamp, and outcome in an access-restricted audit record under the product’s retention rule. The rule applies at the telemetry/data minimization boundary named in this scenario.",
+        "errorCorrection": "If retention is applied before the record exists, or if every interaction is stored instead of the selected facts, the service either has nothing to expire or keeps more data than the obligation requires.",
+        "mechanismOrProperty": "Data minimization means storing only the facts the obligation requires, restricting who can read them, and deleting them when the retention rule says so.",
         "scenarioApplication": "A signing service must retain evidence of a signature without keeping every document interaction forever. What sequence defines the retained evidence?",
-        "transfer": "If the session, actor, resource, or data purpose changes, reassess only the affected boundary."
+        "transfer": "If the signing purpose or the product's retention obligation changes, revisit the selected facts and the retention rule.",
+        "url": null
       },
       "messages": [
         {
@@ -1180,7 +1181,7 @@
       "details": {
         "boundaryOrTradeoff": "The collection purpose and recipient determine whether location metadata is necessary. The policy decision requires knowing whether location metadata is actually present. The upload must contain only the representation permitted by that purpose and policy.",
         "errorCorrection": "Inspect photo metadata and retain, remove, or restrict location only when the stated collection purpose and recipient justify it.",
-        "mechanismOrProperty": "Inspect photo metadata and retain, remove, or restrict location only when the stated collection purpose and recipient justify it. The rule applies at the telemetry/data minimization boundary named in this scenario.",
+        "mechanismOrProperty": "First establish why the photo is collected and who receives it; this defines which location fields count as sensitive. Only then inspect the photo for those fields, decide to retain, remove, or restrict them according to the policy, and upload only the permitted representation. If the purpose or recipient changes, repeat the assessment.",
         "scenarioApplication": "A technician uploads a photo that may include GPS metadata. What sequence determines whether that metadata should be kept?",
         "transfer": "If the session, actor, resource, or data purpose changes, reassess only the affected boundary."
       },
@@ -1220,7 +1221,7 @@
         },
         {
           "elementId": "inspect_metadata",
-          "text": "Determine whether location metadata is present."
+          "text": "Check the photo for the location fields that this purpose and recipient make sensitive."
         }
       ]
     },
@@ -1415,22 +1416,22 @@
         {
           "kind": "wrong_option",
           "targetId": "serialize_session",
-          "text": "Summing across cohorts keeps the release signal but removes the comparison between experiment groups that rollout monitoring needs."
+          "text": "Without the exposure marker the event cannot show whether the user actually saw the change, so failures cannot be attributed to the rollout."
         },
         {
           "kind": "wrong_option",
           "targetId": "drop_release",
-          "text": "A sampled release field leaves most events unattributable to a build, so failures cannot be reliably matched to the release that caused them."
+          "text": "A truncated form summary still carries form contents, which the stated telemetry policy forbids."
         },
         {
           "kind": "wrong_option",
           "targetId": "raw_form_sample",
-          "text": "Without the error code and exposure marker the event cannot say what failed or whether the user saw the change, so the rollout signal is lost."
+          "text": "A session token is a credential that the stated policy forbids in telemetry, even if it helps triage."
         },
         {
           "kind": "wrong_option",
           "targetId": "indefinite_retention",
-          "text": "Country is not the experiment cohort, so failures cannot be compared between the groups that received different versions of the change."
+          "text": "A free-text message is not an approved error code, so events cannot be grouped reliably and may leak user data."
         }
       ]
     },
@@ -1444,19 +1445,19 @@
         },
         {
           "optionId": "serialize_session",
-          "text": "Count failures by release and approved error code, summed across cohorts into one daily total."
+          "text": "Send release, cohort, and approved error code, with the exposure marker and form contents left out."
         },
         {
           "optionId": "drop_release",
-          "text": "Send cohort, exposure marker, and approved error code, with release attached to a sample of events."
+          "text": "Include a truncated form summary for triage with the release, cohort, exposure marker, and approved error code."
         },
         {
           "optionId": "raw_form_sample",
-          "text": "Report release and cohort once per day, without the error code or exposure marker."
+          "text": "Add the session token so failures can be traced, alongside release, cohort, exposure marker, and approved error code."
         },
         {
           "optionId": "indefinite_retention",
-          "text": "Send release, error code, and exposure marker, with the cohort replaced by the country that the user's request came from."
+          "text": "Report release, cohort, exposure marker, and a free-text error message, with form contents left out."
         }
       ]
     },
@@ -1794,7 +1795,7 @@
           "values": [
             {
               "valueId": "required_audit",
-              "text": "Reclassify the queued events as audit records so they are exempt from the consent check."
+              "text": "Treat the queued interaction events as security logs, because they record user actions on the board."
             },
             {
               "valueId": "optional_analytics",
@@ -1802,7 +1803,7 @@
             },
             {
               "valueId": "essential_operation",
-              "text": "Treat the interaction events as operational data because the board needs them to sync."
+              "text": "Treat the queued interaction events as essential operational data, because they come from the sync-enabled board."
             }
           ],
           "acceptedValueIds": [
@@ -1836,7 +1837,7 @@
           "values": [
             {
               "valueId": "send_anyway",
-              "text": "Send the backlog once and stop collecting new events afterward."
+              "text": "Send the backlog, because the events were collected while consent was still valid."
             },
             {
               "valueId": "discard_or_restrict",
@@ -1844,7 +1845,7 @@
             },
             {
               "valueId": "hide_from_user",
-              "text": "Send the backlog to the vendor and ask the vendor to delete events from users who withdrew."
+              "text": "Send the backlog with a withdrawal flag and let the vendor filter out events from users who withdrew."
             }
           ],
           "acceptedValueIds": [
@@ -1855,7 +1856,7 @@
     },
     "mentalUnitId": "FESD-N09-B07",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A planning board queues optional interaction analytics while offline, and the user withdraws analytics consent before connectivity returns. Which value in each dimension applies?",
+    "prompt": "A planning board queues interaction events that measure feature usage while offline, and the user withdraws analytics consent before connectivity returns. Which value in each dimension applies?",
     "questionId": "fesd-n09-b07-i117",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html",
@@ -1916,19 +1917,19 @@
         },
         {
           "optionId": "minimize_event_only",
-          "text": "Reduce the vendor's event payload to a few approved fields, and keep its script on the page."
+          "text": "Reduce the vendor's event payload to a few approved fields before anything is sent out."
         },
         {
           "optionId": "host_allowlist",
-          "text": "Mark confidential fields with a data attribute that the vendor's script is configured to skip."
+          "text": "Mark confidential fields with a data attribute that the vendor's script is configured to skip over."
         },
         {
           "optionId": "dom_css_hide",
-          "text": "Collapse confidential sections until a reader expands them, and keep the vendor script on the page."
+          "text": "Collapse confidential sections until a reader expands them, so the text stays hidden by default."
         },
         {
           "optionId": "data_layer_sandbox",
-          "text": "Render confidential fields inside a closed shadow root, and keep the vendor script on the page."
+          "text": "Render confidential fields inside a closed shadow root, so ordinary page queries do not reach them."
         }
       ]
     },

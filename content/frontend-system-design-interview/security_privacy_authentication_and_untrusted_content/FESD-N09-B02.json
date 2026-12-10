@@ -134,7 +134,7 @@
     },
     "constraints": [
       "Both input paths call the same upload-initiation endpoint with the session cookie.",
-      "An untrusted origin can post to that endpoint without using either input path."
+      "The browser attaches the session cookie to requests sent to that endpoint from any site."
     ],
     "difficulty": "intermediate",
     "feedback": {
@@ -647,7 +647,7 @@
       "optionId": "fesd-n09-b02-i111_correct_decision"
     },
     "constraints": [
-      "Initiation creates the upload record, and an attacker can forge that request.",
+      "Initiation creates the upload record using the session cookie, and later requests continue that upload.",
       "The resume identifier is returned in the initiation response and locates an upload."
     ],
     "difficulty": "advanced_tradeoff",
@@ -659,7 +659,7 @@
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b02-i111_samesite_only",
-          "text": "The identifier exists only after initiation, so it cannot protect the forgeable initiation request itself, and the endpoint would accept forged uploads."
+          "text": "Completion comes last, so a forged initiation has already created an upload record by then, and the resume ID is a locator, not proof of intent."
         },
         {
           "kind": "wrong_option",
@@ -669,7 +669,7 @@
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b02-i111_idempotency_only",
-          "text": "An IP binding constrains who may resume, not who may start the upload, and shared or changing addresses make it unreliable for ownership."
+          "text": "By the first chunk the forged initiation has already issued a resume ID and created the record, so the state-changing step stays unprotected."
         }
       ]
     },
@@ -679,15 +679,15 @@
       "options": [
         {
           "optionId": "fesd-n09-b02-i111_samesite_only",
-          "text": "Treat the resume ID as a secret that proves intent and drop the token check at initiation."
+          "text": "Apply the CSRF check to just the final completion request, since the resume ID already identifies the upload."
         },
         {
           "optionId": "fesd-n09-b02-i111_cors_only",
-          "text": "Check a CSRF token on each resume chunk and leave initiation open to simplify retries."
+          "text": "Check a CSRF token on each resume chunk, since those requests carry the actual video data."
         },
         {
           "optionId": "fesd-n09-b02-i111_idempotency_only",
-          "text": "Bind the resume ID to the client's IP address and accept initiation with the session cookie."
+          "text": "Check CSRF on the first chunk request, after the resume ID has been issued to the client."
         },
         {
           "optionId": "fesd-n09-b02-i111_correct_decision",
@@ -787,7 +787,7 @@
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b02-i113_idempotency_only",
-          "text": "The price on the page is also supplied by the browser, so a matching value can be edited together, and the server would charge a client-chosen amount."
+          "text": "The amount is still chosen by the client: anyone editing the browser can submit any value inside the tolerance, so the server would charge a client-chosen amount."
         },
         {
           "kind": "wrong_option",
@@ -807,7 +807,7 @@
       "options": [
         {
           "optionId": "fesd-n09-b02-i113_idempotency_only",
-          "text": "Validate a CSRF token and accept the browser's price when it matches the price shown on the page."
+          "text": "Validate a CSRF token and accept the browser's price when it is within a small tolerance of the server's current catalog price."
         },
         {
           "optionId": "fesd-n09-b02-i113_correct_decision",
@@ -815,7 +815,7 @@
         },
         {
           "optionId": "fesd-n09-b02-i113_samesite_only",
-          "text": "Recalculate the price on the server and skip the CSRF token, as a payment step follows checkout."
+          "text": "Recalculate the price on the server and validate the CSRF token at the later payment step, not at checkout."
         },
         {
           "optionId": "fesd-n09-b02-i113_cors_only",
@@ -981,7 +981,7 @@
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b02-i116_cors_only",
-          "text": "Rejecting writes while a collaborator is present defeats collaboration, and it does not detect an actual revision conflict, which depends on what changed."
+          "text": "Overwriting with a local copy would discard the collaborator's edit; the CSRF token proves intent but does not resolve the revision conflict."
         },
         {
           "kind": "wrong_option",
@@ -991,7 +991,7 @@
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b02-i116_samesite_only",
-          "text": "A revision number is visible to anyone reading the document, so a forger can include it, and it identifies a state rather than the sender of the request."
+          "text": "A session cookie identifies the signed-in user, not the document state, so it cannot detect that another collaborator changed the document in the meantime."
         }
       ]
     },
@@ -1001,7 +1001,7 @@
       "options": [
         {
           "optionId": "fesd-n09-b02-i116_cors_only",
-          "text": "Validate the CSRF token and reject the comment whenever another user is in the document."
+          "text": "Validate the CSRF token and overwrite the document with the comment author's latest local copy."
         },
         {
           "optionId": "fesd-n09-b02-i116_idempotency_only",
@@ -1013,7 +1013,7 @@
         },
         {
           "optionId": "fesd-n09-b02-i116_samesite_only",
-          "text": "Treat the document revision number sent with the comment as proof the request is genuine."
+          "text": "Treat the session cookie as the check for concurrent edits, after validating the CSRF token."
         }
       ]
     },

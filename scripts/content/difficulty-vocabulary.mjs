@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const VOCABULARY_PATH = fileURLToPath(new URL("../../schemas/content/difficulty-vocabulary.json", import.meta.url));
+const VOCABULARY_PATH = fileURLToPath(new URL("../../schemas/vocabulary/difficulty-vocabulary.json", import.meta.url));
 const vocabulary = JSON.parse(readFileSync(VOCABULARY_PATH, "utf8"));
 
 export const DIFFICULTY_RANK_NAMES = Object.freeze(vocabulary.ranks.map((entry) => entry.name));

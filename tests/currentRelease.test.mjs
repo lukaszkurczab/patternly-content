@@ -37,7 +37,7 @@ test("current source generates a deterministic backend-readable release bound to
       "frontend-system-design-interview": ["design-interview-simulation"],
       "google-cloud-associate-cloud-engineer": ["certification-exam-simulation"],
       "microsoft-azure-administrator-associate-az-104": [],
-      "microsoft-azure-ai-fundamentals-ai-901": [],
+      "microsoft-azure-ai-fundamentals-ai-901": ["certification-exam-simulation"],
       "object-oriented-design-interview": ["design-interview-simulation"],
     });
 

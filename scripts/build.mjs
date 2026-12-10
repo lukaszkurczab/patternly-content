@@ -470,6 +470,108 @@ async function loadClaudeSimulationProfileData({ rootDirectory, track, questions
   };
 }
 
+/**
+ * Generic Certification exam-simulation profile loader (LEARN-EXAM-PROFILES-01).
+ * Everything track-specific comes from configuration: the profile in config/tracks/<trackId>.json,
+ * the official domains from config/curricula/<trackId>.json (node.officialDomainId) and the taxonomy.
+ * GCP and CCAR-P keep their dedicated loaders because they pin track-specific provenance
+ * (GCP currentAttribution hashes, CCAR-P examCoverage/scoringPolicy v2) that this loader does not model.
+ */
+const CERTIFICATION_PROFILE_KEYS = Object.freeze(["schemaVersion", "profileId", "profileVersion", "source", "durationMinutes", "questionCount", "blueprint", "interactionPolicy", "nodeDomainMap"]);
+
+async function loadCertificationSimulationProfileData({ rootDirectory, track, questions }) {
+  const trackId = track?.trackId;
+  const label = `${trackId} simulation profile`;
+  if (!nonEmptyString(trackId) || track.familyId !== "certification") fail(`${label} is bound to the wrong track or runtime family`);
+  const trackConfigPath = path.join(rootDirectory, "config", "tracks", `${trackId}.json`);
+  let info;
+  try { info = await lstat(trackConfigPath); }
+  catch (error) { if (error?.code === "ENOENT") return undefined; fail(`Cannot inspect ${label} config ${trackConfigPath}: ${error.message}`); }
+  if (!info.isFile() || info.isSymbolicLink()) fail(`${label} config must be a regular file: ${trackConfigPath}`);
+
+  const config = await readJson(trackConfigPath);
+  exactKeys(config, ["schemaVersion", "trackId", "familyId", "taxonomyVersion", "taxonomyPath", "freeNodeExperienceProfilePath", "modeConfiguration", "profile"], `${label} track config`);
+  if (config.schemaVersion !== "track-config-v1" || config.trackId !== trackId || config.familyId !== "certification" || !isRecord(config.profile)) fail(`${label} track config identity is invalid`);
+
+  const curriculumPath = path.join(rootDirectory, "config", "curricula", `${trackId}.json`);
+  const curriculum = await readJson(curriculumPath);
+  if (!isRecord(curriculum) || curriculum.trackId !== trackId || !Array.isArray(curriculum.nodes)) fail(`${label} curriculum identity is invalid`);
+  const officialDomainByNode = new Map();
+  for (const node of curriculum.nodes) {
+    if (!isRecord(node) || !nonEmptyString(node.nodeId) || !nonEmptyString(node.officialDomainId)) fail(`${label} requires officialDomainId on every curriculum node`);
+    officialDomainByNode.set(node.nodeId, node.officialDomainId);
+  }
+  const domainIds = [...new Set(officialDomainByNode.values())].sort(compareStrings);
+
+  const taxonomyPath = path.resolve(rootDirectory, config.taxonomyPath);
+  if (!isWithin(rootDirectory, taxonomyPath)) fail(`${label} taxonomy path escapes the producer root`);
+  const taxonomy = await readJson(taxonomyPath);
+  if (!isRecord(taxonomy) || taxonomy.trackId !== trackId || taxonomy.taxonomyVersion !== config.taxonomyVersion) fail(`${label} taxonomy identity or version is invalid`);
+  if (!Array.isArray(taxonomy.cloudDomains) || canonicalJson([...taxonomy.cloudDomains].sort(compareStrings)) !== canonicalJson(domainIds)) fail(`${label} taxonomy cloud domains do not match curriculum official domains`);
+
+  const profile = config.profile;
+  exactKeys(profile, CERTIFICATION_PROFILE_KEYS, label);
+  if (profile.schemaVersion !== "exam-experience-profile-v2" || !nonEmptyString(profile.profileId) || !nonEmptyString(profile.profileVersion)) fail(`${label} identity is invalid`);
+  exactKeys(profile.source, ["url", "checkedDate", "guideVersion"], `${label} source`);
+  if (!nonEmptyString(profile.source.url) || !nonEmptyString(profile.source.checkedDate) || !nonEmptyString(profile.source.guideVersion)) fail(`${label} source is invalid`);
+  if (!Number.isInteger(profile.durationMinutes) || profile.durationMinutes <= 0) fail(`${label} duration must be a positive integer`);
+  exactKeys(profile.questionCount, ["kind", "minimum", "maximum"], `${label} questionCount`);
+  if (profile.questionCount.kind !== "range" || !Number.isInteger(profile.questionCount.minimum) || profile.questionCount.minimum <= 0 || !Number.isInteger(profile.questionCount.maximum) || profile.questionCount.maximum < profile.questionCount.minimum) fail(`${label} question range is invalid`);
+  if (profile.questionCount.maximum > questions.length) fail(`${label} question range exceeds the canonical question pool`);
+
+  exactKeys(profile.blueprint, ["kind", "sections"], `${label} blueprint`);
+  if (profile.blueprint.kind !== "weighted_sections" || !Array.isArray(profile.blueprint.sections) || profile.blueprint.sections.length === 0) fail(`${label} blueprint must contain weighted sections`);
+  const sectionIds = new Set();
+  const sectionDomains = new Set();
+  let weightTotal = 0;
+  for (const [index, section] of profile.blueprint.sections.entries()) {
+    exactKeys(section, ["id", "contentDomainId", "weightPercent"], `${label} blueprint section ${index}`);
+    if (!nonEmptyString(section.id) || sectionIds.has(section.id) || !domainIds.includes(section.contentDomainId) || sectionDomains.has(section.contentDomainId) || typeof section.weightPercent !== "number" || !Number.isFinite(section.weightPercent) || section.weightPercent <= 0) fail(`${label} blueprint section ${index} has an invalid id, domain or weight`);
+    sectionIds.add(section.id);
+    sectionDomains.add(section.contentDomainId);
+    weightTotal += section.weightPercent;
+  }
+  if (sectionDomains.size !== domainIds.length || Math.abs(weightTotal - 100) > 1e-9) fail(`${label} blueprint must cover every official domain and total 100 percent`);
+
+  const policy = profile.interactionPolicy;
+  exactKeys(policy, ["schemaVersion", "policyId", "policyVersion", "owner", "navigation", "answerChanges", "flagging", "navigator", "sections", "timeout", "feedbackTiming"], `${label} interaction policy`);
+  if (policy.schemaVersion !== "patternly-certification-simulation-policy-v1" || !nonEmptyString(policy.policyId) || policy.policyVersion !== "1" || policy.owner !== "patternly_product" || policy.navigation !== "free" || policy.answerChanges !== "until_final_submission" || policy.flagging !== "available" || policy.navigator !== "available" || policy.sections !== "blueprint_visible" || policy.timeout !== "absolute_deadline" || policy.feedbackTiming !== "after_verified_finalization") fail(`${label} interaction policy v1 is invalid`);
+
+  const nodeIds = [...new Set(questions.map((question) => question.nodeId))].sort(compareStrings);
+  if (!Array.isArray(taxonomy.nodeIds) || canonicalJson([...taxonomy.nodeIds].sort(compareStrings)) !== canonicalJson(nodeIds)) fail(`${label} taxonomy nodes do not exactly match canonical question nodes`);
+  exactKeys(profile.nodeDomainMap, nodeIds, `${label} nodeDomainMap`);
+  for (const [nodeId, domainId] of Object.entries(profile.nodeDomainMap)) {
+    if (officialDomainByNode.get(nodeId) !== domainId) fail(`${label} nodeDomainMap for ${nodeId} differs from the curriculum officialDomainId`);
+  }
+  const questionDomains = Object.create(null);
+  for (const question of questions) questionDomains[question.questionId] = profile.nodeDomainMap[question.nodeId];
+
+  const familyConfig = Object.freeze({
+    schemaVersion: "patternly-certification-simulation-config-v1",
+    source: profile.source,
+    durationMinutes: profile.durationMinutes,
+    questionCount: profile.questionCount,
+    blueprint: profile.blueprint,
+    interactionPolicy: profile.interactionPolicy,
+    nodeDomainMap: profile.nodeDomainMap
+  });
+  return {
+    questionDomains,
+    simulationProfiles: [Object.freeze({
+      schemaVersion: SIMULATION_PROFILE_SCHEMA_VERSION,
+      profileId: `${trackId}-certification-exam-v1`,
+      profileVersion: profile.profileVersion,
+      familyId: "certification",
+      modeId: "certification-exam-simulation",
+      familyConfig
+    })]
+  };
+}
+
+export async function loadCertificationSimulationProfiles(options) {
+  return (await loadCertificationSimulationProfileData(options))?.simulationProfiles;
+}
+
 async function loadCodingSimulationProfileData({ rootDirectory, track, questions }) {
   const trackConfigPath = path.join(rootDirectory, "config", "tracks", `${CODING_TRACK_ID}.json`);
   let configInfo;
@@ -659,6 +761,7 @@ export async function loadDesignSimulationProfiles(options) {
 const PROFILE_LOADERS = Object.freeze({
   "claude-certification": Object.freeze({ familyId: "certification", load: loadClaudeSimulationProfileData }),
   "gcp-certification": Object.freeze({ familyId: "certification", load: loadGcpSimulationProfileData }),
+  "certification-exam": Object.freeze({ familyId: "certification", load: loadCertificationSimulationProfileData }),
   "coding-interview": Object.freeze({ familyId: "coding_interview", load: loadCodingSimulationProfileData }),
   "design-interview": Object.freeze({
     familyId: "design_interview",
@@ -906,9 +1009,9 @@ function validateArtifactShape(artifact, { entry, catalog, filePath, matchesCurr
     const result = validateQuestion(questionContract, { catalogTrackIds });
     if (!result.valid) fail(`Artifact question ${index} is invalid: ${filePath}`, result.errors);
     if (contentDomainId !== undefined) {
-      const validGcpDomain = entry.trackId === GCP_TRACK_ID && GCP_DOMAIN_IDS.includes(contentDomainId);
-      const validClaudeDomain = entry.trackId === CLAUDE_TRACK_ID && CLAUDE_DOMAIN_IDS.includes(contentDomainId);
-      if (!Object.hasOwn(artifact, "simulationProfiles") || (!validGcpDomain && !validClaudeDomain)) fail(`Artifact question ${index} has invalid source-derived certification domain attribution: ${filePath}`);
+      // The allowed domains are the blueprint domains of the artifact's own certification profile (config-derived).
+      const profileDomains = new Set((artifact.simulationProfiles ?? []).filter((profile) => profile?.modeId === "certification-exam-simulation").flatMap((profile) => (profile.familyConfig?.blueprint?.sections ?? []).map((section) => section.contentDomainId)));
+      if (!Object.hasOwn(artifact, "simulationProfiles") || !profileDomains.has(contentDomainId)) fail(`Artifact question ${index} has invalid source-derived certification domain attribution: ${filePath}`);
     }
     if (question.trackId !== entry.trackId) fail(`Artifact question trackId mismatch: ${filePath}`);
     if (questionIds.has(question.questionId)) fail(`Artifact contains duplicate questionId ${question.questionId}: ${filePath}`);

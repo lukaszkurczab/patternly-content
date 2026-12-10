@@ -143,9 +143,10 @@ test("the three reviewed option sets avoid answer-length cues and remain one-dec
   const dependency = question(network, "AZ104-N07-B01.json", "010");
   assert.match(option(dependency, "D").text, /distinct contained subnets/i);
   const exposure = question(network, "AZ104-N07-B02.json", "007");
-  assert.match(exposure.prompt, /no other inbound traffic may be admitted during deployment/i);
-  assert.match(option(exposure, "B").text, /skip the NSG, then attach the NIC and test/i);
-  assert.match(option(exposure, "C").text, /apply an NSG for approved service traffic to the NIC/i);
+  assert.match(exposure.prompt, /approved partner range only/i);
+  assert.match(exposure.constraints.join(" "), /Nothing else on the internet may reach the VM/i);
+  assert.match(option(exposure, "B").text, /Apply an NSG that allows the partner range to the NIC, then create the NIC/i);
+  assert.match(option(exposure, "C").text, /apply an NSG that allows the partner range to the NIC/i);
   assert.match(exposure.feedback.details.mechanismOrProperty, /Associate the NSG with the NIC or subnet before exposing/i);
 });
 
@@ -342,7 +343,7 @@ test("October 21 nine distractors preserve false mechanisms without pre-submit s
       assert.ok(wrongFeedback(row, o.optionId)?.text.trim());
     }
   }
-  for (const [index, id, misconception] of [[0,"B",/tenant-wide administration/],[0,"C",/assign roles to other users/],[0,"D",/grants Microsoft Entra directory roles/],[2,"A",/initiative definition/],[2,"B",/needs an end date/],[2,"D",/exactly the same way/],[4,"A",/bypasses an automatic budget shutdown/],[4,"B",/forecasted threshold/],[4,"D",/resource group budgets/]]) assert.match(option(october21[index].row,id).text,misconception);
+  for (const [index, id, misconception] of [[0,"B",/tenant-wide administration/],[0,"C",/assign roles to other users/],[0,"D",/grants Microsoft Entra directory roles/],[2,"A",/initiative definition/],[2,"B",/needs an end date/],[2,"D",/both remove resources from evaluation/],[4,"A",/bypasses an automatic budget shutdown/],[4,"B",/forecasted threshold/],[4,"D",/resource group budgets/]]) assert.match(option(october21[index].row,id).text,misconception);
 });
 test("October 21 actual APP: persisted permutations, accessibility, feedback boundary, retired IDs", () => {
   const appRoot = process.env.PATTERNLY_FRONTEND_ROOT || path.resolve("..", "patternly");

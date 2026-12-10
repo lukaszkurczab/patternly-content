@@ -36,13 +36,27 @@ function promptFor(config, termId, prompt) {
   return value;
 }
 
+// A conceptual question about the term itself ("What must a feasibility predicate satisfy?",
+// "What does a stable sort guarantee?"): the term is the grammatical subject right after the
+// question word and an auxiliary verb. A definition would answer such a question.
+function escapeForPattern(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export function isConceptualAboutTerm(term, prompt) {
+  return term.aliases.some((alias) => new RegExp(
+    `^(?:What|Which|Why|How)\\b[^?.]{0,40}?\\b(?:must|should|does|do|is|are|can|will)\\s+(?:[\\p{L}\\p{N}'-]+\\s+){0,3}?${escapeForPattern(alias)}(?![\\p{L}\\p{N}])`,
+    "iu"
+  ).test(prompt));
+}
+
 export function computeGlossaryTermIds(glossary, config, question) {
   const excluded = new Set((config.exclusions ?? []).filter((entry) => entry.questionId === question.questionId).map((entry) => entry.termId));
   const tagged = new Set();
   for (const term of glossary.terms) {
     if (excluded.has(term.termId) || !inAllowedScope(config, term.termId, question)) continue;
     const prompt = promptFor(config, term.termId, question.prompt);
-    if (term.aliases.some((alias) => findAliasOccurrence(prompt, alias))) tagged.add(term.termId);
+    if (term.aliases.some((alias) => findAliasOccurrence(prompt, alias)) && !isConceptualAboutTerm(term, question.prompt)) tagged.add(term.termId);
   }
   for (const [termId, specific] of Object.entries(config.impliedBy ?? {})) {
     if (specific.some((other) => tagged.has(other))) tagged.delete(termId);

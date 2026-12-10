@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { computeGlossaryTermIds, inAllowedScope, loadTaggingConfig, questionFiles } from "../scripts/content/glossary-tagging.mjs";
+import { computeGlossaryTermIds, inAllowedScope, isConceptualAboutTerm, loadTaggingConfig, questionFiles } from "../scripts/content/glossary-tagging.mjs";
 
 const root = path.resolve(fileURLToPath(new URL("../", import.meta.url)));
 const trackId = "coding-interview-dsa-problem-solving";
@@ -54,4 +54,10 @@ test("allowed scopes, blocked phrases and implied terms are honoured", () => {
   const spaceScope = { questionId: "x", nodeId: "bit_manipulation", mentalUnitId: "none" };
   const both = computeGlossaryTermIds(glossary, config, { ...spaceScope, prompt: "State the auxiliary space and the space complexity." });
   assert.ok(both.includes("auxiliary-space") && !both.includes("space-complexity"));
+});
+
+test("conceptual questions about the term itself are skipped", () => {
+  const term = glossary.terms.find((entry) => entry.termId === "predicate");
+  assert.equal(isConceptualAboutTerm(term, "Which properties must a feasibility predicate satisfy?"), true);
+  assert.equal(isConceptualAboutTerm(term, "A predicate over indices follows false, true, false, true. What is the correct diagnosis?"), false);
 });

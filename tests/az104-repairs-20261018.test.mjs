@@ -343,7 +343,7 @@ test("October 21 nine distractors preserve false mechanisms without pre-submit s
       assert.ok(wrongFeedback(row, o.optionId)?.text.trim());
     }
   }
-  for (const [index, id, misconception] of [[0,"B",/tenant-wide administration/],[0,"C",/assign roles to other users/],[0,"D",/grants Microsoft Entra directory roles/],[2,"A",/initiative definition/],[2,"B",/needs an end date/],[2,"D",/both remove resources from evaluation/],[4,"A",/bypasses an automatic budget shutdown/],[4,"B",/forecasted threshold/],[4,"D",/resource group budgets/]]) assert.match(option(october21[index].row,id).text,misconception);
+  for (const [index, id, misconception] of [[0,"B",/tenant-wide administration/],[0,"C",/assign roles to other users/],[0,"D",/grants Microsoft Entra directory roles/],[2,"A",/initiative definition/],[2,"B",/needs an end date/],[2,"D",/removes the resource from evaluation and reports/],[4,"A",/bypasses an automatic budget shutdown/],[4,"B",/forecasted threshold/],[4,"D",/resource group budgets/]]) assert.match(option(october21[index].row,id).text,misconception);
 });
 test("October 21 actual APP: persisted permutations, accessibility, feedback boundary, retired IDs", () => {
   const appRoot = process.env.PATTERNLY_FRONTEND_ROOT || path.resolve("..", "patternly");

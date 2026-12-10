@@ -7,23 +7,23 @@
     "difficulty": "foundational",
     "feedback": {
       "type": "choice_single",
-      "reason": "Promoting the same build artifact means that what was tested in staging is exactly what ships to production, so a difference in behavior cannot come from a different build. Rebuilding for each environment produces different outputs from the same commit.",
-      "details": "A build is a function of source, dependencies, tool versions and configuration, and each separate build can vary in any of them. The pipeline builds once, stores the artifact, and deploys that artifact to staging and later to production with only configuration changed. Fresh dependency resolution, separately pinned tools and values baked in at compile time each produce a different bundle per environment.\n\nKeep the build environment-agnostic and supply environment values at deploy or run time. Record the commit and artifact identifier so that each environment shows what runs.",
+      "reason": "Promoting the same build artifact means that what was tested in staging is exactly what ships to production, so a difference in behavior cannot come from a different build. Rebuilding for each environment produces outputs that can differ even from the same commit.",
+      "details": "A build is a function of source, dependencies, tool versions and configuration, and each separate build can vary in any of them. The pipeline builds once, stores the artifact, and deploys that artifact to staging and later to production with only configuration changed. Locked dependencies, repeated tests and copied configuration reduce some differences but leave the build itself repeated.\n\nKeep the build environment-agnostic and supply environment values at deploy or run time. Record the commit and artifact identifier so that each environment shows what runs.",
       "messages": [
         {
           "kind": "wrong_option",
-          "targetId": "rebuild_latest_deps",
-          "text": "Resolving the latest dependencies on each build can give each environment different versions, so production runs code that was never tested."
+          "targetId": "rebuild_locked_deps",
+          "text": "Separate builds can still differ through the build tool, the operating system or the build time, so staging does not prove what production runs."
         },
         {
           "kind": "wrong_option",
-          "targetId": "pin_tool_per_env",
-          "text": "Pinning the tool separately for each environment allows the tools to differ, so the two builds can produce different output."
+          "targetId": "same_tests_after_rebuild",
+          "text": "Running tests after a rebuild checks each build separately and does not make the two builds identical."
         },
         {
           "kind": "wrong_option",
-          "targetId": "bake_values_at_compile",
-          "text": "Values baked in at compile time make each environment's bundle different, so the tested bundle is not the one that ships."
+          "targetId": "copy_staging_config",
+          "text": "Equal configuration does not make the bundles equal, so a difference in the build can still reach production."
         }
       ]
     },
@@ -32,26 +32,26 @@
       "scoringMethod": "exact_selected_set",
       "options": [
         {
-          "optionId": "rebuild_latest_deps",
-          "text": "Rebuild for each environment with the latest dependencies."
+          "optionId": "rebuild_locked_deps",
+          "text": "Rebuild for each environment from the same commit with a locked dependency file."
         },
         {
-          "optionId": "pin_tool_per_env",
-          "text": "Pin the build tool version and the lockfile separately for each environment."
+          "optionId": "same_tests_after_rebuild",
+          "text": "Run the same test suite against staging and production after each rebuild."
         },
         {
-          "optionId": "bake_values_at_compile",
-          "text": "Bake the environment-specific values into each build at compile time."
+          "optionId": "copy_staging_config",
+          "text": "Copy the staging configuration into production at the start of each release."
         },
         {
           "optionId": "promote_one_artifact",
-          "text": "Build one artifact and promote it through the environments."
+          "text": "Build one artifact and promote it through each of the environments."
         }
       ]
     },
     "mentalUnitId": "FESD-N05-B07",
     "nodeId": "rendering_routing_hydration_and_application_delivery",
-    "prompt": "A team builds the app separately for staging and production, and a bug appears only in production. What practice avoids this class of problem?",
+    "prompt": "A bug appears only in production, although staging passed all tests. What practice avoids this class of problem?",
     "questionId": "fesd-n05-b07-i020",
     "sourceRefs": [
       "https://web.dev/articles/rendering-on-the-web",
@@ -197,22 +197,22 @@
     "feedback": {
       "type": "choice_single",
       "reason": "If module ids or the runtime manifest are embedded in each chunk and are derived from the order of modules, a change in one module renumbers the others and ripples through all the hashes. Stable, content-based ids keep unchanged chunks identical.",
-      "details": "A content hash reflects every byte in the chunk, so any shifted id inside it produces a new hash. Adding one import renumbers the following modules, so many chunks change although their own code did not. Browsers do not clear caches for HTML changes, recompression does not alter the file name, and content hashes are deterministic.\n\nUse deterministic module ids and move the runtime manifest into its own small chunk. Compare build outputs after a small change to see which chunks differ.",
+      "details": "A content hash reflects every byte in the chunk, so any shifted id inside it produces a new hash. Adding one import renumbers the following modules, so many chunks change although their own code did not. Timestamps, random renaming and CDN headers are not how a deterministic build produces its hashes.\n\nUse deterministic module ids and move the runtime manifest into its own small chunk. Compare build outputs after a small change to see which chunks differ.",
       "messages": [
         {
           "kind": "wrong_option",
-          "targetId": "cache_cleared_on_html",
-          "text": "Browsers keep cached files when the HTML changes, and the question is about hashes that differ, not about cache clearing."
+          "targetId": "timestamp_in_chunks",
+          "text": "A timestamp would change every chunk in each build, and bundlers avoid it in output for exactly that reason."
         },
         {
           "kind": "wrong_option",
-          "targetId": "cdn_recompresses",
-          "text": "Compression changes the transferred bytes, but the content hash in the file name is computed by the build before the CDN sees the file."
+          "targetId": "minifier_renames_randomly",
+          "text": "Minifiers name variables deterministically, so the same input produces the same output."
         },
         {
           "kind": "wrong_option",
-          "targetId": "random_content_hashes",
-          "text": "Content hashes are computed from the content, so an unchanged chunk keeps its hash across builds."
+          "targetId": "cdn_rewrites_headers",
+          "text": "Content hashes are computed by the build from file content, and headers added later do not change them."
         }
       ]
     },
@@ -221,20 +221,20 @@
       "scoringMethod": "exact_selected_set",
       "options": [
         {
-          "optionId": "cache_cleared_on_html",
-          "text": "The browser clears its whole cache when the HTML file changes."
+          "optionId": "timestamp_in_chunks",
+          "text": "The bundler writes a timestamp into each chunk when it produces the output."
         },
         {
-          "optionId": "cdn_recompresses",
-          "text": "The CDN recompresses each file again at each new deployment."
+          "optionId": "minifier_renames_randomly",
+          "text": "The minifier names variables differently on each run, so the output differs."
         },
         {
-          "optionId": "random_content_hashes",
-          "text": "Content hashes are random, so they change on each new build."
+          "optionId": "cdn_rewrites_headers",
+          "text": "The CDN rewrites response headers and so changes the hash of each file."
         },
         {
           "optionId": "order_based_module_ids",
-          "text": "Module ids that depend on order, so a change renumbers them."
+          "text": "Module ids depend on the order of modules, so a single edit renumbers them."
         }
       ]
     },
@@ -386,22 +386,22 @@
     "feedback": {
       "type": "choice_single",
       "reason": "A separate URL for each pull request lets reviewers open the real production build in isolation and compare several changes at once. A shared dev server, folder or URL lets one PR replace another and does not test the built output.",
-      "details": "Static hosting platforms can publish each build under a unique subdomain or path and remove it when the PR closes. The reviewer opens pr-482.preview.example.com, which serves the exact build of that branch with production-like settings. A dev server serves unbuilt code, and shared folders or URLs show whichever PR was built last.\n\nLink the preview from the PR and delete it on merge or close. Use test data or a staging API so that previews do not touch production data.",
+      "details": "Static hosting platforms can publish each build under a unique subdomain or path and remove it when the PR closes. The reviewer opens pr-482.preview.example.com, which serves the exact build of that branch with production-like settings. A dev server serves unbuilt code, and shared locations show whichever PR was built last.\n\nLink the preview from the PR and delete it on merge or close. Use test data or a staging API so that previews do not touch production data.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "shared_dev_server",
-          "text": "A dev server runs unbuilt code on one machine, so reviewers do not see the optimized output that production will serve."
+          "text": "A dev server serves unbuilt code from one machine, so reviewers do not see the optimized output that production will serve."
         },
         {
           "kind": "wrong_option",
-          "targetId": "overwrite_staging_folder",
-          "text": "Overwriting a shared folder means that a second PR replaces the first, so reviewers cannot compare or keep their own preview."
+          "targetId": "overwrite_staging",
+          "text": "Replacing the previous preview means a second PR overwrites the first, so reviewers cannot compare or keep their own."
         },
         {
           "kind": "wrong_option",
-          "targetId": "single_latest_preview",
-          "text": "A single preview URL shows only the most recent PR, so earlier reviews break whenever another PR is built."
+          "targetId": "single_newest_url",
+          "text": "A single URL shows only the newest PR, so reviewers of earlier PRs lose their preview whenever another build runs."
         }
       ]
     },
@@ -411,15 +411,15 @@
       "options": [
         {
           "optionId": "shared_dev_server",
-          "text": "Run the dev server on a shared machine for reviewers to open."
+          "text": "Run the dev server for the branch on a shared machine that reviewers can open."
         },
         {
-          "optionId": "overwrite_staging_folder",
-          "text": "Build each PR into a shared staging folder, overwriting the previous build."
+          "optionId": "overwrite_staging",
+          "text": "Publish each PR build to the staging site, replacing the previous preview."
         },
         {
-          "optionId": "single_latest_preview",
-          "text": "Deploy each PR build to a single shared preview URL that shows the latest PR."
+          "optionId": "single_newest_url",
+          "text": "Deploy each PR build to one preview URL that follows the newest PR."
         },
         {
           "optionId": "own_url_per_pr",
@@ -429,7 +429,7 @@
     },
     "mentalUnitId": "FESD-N05-B07",
     "nodeId": "rendering_routing_hydration_and_application_delivery",
-    "prompt": "A team wants previews for every pull request. Which setup fits a static frontend best?",
+    "prompt": "A team wants reviewers to try each pull request before it is merged. Which setup fits a static frontend best?",
     "questionId": "fesd-n05-b07-i026",
     "sourceRefs": [
       "https://web.dev/articles/rendering-on-the-web",
@@ -574,22 +574,22 @@
     "difficulty": "advanced",
     "feedback": {
       "type": "choice_single",
-      "reason": "Content-addressed caching skips work whose inputs have not changed, so the install and compile steps for unchanged packages are reused between runs. Other changes move the work around or run it faster without removing it.",
-      "details": "A cache key made from the lockfile hash and the source hashes is valid exactly as long as the inputs stay the same. A change to one component restores the cached node_modules and reuses cached output for packages that did not change. Skipping tests reduces safety, more parallel jobs repeat the install in each job, and a bigger machine speeds each step only partly.\n\nChoose cache keys carefully so that stale caches are never restored, and measure the hit rate. Remote build caches share outputs between developers and CI.",
+      "reason": "Content-addressed caching skips work whose inputs have not changed, so the install and compile steps are reused between runs. Other changes move the work around or run it faster without removing it.",
+      "details": "A cache key made from the lockfile hash and the source hashes is valid exactly as long as the inputs stay the same. A change to one component restores the cached node_modules and reuses cached output for packages that did not change. Skipping tests, parallel installs and bigger machines do not remove repeated work.\n\nChoose cache keys carefully so that stale caches are never restored, and measure the hit rate. Remote build caches share outputs between developers and CI.",
       "messages": [
         {
           "kind": "wrong_option",
-          "targetId": "unit_tests_only",
-          "text": "Moving integration tests after the deploy shortens the pipeline by removing a safety check, and the install and compile time remains."
+          "targetId": "unit_tests_first",
+          "text": "Reordering tests removes a safety check and leaves the install and compile steps taking as long as before."
         },
         {
           "kind": "wrong_option",
           "targetId": "parallel_full_installs",
-          "text": "Parallel jobs that each reinstall everything repeat the slow step several times, so the pipeline spends more compute without saving time."
+          "text": "Parallel jobs that each install everything repeat the slow step several times, so the pipeline spends more compute without saving time."
         },
         {
           "kind": "wrong_option",
-          "targetId": "bigger_sequential_machine",
+          "targetId": "larger_machine",
           "text": "A larger machine runs the same steps somewhat faster, but it still installs and compiles unchanged packages on each run."
         }
       ]
@@ -599,15 +599,15 @@
       "scoringMethod": "exact_selected_set",
       "options": [
         {
-          "optionId": "unit_tests_only",
+          "optionId": "unit_tests_first",
           "text": "Run the unit tests first and move the integration tests after the deploy."
         },
         {
           "optionId": "parallel_full_installs",
-          "text": "Split the build into more parallel jobs that each reinstall everything."
+          "text": "Split the build into more parallel jobs that each run the full install."
         },
         {
-          "optionId": "bigger_sequential_machine",
+          "optionId": "larger_machine",
           "text": "Use a larger CI machine for the same sequential steps."
         },
         {
@@ -618,7 +618,7 @@
     },
     "mentalUnitId": "FESD-N05-B07",
     "nodeId": "rendering_routing_hydration_and_application_delivery",
-    "prompt": "A CI pipeline builds, tests, and deploys. Builds take 15 minutes, mostly installing and compiling unchanged packages. What helps most?",
+    "prompt": "A CI pipeline builds, tests and deploys, and builds take 15 minutes. What helps most?",
     "questionId": "fesd-n05-b07-i029",
     "sourceRefs": [
       "https://web.dev/articles/rendering-on-the-web",
@@ -627,7 +627,10 @@
       "https://www.rfc-editor.org/rfc/rfc9111.html",
       "https://web.dev/articles/vitals"
     ],
-    "trackId": "frontend-system-design-interview"
+    "trackId": "frontend-system-design-interview",
+    "constraints": [
+      "Profiling shows that the time goes to the install and compile steps."
+    ]
   },
   {
     "answer": {
@@ -700,23 +703,23 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "A stylesheet at a fixed name that is cached for a day can be served from the browser's cache while the HTML is new, so those users get new markup with old styles. Hashed file names prevent this, because new HTML references a new CSS URL.",
-      "details": "The cache decides per file, and the HTML and the CSS have different freshness, so a visitor can hold a mix of versions. Users who loaded styles.css yesterday keep it until the day passes, while the new page markup expects the new rules. Regional minification, a missing hash and media queries do not explain a problem that affects some visitors and depends on caching time.\n\nGive assets hashed names or short caching if the name must stay fixed. Purging a CDN does not clear browser caches.",
+      "reason": "A stylesheet with a fixed name can be served from a browser's cache while the HTML is new, so those users get new markup with old styles. Hashed file names prevent this, because new HTML references a new CSS URL.",
+      "details": "The cache decides per file, and the HTML and the CSS have different freshness, so a visitor can hold a mix of versions. Users who loaded styles.css earlier keep it until it expires, while the new page markup expects the new rules. Rule order, compression and fonts do not depend on how long a file name was cached.\n\nGive assets hashed names or short caching if the name must stay fixed. Purging a CDN does not clear browser caches.",
       "messages": [
         {
           "kind": "wrong_option",
-          "targetId": "cdn_edge_minify_regions",
-          "text": "A CDN does not minify files in a different way per region, and such a difference would not depend on how long a browser cached the file."
+          "targetId": "rule_order_browsers",
+          "text": "Browsers follow the same cascade rules, so a difference in rule order does not explain why only some users see the problem."
         },
         {
           "kind": "wrong_option",
-          "targetId": "no_hash_ignored",
-          "text": "Browsers apply stylesheets regardless of their file names, so a missing hash does not make them ignore a file."
+          "targetId": "cdn_compression_regions",
+          "text": "Compression changes the transfer size and not the rules that the browser applies, so the layout does not break because of it."
         },
         {
           "kind": "wrong_option",
-          "targetId": "media_query_ignored",
-          "text": "A media query limits the rules to certain screens, and it would affect all users with that screen, not only those with a cached file."
+          "targetId": "blocked_font_file",
+          "text": "A blocked font changes the text face, and it does not break the layout of every element as the report describes."
         }
       ]
     },
@@ -725,16 +728,16 @@
       "scoringMethod": "exact_selected_set",
       "options": [
         {
-          "optionId": "cdn_edge_minify_regions",
-          "text": "The CDN minifies the CSS differently in each region."
+          "optionId": "rule_order_browsers",
+          "text": "Some browsers apply the new stylesheet's rules in a different order."
         },
         {
-          "optionId": "no_hash_ignored",
-          "text": "Some browsers ignore stylesheets whose file name has no content hash."
+          "optionId": "cdn_compression_regions",
+          "text": "The CDN compresses the stylesheet differently for some regions."
         },
         {
-          "optionId": "media_query_ignored",
-          "text": "Some users' browsers ignored the new CSS because of a media query."
+          "optionId": "blocked_font_file",
+          "text": "The new HTML references a font file that some browsers block."
         },
         {
           "optionId": "old_css_new_html",
@@ -753,7 +756,10 @@
       "https://www.rfc-editor.org/rfc/rfc9111.html",
       "https://web.dev/articles/vitals"
     ],
-    "trackId": "frontend-system-design-interview"
+    "trackId": "frontend-system-design-interview",
+    "constraints": [
+      "The stylesheet keeps the same file name in each release."
+    ]
   },
   {
     "answer": {
@@ -827,22 +833,22 @@
     "feedback": {
       "type": "choice_single",
       "reason": "When the two sides deploy separately, the backend should first ship a change that is compatible with both old and new clients, and the frontend then starts using it. This expand-then-contract order lets each side deploy without breaking the other.",
-      "details": "Backward-compatible additions, such as a new optional field, work with the old frontend and are ready for the new one. The API gains the field in release one, the frontend begins using it in release two, and the old shape is removed later. Pausing traffic and deploying together depend on exact timing, and a frontend that goes first calls something that does not exist.\n\nMake API changes additive and remove old behavior only after clients have moved. Version the API when a breaking change cannot be avoided.",
+      "details": "Backward-compatible additions, such as a new optional field, work with the old frontend and are ready for the new one. The API gains the field in release one, the frontend begins using it in release two, and the old shape is removed later. A shared job, simultaneous deploys and an early removal all depend on exact timing or break a live client.\n\nMake API changes additive and remove old behavior only after clients have moved. Version the API when a breaking change cannot be avoided.",
       "messages": [
         {
           "kind": "wrong_option",
-          "targetId": "pause_traffic",
-          "text": "Pausing traffic creates downtime for each release and still relies on both sides becoming live at the same moment."
+          "targetId": "repo_same_job",
+          "text": "A single job still switches the two systems at different moments, so users briefly meet mismatched versions."
         },
         {
           "kind": "wrong_option",
-          "targetId": "deploy_together_rollback",
-          "text": "Two systems cannot be switched at the same instant, so users briefly meet mismatched versions, and a rollback happens after they have seen errors."
+          "targetId": "deploy_both_rollback",
+          "text": "Two systems cannot be switched at the same instant, and a rollback happens only after users have seen errors."
         },
         {
           "kind": "wrong_option",
-          "targetId": "frontend_first",
-          "text": "A frontend that goes first calls a field that does not exist yet, which is the failure the question describes."
+          "targetId": "backend_first_remove_old",
+          "text": "Removing the old field breaks the frontend that is still live, so the order that was meant to help causes the failure."
         }
       ]
     },
@@ -851,16 +857,16 @@
       "scoringMethod": "exact_selected_set",
       "options": [
         {
-          "optionId": "pause_traffic",
-          "text": "Pause traffic during each deploy until both sides are live."
+          "optionId": "repo_same_job",
+          "text": "Keep the frontend and backend in one repository and deploy them in the same job."
         },
         {
-          "optionId": "deploy_together_rollback",
+          "optionId": "deploy_both_rollback",
           "text": "Deploy both sides together and rely on a quick rollback."
         },
         {
-          "optionId": "frontend_first",
-          "text": "Deploy the frontend first and let the backend catch up later."
+          "optionId": "backend_first_remove_old",
+          "text": "Deploy the backend first and remove the old field in the same release."
         },
         {
           "optionId": "compatible_api_first",
@@ -1141,23 +1147,23 @@
     "difficulty": "foundational",
     "feedback": {
       "type": "choice_single",
-      "reason": "A release identifier ties telemetry, error reports and support tickets to the deployed build, so the team knows which code a user was running. It does not control caching, search indexing or what users choose.",
-      "details": "The identifier, such as a commit hash or version number, is sent with each error and request and shown in the support screen. An error report that says release 2026.12.3 lets engineers open the matching source and source map. File caching follows headers and file names, search engines use sitemaps, and users do not select releases of a hosted app.\n\nExpose the version in a header or file and include it in logs and error reports. Use the identifier to compare metrics before and after a rollout.",
+      "reason": "A release identifier ties telemetry, error reports and support tickets to the deployed build, so the team knows which code a user was running. It does not control caching or purging.",
+      "details": "The identifier, such as a commit hash or version number, is sent with each error and request and shown in the support screen. An error report that says release 2026.12.3 lets engineers open the matching source and source map. Caching, purging and deployment history are handled by headers, CDN configuration and pipeline logs.\n\nExpose the version in a header or file and include it in logs and error reports. Use the identifier to compare metrics before and after a rollout.",
       "messages": [
         {
           "kind": "wrong_option",
-          "targetId": "users_choose_release",
-          "text": "A hosted frontend serves the release that the team deployed, and the version marker does not let users select another one."
+          "targetId": "invalidate_browser_cache",
+          "text": "Cache validity follows headers and file names, so a version value does not make browsers refetch files."
         },
         {
           "kind": "wrong_option",
-          "targetId": "search_engines_changed_pages",
-          "text": "Search engines learn about changed pages from sitemaps and page content, not from a version file."
+          "targetId": "tell_cdn_what_to_purge",
+          "text": "A CDN purge is configured by paths or tags, and the version file is not what drives it."
         },
         {
           "kind": "wrong_option",
-          "targetId": "force_fresh_download",
-          "text": "Browsers decide whether to refetch from cache headers and file names, and a version header does not force a download."
+          "targetId": "record_who_deployed",
+          "text": "A deploy record belongs to the pipeline's logs, and the version value is meant to identify the build."
         }
       ]
     },
@@ -1166,16 +1172,16 @@
       "scoringMethod": "exact_selected_set",
       "options": [
         {
-          "optionId": "users_choose_release",
-          "text": "To let users choose which release they want to run."
+          "optionId": "invalidate_browser_cache",
+          "text": "To invalidate the browser cache whenever the version value changes."
         },
         {
-          "optionId": "search_engines_changed_pages",
-          "text": "To tell search engines which pages changed in the release."
+          "optionId": "tell_cdn_what_to_purge",
+          "text": "To tell the CDN which files to purge after a release."
         },
         {
-          "optionId": "force_fresh_download",
-          "text": "To make the browser download a fresh copy of each file."
+          "optionId": "record_who_deployed",
+          "text": "To record which developer deployed the release for the audit trail."
         },
         {
           "optionId": "match_reports_to_release",

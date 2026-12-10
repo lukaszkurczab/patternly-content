@@ -24,9 +24,9 @@
       "reason": "The service must authorize this actor, resource, and action; version validation and audit remain separate checks.",
       "details": {
         "boundaryOrTradeoff": "Authorization determines whether the dispatcher may move R-42. A version match prevents a stale write, while an audit event records the authorized outcome; neither substitutes for the permission check.",
-        "errorCorrection": "Authorization determines whether the dispatcher may move R-42. A version match prevents a stale write, while an audit event records the authorized outcome; neither substitutes for the permission check.",
+        "errorCorrection": "A generic dispatcher role, read permission or the row being present in the table does not prove the dispatcher may move R-42 in tenant North, and committing over a newer version silently overwrites the other operator's edit.",
         "mechanismOrProperty": "Scope permission, permission for the reservation move, and optimistic version matching answer different checks; passing one does not imply the others.",
-        "scenarioApplication": "A dispatcher moves reservation R-42 for tenant North, but another operator may have edited it. Which value in each dimension is required before the service accepts the move?"
+        "scenarioApplication": "A dispatcher who also works for tenant South moves R-42 in North: the service checks access to that resource and action, rejects the commit because the version moved from 7 to 8, and the dispatcher sees a conflict instead of overwriting."
       },
       "messages": [
         {
@@ -170,8 +170,8 @@
       "details": {
         "boundaryOrTradeoff": "The service recalculates the protected amount from current order data and discount rules. Client-side calculation remains a preview only.",
         "errorCorrection": "The service recalculates the protected amount from current order data and discount rules before it charges anything. Client-side calculation remains a preview, so the previewed total, a browser-side validity check, a refund after the fact and a per-code eligibility cache each leave the amount or the eligibility decided by something other than the service.",
-        "mechanismOrProperty": "The service recalculates the protected amount from current order data and discount rules before it charges anything. Client-side calculation remains a preview, so the previewed total, a browser-side validity check, a refund after the fact and a per-code eligibility cache each leave the amount or the eligibility decided by something other than the service.",
-        "scenarioApplication": "The checkout UI previews a discount and protected price. What must happen when the order is submitted?"
+        "mechanismOrProperty": "The browser's total is a display preview; the service looks up the code, checks the customer's usage history and the cart, and computes the amount to charge itself.",
+        "scenarioApplication": "A customer applies a code in the browser and sees a preview; on submit the service finds the code already used up for this customer and charges the full price."
       },
       "messages": [
         {
@@ -324,9 +324,9 @@
       "reason": "Resolve the report policy from its identifier, check the authenticated actor against that policy, and return the protected report only after authorization.",
       "details": {
         "boundaryOrTradeoff": "The requested identifier must be resolved to the report and its access policy before the actor can be evaluated against it. The service must check this actor against the resolved report policy before returning protected content. The report body is returned only after that check succeeds; denied and missing cases should use the safe response contract.",
-        "errorCorrection": "Resolve the report policy from its identifier, check the authenticated actor against that policy, and return the protected report only after authorization.",
-        "mechanismOrProperty": "Resolve the report policy from its identifier, check the authenticated actor against that policy, and return the protected report only after authorization.",
-        "scenarioApplication": "A user opens a shared-looking result URL for a protected report. How does the service decide whether the user can view that report?"
+        "errorCorrection": "Treating possession of the link as permission, or checking access before resolving which report and policy apply, returns the report to anyone a colleague pastes the URL to.",
+        "mechanismOrProperty": "The URL only names the report; the service resolves the stored owner and access policy for that identifier and then checks the signed-in actor against it before sending any content.",
+        "scenarioApplication": "A colleague pastes a report link into chat; the recipient opens it, the service resolves the report's policy, finds they are not covered, and returns a not-allowed response with no report content."
       },
       "messages": [
         {
@@ -402,9 +402,9 @@
       "reason": "Reconnect requires current authorization for both the document and the comment action; cached visibility does not prove either.",
       "details": {
         "boundaryOrTradeoff": "The service checks current access before the mutation. If permission was revoked, it denies the write and the client can preserve the unsent comment without exposing document content.",
-        "errorCorrection": "The service checks current access before the mutation. If permission was revoked, it denies the write and the client can preserve the unsent comment without exposing document content.",
+        "errorCorrection": "Trusting the permission cached before disconnect, treating workspace membership as access to D-8, or retrying until the write succeeds would let a revoked editor's comment through or loop on a denial.",
         "mechanismOrProperty": "Reconnect does not restore revoked access. Recheck current document access and comment permission separately; if denied, preserve the user’s draft locally.",
-        "scenarioApplication": "After reconnect, an editor comments on document D-8 at revision 12. Access may have been revoked while offline. Which value in each dimension should the service apply?"
+        "scenarioApplication": "An admin removes the editor from D-8 while she is offline; on reconnect the service denies her revision-12 comment and the client keeps her text locally so she can recover it."
       },
       "messages": [
         {
@@ -548,8 +548,8 @@
       "details": {
         "boundaryOrTradeoff": "Authorize the signing action for the actor and the resolved revision, then store the signature against that same revision.",
         "errorCorrection": "Authorize the signing action for the actor and the resolved revision, then store the signature against that same revision. Read access, a preview session, a document-level grant and a revision ID typed by the client each leave the service signing something the actor was never checked against.",
-        "mechanismOrProperty": "Authorize the signing action for the actor and the resolved revision, then store the signature against that same revision. Read access, a preview session, a document-level grant and a revision ID typed by the client each leave the service signing something the actor was never checked against.",
-        "scenarioApplication": "An editor can read a document and preview a signature page, but the page is for revision R-14. What authorization is required for signing?"
+        "mechanismOrProperty": "Signing is its own permission and it applies to one revision: the service resolves R-14, checks that this actor may sign it, and stores the signature against that revision so later edits cannot change what was signed.",
+        "scenarioApplication": "An editor previews R-14 while a newer revision exists and presses Sign; the service checks sign rights for R-14 and binds the signature to R-14, not to whatever is latest."
       },
       "messages": [
         {
@@ -634,9 +634,9 @@
       "reason": "Authorize the actor-case upload at the service, store under that case, and independently check current case access when retrieving the photo.",
       "details": {
         "boundaryOrTradeoff": "Local capture permission is separate from server authority; upload, storage scope, and later retrieval each have their own resource boundary.",
-        "errorCorrection": "Authorize the actor-case upload at the service, store under that case, and independently check current case access when retrieving the photo.",
-        "mechanismOrProperty": "Local capture permission is separate from server authority; upload, storage scope, and later retrieval each have their own resource boundary.",
-        "scenarioApplication": "A technician uploads a photo for a specific case and later retrieves it. Which authorization and storage decisions protect both operations?"
+        "errorCorrection": "Camera permission, a general technician role, a public bucket with a random filename or a per-technician folder each leave the photo reachable or filed without a check against the case.",
+        "mechanismOrProperty": "Local capture permission is a browser matter; the service authorizes the upload against the case, files the photo under that case, and checks the retriever's current access again on each later read.",
+        "scenarioApplication": "A technician is reassigned off a case; days later their request for the photo they uploaded is denied because case access is checked again at retrieval."
       },
       "messages": [
         {
@@ -784,9 +784,9 @@
       "reason": "Resolve the actor and target document, check field permission before exposing protected values, and return a localized error that does not reveal unauthorized content.",
       "details": {
         "boundaryOrTradeoff": "The request must establish the actor before applying document policy to the submitted fields. The service must resolve the target document before it can evaluate that actor’s field-level permission. A denied field must be rejected before returning values or validation details that reveal protected content.",
-        "errorCorrection": "Resolve the actor and target document, check field permission before exposing protected values, and return a localized error that does not reveal unauthorized content.",
-        "mechanismOrProperty": "Resolve the actor and target document, check field permission before exposing protected values, and return a localized error that does not reveal unauthorized content.",
-        "scenarioApplication": "A localized document form must not reveal another user’s field values through validation errors. How should the service handle a submitted field for an unauthorized document?"
+        "errorCorrection": "Validating the field first and returning the entered or stored value in the error, or revealing whether the document exists, leaks private content to someone who may not see it.",
+        "mechanismOrProperty": "The service identifies the actor, resolves which document the field belongs to and its owner, and checks field permission before producing any validation message, so errors cannot echo protected values.",
+        "scenarioApplication": "A user submits a field for a colleague's document; the service finds they have no access and returns a localized 'could not save' message with no stored values."
       },
       "messages": [
         {
@@ -862,9 +862,9 @@
       "reason": "Cohort assignment is a protected service mutation. The UI flag controls presentation, not operator authority.",
       "details": {
         "boundaryOrTradeoff": "The service checks the actor’s rollout permission on the mutation. If the check fails or cannot be completed, the assignment is not changed; a client flag cannot grant access.",
-        "errorCorrection": "The service checks the actor’s rollout permission on the mutation. If the check fails or cannot be completed, the assignment is not changed; a client flag cannot grant access.",
+        "errorCorrection": "Hiding the rollout control, trusting a client admin flag, or applying the change and reviewing it later all let an unauthorized caller change cohort C-17 before anyone checks.",
         "mechanismOrProperty": "A feature flag decides which interface appears; it does not authenticate the operator or authorize the assignment mutation. Deny and audit unauthorized service requests.",
-        "scenarioApplication": "A release operator changes assignment for experiment cohort C-17. A client feature flag controls whether the new UI appears. Which value in each dimension protects the rollout operation?"
+        "scenarioApplication": "A viewer finds the assignment endpoint and posts a change for C-17; the service rejects it, logs the denied attempt, and the cohort stays unchanged although the client flag shows the new UI."
       },
       "messages": [
         {
@@ -1008,8 +1008,8 @@
       "details": {
         "boundaryOrTradeoff": "Rendering performance and data authorization are separate. Fetch and render only records the service has authorized for this actor.",
         "errorCorrection": "Rendering performance and data authorization are separate concerns. Fetch and render only the records the service has authorized for this actor and the requested scope, and improve speed on that set with clustering or viewport queries rather than by sending more data and filtering it on the device.",
-        "mechanismOrProperty": "Rendering performance and data authorization are separate concerns. Fetch and render only the records the service has authorized for this actor and the requested scope, and improve speed on that set with clustering or viewport queries rather than by sending more data and filtering it on the device.",
-        "scenarioApplication": "A fleet map is slow on a low-end tablet. Which data can the client render?"
+        "mechanismOrProperty": "The service decides which vehicles this dispatcher may see in the requested area, and rendering speed is improved on that set through clustering or viewport queries, not by sending extra data to filter on the tablet.",
+        "scenarioApplication": "A dispatcher zooms to the north depot; the client requests only that viewport, receives the vehicles assigned to the dispatcher there, and clusters them to keep the low-end tablet smooth."
       },
       "messages": [
         {
@@ -1089,9 +1089,9 @@
       "reason": "A shareable store filter is not permission; authorize the selected store’s reorder action and commit only when permission and current inventory checks pass.",
       "details": {
         "boundaryOrTradeoff": "The shareable filter identifies the view, but not an authorized mutation target. The selected store and requested action define the exact actor-resource-action tuple to authorize. The service may commit only after permission and current inventory conditions both pass.",
-        "errorCorrection": "A shareable store filter is not permission; authorize the selected store’s reorder action and commit only when permission and current inventory checks pass.",
-        "mechanismOrProperty": "A shareable store filter is not permission; authorize the selected store’s reorder action and commit only when permission and current inventory checks pass.",
-        "scenarioApplication": "A store manager shares inventory filters but can reorder only some stores. What sequence separates a shareable filter from an authorized reorder?"
+        "errorCorrection": "Treating a store's presence in the shared filter as permission to reorder lets a manager act on stores they hold no rights for, and committing without a fresh inventory check can order against stale counts.",
+        "mechanismOrProperty": "A shared filter only describes a view; reordering needs its own check of the actor against the selected store and the reorder action, followed by current inventory conditions.",
+        "scenarioApplication": "A manager opens a colleague's filter link covering stores 3 and 5 but can reorder only for store 3; the reorder for store 5 is refused by the service while store 3 goes through."
       },
       "messages": [
         {
@@ -1167,9 +1167,9 @@
       "reason": "Recheck current board access after reconnect, reconcile cached items to that result, and stop updates and expose unavailability after revocation.",
       "details": {
         "boundaryOrTradeoff": "Transport recovery, permission refresh, cache handling, and user-visible revocation state are separate decisions; filtering and unavailable presentation can happen in parallel.",
-        "errorCorrection": "Recheck current board access after reconnect, reconcile cached items to that result, and stop updates and expose unavailability after revocation.",
-        "mechanismOrProperty": "Transport recovery, permission refresh, cache handling, and user-visible revocation state are separate decisions; filtering and unavailable presentation can happen in parallel.",
-        "scenarioApplication": "A board reconnects after an access revocation while cached items remain visible. Which choices keep cached content from being treated as current permission?"
+        "errorCorrection": "Assuming reconnect restores access, trusting the permission cached before the drop, or hiding controls while keeping stale items visible leaves a removed user reading content they may no longer see.",
+        "mechanismOrProperty": "A reconnect only restores the transport; the client then asks the service for the actor's current board permission and reconciles cached items to that answer.",
+        "scenarioApplication": "An admin removes a user while the socket is down; on reconnect the service reports no access, the board clears its cached items and shows an unavailable message."
       },
       "messages": [
         {
@@ -1322,9 +1322,9 @@
       "reason": "Server authorization controls protected requests; it does not isolate vendor code already running in an authorized page.",
       "details": {
         "boundaryOrTradeoff": "Check document access on each service request and keep confidential fields out of a vendor script’s reachable page data. A data layer can constrain intended collection, but does not sandbox JavaScript.",
-        "errorCorrection": "Check document access on each service request and keep confidential fields out of a vendor script’s reachable page data. A data layer can constrain intended collection, but does not sandbox JavaScript.",
+        "errorCorrection": "Treating the authorized page load as permanent access, trusting an unguessable URL, or running vendor code beside the full record in the DOM lets the script or anyone with the link read confidential fields.",
         "mechanismOrProperty": "The API’s per-object authorization controls data returned by the service. A vendor script executing in the authorized page shares access to that page and must be excluded or isolated by the browser security boundary.",
-        "scenarioApplication": "A confidential document page is authorized for its case worker and also loads a vendor analytics script in the first-party page. Which value in each dimension describes the separate security boundaries?"
+        "scenarioApplication": "A case worker opens a confidential document page; each document request is authorized by the service, the page receives only the fields it needs, and the vendor analytics script does not run in that page."
       },
       "messages": [
         {
@@ -1469,8 +1469,8 @@
       "details": {
         "boundaryOrTradeoff": "The service evaluates the actor, calendar, and requested mutation. Locale changes the presentation text, not the permission rule.",
         "errorCorrection": "The service evaluates the actor, the target calendar and the requested mutation with one rule. Locale changes the presentation text, so permissions loaded from translation bundles, labels matched in the client, rules chosen by browser locale or decisions cached per locale all tie authority to something that the user can change.",
-        "mechanismOrProperty": "The service evaluates the actor, the target calendar and the requested mutation with one rule. Locale changes the presentation text, so permissions loaded from translation bundles, labels matched in the client, rules chosen by browser locale or decisions cached per locale all tie authority to something that the user can change.",
-        "scenarioApplication": "A localized calendar shows different labels in each locale. What must remain constant when an appointment is moved?"
+        "mechanismOrProperty": "Translation bundles supply words, not rules: the move is authorized by the service from the actor, the target calendar and the action, with the same outcome whichever locale the request came from.",
+        "scenarioApplication": "A user switches the calendar from English to Polish and moves an appointment on a team calendar they cannot edit; the service refuses in both languages and only the message text differs."
       },
       "messages": [
         {
@@ -1624,9 +1624,9 @@
       "reason": "Resolve the learner’s current enrollment and lesson entitlement, authorize the requested media resource, and stream only after the service check succeeds.",
       "details": {
         "boundaryOrTradeoff": "The service needs the requested lesson or media identifier before it can resolve the learner’s enrollment. Enrollment and lesson entitlement must be established before authorizing this particular media resource. Streaming starts only after the service approves access to the resource.",
-        "errorCorrection": "Resolve the learner’s current enrollment and lesson entitlement, authorize the requested media resource, and stream only after the service check succeeds.",
-        "mechanismOrProperty": "Resolve the learner’s current enrollment and lesson entitlement, authorize the requested media resource, and stream only after the service check succeeds.",
-        "scenarioApplication": "A learning player hides lessons the learner has not unlocked, but a media URL can be requested directly. What sequence protects lesson content?"
+        "errorCorrection": "Relying on the player hiding locked lessons, or on the media URL being hard to guess, lets anyone who has the address stream content they have not unlocked.",
+        "mechanismOrProperty": "Locked lessons are hidden in the player, but the media URL is a separate request; the service resolves the learner's enrollment and entitlement for the requested lesson and authorizes that media resource before any bytes stream.",
+        "scenarioApplication": "A learner pastes the media URL of lesson 6 from a friend's message while only lesson 3 is unlocked; the service resolves their entitlement, finds lesson 6 locked, and does not stream it."
       },
       "messages": [
         {
@@ -1702,9 +1702,9 @@
       "reason": "Preview access and publish authority are distinct permissions, so the service must refuse a publish request from an editor who may only preview, even when the request is sent directly to the API and the Publish button was never shown.",
       "details": {
         "boundaryOrTradeoff": "The publication service checks permission for module M-4 on every publish request. Hiding the button can guide the editor, but a direct API request must still be rejected.",
-        "errorCorrection": "The publication service checks permission for module M-4 on every publish request. Hiding the button can guide the editor, but a direct API request must still be rejected.",
+        "errorCorrection": "Hiding the button, trusting a role value from the UI, or applying checks only to requests that carry the UI header or queueing the publish for later review leaves the publish endpoint open to a direct call.",
         "mechanismOrProperty": "Hiding Publish is presentation only. The service must reject a direct publish request when the actor has preview but not publish capability.",
-        "scenarioApplication": "An editor may preview module M-4 but has no publish permission. The UI hides Publish, yet the editor sends the publish API request directly. Which value in each dimension preserves the preview/publish boundary?"
+        "scenarioApplication": "A preview-only editor copies the publish request from developer tools and sends it for M-4; the service rejects it for lack of publish permission although the button was never shown."
       },
       "messages": [
         {
@@ -1848,8 +1848,8 @@
       "details": {
         "boundaryOrTradeoff": "The service checks access to the target message and project for the requested action. Client cache and hidden controls only affect presentation.",
         "errorCorrection": "The service checks access to the target message and project for the requested action at the time of the request. Client caches, hidden or grayed controls, record existence and a decision made when the list loaded show only what the client once received, not what the actor may do now.",
-        "mechanismOrProperty": "The service checks access to the target message and project for the requested action at the time of the request. Client caches, hidden or grayed controls, record existence and a decision made when the list loaded show only what the client once received, not what the actor may do now.",
-        "scenarioApplication": "A notifications list contains cached messages from several projects, and the user attempts to mark one message read. What boundary decides whether that is allowed?"
+        "mechanismOrProperty": "The cache only shows what the client received earlier; on each mark-read request the service checks the actor's current access to the project and message, whatever the list showed.",
+        "scenarioApplication": "A user left project Delta last week but still has its cached messages open; marking one read is refused by the service because access to Delta is checked at request time."
       },
       "messages": [
         {
@@ -1934,9 +1934,9 @@
       "reason": "Render the public shell independently, request personalization through authenticated service authorization, and merge only for the still-active account.",
       "details": {
         "boundaryOrTradeoff": "Public rendering can proceed in parallel with personalization. Authorization gates private response use; an account identity check gates merging.",
-        "errorCorrection": "Render the public shell independently, request personalization through authenticated service authorization, and merge only for the still-active account.",
-        "mechanismOrProperty": "Public rendering can proceed in parallel with personalization. Authorization gates private response use; an account identity check gates merging.",
-        "scenarioApplication": "A public dashboard paints before account personalization loads. Which choices keep the public response separate and ensure personalized data belongs to the active account?"
+        "errorCorrection": "Hiding personalized fields with CSS in a cached response, trusting a user ID sent by the client, or merging whichever response arrives last shows one account's data to another.",
+        "mechanismOrProperty": "The public shell contains nothing account-specific so it can be cached and painted at once; personalization comes later through the authenticated service and is merged only if its account is still the active one.",
+        "scenarioApplication": "A user switches accounts in the same tab while the first account's personalization request is in flight; the late response is dropped because its account is no longer active."
       },
       "messages": [
         {

@@ -2,11 +2,13 @@
 // `glossaryTermIds` of a bank:
 //   tag(term, question) = an alias of the term occurs in `prompt` (after removing the term's
 //                         blocked phrases)
-//                         AND the question is not in a topic scope of the term
+//                         AND the question lies in an allowed scope of the term (allowScopes:
+//                         units where the term is background, never the subject of the question
+//                         or the feature that decides the answer; a term without scopes is
+//                         never assigned)
 //                         AND (term, question) is not an explicit exclusion
 //   then terms implied by a more specific tagged term are dropped (impliedBy).
-// Topic scopes ("node" or "node/unit") hold the questions that test the term itself, where a
-// definition would restate the answer. Exclusions record manual leak decisions so a recompute
+// Allowed scopes are "node" or "node/unit" paths. Exclusions record manual leak decisions so a recompute
 // never restores them. Config: config/glossary-tagging/<trackId>.json.
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -23,8 +25,8 @@ export function loadTaggingConfig(rootDirectory, trackId) {
   return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
 }
 
-export function inTopicScope(config, termId, question) {
-  const scopes = config.topicScopes?.[termId] ?? [];
+export function inAllowedScope(config, termId, question) {
+  const scopes = config.allowScopes?.[termId] ?? [];
   return scopes.some((scope) => scope === question.nodeId || scope === `${question.nodeId}/${question.mentalUnitId}`);
 }
 
@@ -38,7 +40,7 @@ export function computeGlossaryTermIds(glossary, config, question) {
   const excluded = new Set((config.exclusions ?? []).filter((entry) => entry.questionId === question.questionId).map((entry) => entry.termId));
   const tagged = new Set();
   for (const term of glossary.terms) {
-    if (excluded.has(term.termId) || inTopicScope(config, term.termId, question)) continue;
+    if (excluded.has(term.termId) || !inAllowedScope(config, term.termId, question)) continue;
     const prompt = promptFor(config, term.termId, question.prompt);
     if (term.aliases.some((alias) => findAliasOccurrence(prompt, alias))) tagged.add(term.termId);
   }

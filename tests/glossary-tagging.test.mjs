@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { computeGlossaryTermIds, inTopicScope, loadTaggingConfig, questionFiles } from "../scripts/content/glossary-tagging.mjs";
+import { computeGlossaryTermIds, inAllowedScope, loadTaggingConfig, questionFiles } from "../scripts/content/glossary-tagging.mjs";
 
 const root = path.resolve(fileURLToPath(new URL("../", import.meta.url)));
 const trackId = "coding-interview-dsa-problem-solving";
@@ -17,8 +17,8 @@ test("tagging config references only known terms, nodes, units and questions", (
   assert.equal(config.schemaVersion, "patternly-glossary-tagging-v1");
   assert.equal(config.trackId, trackId);
   const scopes = new Set(questions.flatMap((question) => [question.nodeId, `${question.nodeId}/${question.mentalUnitId}`]));
-  for (const [termId, list] of Object.entries(config.topicScopes)) {
-    assert.ok(termIds.has(termId), `topic scope for unknown term ${termId}`);
+  for (const [termId, list] of Object.entries(config.allowScopes)) {
+    assert.ok(termIds.has(termId), `allow scope for unknown term ${termId}`);
     for (const scope of list) assert.ok(scopes.has(scope), `unknown scope ${scope} for ${termId}`);
   }
   for (const termId of Object.keys(config.blockedPhrases ?? {})) assert.ok(termIds.has(termId), termId);
@@ -37,18 +37,21 @@ test("every glossaryTermIds in the DSA bank equals the deterministic tagging res
   assert.deepEqual(drift, [], "run: node scripts/content/glossary-tagging.mjs coding-interview-dsa-problem-solving --write");
 });
 
-test("no term is tagged in its own topic scope or on an explicit exclusion", () => {
+test("every tag lies in an allowed scope of its term and not on an explicit exclusion", () => {
   const excluded = new Set(config.exclusions.map((entry) => `${entry.termId}/${entry.questionId}`));
   for (const question of questions) for (const termId of question.glossaryTermIds ?? []) {
-    assert.ok(!inTopicScope(config, termId, question), `${termId} tagged in its topic scope: ${question.questionId}`);
+    assert.ok(inAllowedScope(config, termId, question), `${termId} tagged outside its allowed scopes: ${question.questionId}`);
     assert.ok(!excluded.has(`${termId}/${question.questionId}`), `${termId} excluded on ${question.questionId}`);
   }
 });
 
-test("blocked phrases and implied terms are honoured", () => {
+test("allowed scopes, blocked phrases and implied terms are honoured", () => {
   const base = { questionId: "x", nodeId: "none", mentalUnitId: "none" };
-  assert.deepEqual(computeGlossaryTermIds(glossary, config, { ...base, prompt: "Validate a binary search tree." }), ["bst"]);
-  assert.deepEqual(computeGlossaryTermIds(glossary, config, { ...base, prompt: "Use binary search here." }), ["binary-search"]);
-  const both = computeGlossaryTermIds(glossary, config, { ...base, prompt: "State the auxiliary space and the space complexity." });
+  const inScope = { questionId: "x", nodeId: "complexity_and_constraints", mentalUnitId: "none" };
+  assert.deepEqual(computeGlossaryTermIds(glossary, config, { ...inScope, prompt: "Validate a binary search tree." }), []);
+  assert.deepEqual(computeGlossaryTermIds(glossary, config, { ...inScope, prompt: "Use binary search here." }), ["binary-search"]);
+  assert.deepEqual(computeGlossaryTermIds(glossary, config, { ...base, prompt: "Use binary search here." }), [], "a term outside its allowed scopes is never assigned");
+  const spaceScope = { questionId: "x", nodeId: "bit_manipulation", mentalUnitId: "none" };
+  const both = computeGlossaryTermIds(glossary, config, { ...spaceScope, prompt: "State the auxiliary space and the space complexity." });
   assert.ok(both.includes("auxiliary-space") && !both.includes("space-complexity"));
 });

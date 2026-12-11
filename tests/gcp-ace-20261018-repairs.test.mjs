@@ -36,9 +36,9 @@ test("the current GCP identity bank has one successor in the 130-question invent
 
 test("managed-directory lifecycle, workforce revocation, and independent issuers keep distinct boundaries", () => {
   const directory = get("gcp-ace-gcpace-n02-b05-007");
-  assert.match(directory.prompt, /managed user objects.*Cloud Identity directory/i);
+  assert.match(directory.prompt, /suspended centrally.*Google-managed identity record/i);
   assert.equal(directory.answer.optionId, "A");
-  assert.match(directory.interaction.options.find((option) => option.optionId === directory.answer.optionId).text, /managed employee users.*directory lifecycle/i);
+  assert.match(directory.interaction.options.find((option) => option.optionId === directory.answer.optionId).text, /Cloud Identity users.*managed by administrators/i);
   assert.match(directory.feedback.details.boundaryOrTradeoff, /suspension belongs only in the external IdP/i);
   assert.match(directory.feedback.messages.find((message) => message.targetId === "B").text, /do not provide the managed Cloud Identity user object/i);
 

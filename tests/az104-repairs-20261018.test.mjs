@@ -30,12 +30,12 @@ const identity = "entra_identity_lifecycle_and_authentication";
 const network = "azure_virtual_networking_addressing_peering_routing_and_dns";
 const governance = "azure_resource_governance_rbac_policy_and_cost_control";
 const expected = new Map([
-  ["N01-B02/001", [identity, "AZ104-N01-B02.json", "001", "A"]],
-  ["N01-B02/003", [identity, "AZ104-N01-B02.json", "003", "C"]],
-  ["N01-B03/001", [identity, "AZ104-N01-B03.json", "001", "A"]],
-  ["N01-B03/002", [identity, "AZ104-N01-B03.json", "002", "D"]],
-  ["N01-B04/001", [identity, "AZ104-N01-B04.json", "001", "A"]],
-  ["N01-B08/012", [identity, "AZ104-N01-B08.json", "012", "B"]],
+  ["N01-B02/001", [identity, "AZ104-N01-B02.json", "001", "B"]],
+  ["N01-B02/003", [identity, "AZ104-N01-B02.json", "003", "A"]],
+  ["N01-B03/001", [identity, "AZ104-N01-B03.json", "001", "C"]],
+  ["N01-B03/002", [identity, "AZ104-N01-B03.json", "002", "A"]],
+  ["N01-B04/001", [identity, "AZ104-N01-B04.json", "001", "D"]],
+  ["N01-B08/012", [identity, "AZ104-N01-B08.json", "012", "A"]],
   ["N07-B01/005", [network, "AZ104-N07-B01.json", "005", "A"]],
   ["N07-B01/010", [network, "AZ104-N07-B01.json", "010", "D"]],
   ["N07-B02/006", [network, "AZ104-N07-B02.json", "006", "D"]],
@@ -100,19 +100,19 @@ test("the P1 corrections make the decisive facts explicit and preserve negative 
 
   const licensing = question(identity, "AZ104-N01-B08.json", "012");
   assert.match(licensing.prompt, /inherit the tenant's location/i);
-  assert.match(licensing.prompt, /unavailable in that inherited location/i);
-  assert.match(licensing.feedback.reason, /tenant location as a fallback/i);
-  assert.match(licensing.feedback.details.boundaryOrTradeoff, /not by itself proof/i);
-  assert.match(option(licensing, "B").text, /verify the group-based license assignment/i);
+  assert.match(licensing.prompt, /where the product is unavailable/i);
+  assert.match(licensing.feedback.reason, /falls back to the tenant location/i);
+  assert.match(licensing.feedback.details.boundaryOrTradeoff, /hide bad onboarding data/i);
+  assert.match(option(licensing, "A").text, /usage location, then verify the assignment/i);
 
   const contractor = question(identity, "AZ104-N01-B02.json", "001");
   assert.match(contractor.prompt, /Contoso must issue and manage the sign-in credentials/i);
-  assert.match(contractor.prompt, /no external organizational identity/i);
-  assert.equal(option(contractor, "B").text, "Invite the contractor as a B2B collaboration guest in Contoso.");
-  assert.doesNotMatch(["B", "C", "D"].map((id) => option(contractor, id).text).join(" "), /;|that delegates|that introduces|rather than people/i);
-  assert.match(contractor.feedback.reason, /B2B guest can authenticate through an external identity or email one-time passcode/i);
-  assert.match(contractor.feedback.details.boundaryOrTradeoff, /does not transfer credential ownership to Contoso/i);
-  assert.match(contractor.feedback.details.errorCorrection, /does not make Contoso the issuer and manager/i);
+  assert.match(contractor.prompt, /belongs to no organization with its own identity system/i);
+  assert.equal(option(contractor, "B").text, "A cloud-only member user created in the Contoso tenant");
+  assert.doesNotMatch(["A", "C", "D"].map((id) => option(contractor, id).text).join(" "), /;|that delegates|that introduces|rather than people/i);
+  assert.match(contractor.feedback.reason, /created and owned in the Contoso directory/i);
+  assert.match(contractor.feedback.details.boundaryOrTradeoff, /who authenticates them/i);
+  assert.match(contractor.feedback.details.errorCorrection, /home organization should remain the authority/i);
 
   const provider = question(governance, "AZ104-N02-B02.json", "003");
   assert.match(provider.prompt, /supported Microsoft\.ContainerService API version and a supported region/i);
@@ -143,17 +143,18 @@ test("the three reviewed option sets avoid answer-length cues and remain one-dec
   const dependency = question(network, "AZ104-N07-B01.json", "010");
   assert.match(option(dependency, "D").text, /distinct contained subnets/i);
   const exposure = question(network, "AZ104-N07-B02.json", "007");
-  assert.match(exposure.prompt, /no other inbound traffic may be admitted during deployment/i);
-  assert.match(option(exposure, "B").text, /broad inbound traffic during production exposure, then narrow/i);
-  assert.match(option(exposure, "C").text, /apply an NSG for approved service traffic to the NIC/i);
+  assert.match(exposure.prompt, /limits inbound access to an approved partner range/i);
+  assert.match(exposure.constraints.join(" "), /Nothing else on the internet may reach the VM/i);
+  assert.match(option(exposure, "A").text, /DDoS protection/i);
+  assert.match(option(exposure, "C").text, /allows the partner range with the NIC/i);
   assert.match(exposure.feedback.details.mechanismOrProperty, /Associate the NSG with the NIC or subnet before exposing/i);
 });
 
 test("N01 distractor cleanups and the shared-group-inbox distinction retain post-submit explanations", () => {
   for (const [file, suffix, ids] of [
-    ["AZ104-N01-B02.json", "003", ["A", "B", "D"]],
-    ["AZ104-N01-B03.json", "001", ["B", "C", "D"]],
-    ["AZ104-N01-B04.json", "001", ["B", "C", "D"]],
+    ["AZ104-N01-B02.json", "003", ["B", "C", "D"]],
+    ["AZ104-N01-B03.json", "001", ["A", "B", "D"]],
+    ["AZ104-N01-B04.json", "001", ["A", "B", "C"]],
   ]) {
     const row = question(identity, file, suffix);
     for (const id of ids) {
@@ -163,7 +164,7 @@ test("N01 distractor cleanups and the shared-group-inbox distinction retain post
   }
   const groups = question(identity, "AZ104-N01-B03.json", "002");
   assert.match(groups.prompt, /shared group inbox/i);
-  assert.equal(groups.answer.optionId, "D");
+  assert.equal(groups.answer.optionId, "A");
 });
 
 test("all 102 N02-B01/B02 distractors are proposals, not pre-submit explanations", () => {
@@ -212,9 +213,9 @@ const identity = 'entra_identity_lifecycle_and_authentication';
 const network = 'azure_virtual_networking_addressing_peering_routing_and_dns';
 const governance = 'azure_resource_governance_rbac_policy_and_cost_control';
 const expected = new Map([
-  ['N01-B02/001', [identity, 'AZ104-N01-B02.json', '001', 'A']], ['N01-B02/003', [identity, 'AZ104-N01-B02.json', '003', 'C']],
-  ['N01-B03/001', [identity, 'AZ104-N01-B03.json', '001', 'A']], ['N01-B03/002', [identity, 'AZ104-N01-B03.json', '002', 'D']],
-  ['N01-B04/001', [identity, 'AZ104-N01-B04.json', '001', 'A']], ['N01-B08/012', [identity, 'AZ104-N01-B08.json', '012', 'B']],
+  ['N01-B02/001', [identity, 'AZ104-N01-B02.json', '001', 'B']], ['N01-B02/003', [identity, 'AZ104-N01-B02.json', '003', 'A']],
+  ['N01-B03/001', [identity, 'AZ104-N01-B03.json', '001', 'C']], ['N01-B03/002', [identity, 'AZ104-N01-B03.json', '002', 'A']],
+  ['N01-B04/001', [identity, 'AZ104-N01-B04.json', '001', 'D']], ['N01-B08/012', [identity, 'AZ104-N01-B08.json', '012', 'A']],
   ['N07-B01/005', [network, 'AZ104-N07-B01.json', '005', 'A']], ['N07-B01/010', [network, 'AZ104-N07-B01.json', '010', 'D']],
   ['N07-B02/006', [network, 'AZ104-N07-B02.json', '006', 'D']], ['N07-B02/007', [network, 'AZ104-N07-B02.json', '007', 'C']],
 ]);
@@ -342,7 +343,7 @@ test("October 21 nine distractors preserve false mechanisms without pre-submit s
       assert.ok(wrongFeedback(row, o.optionId)?.text.trim());
     }
   }
-  for (const [index, id, misconception] of [[0,"B",/tenant-wide administration/],[0,"C",/assign roles to other users/],[0,"D",/grants Microsoft Entra directory roles/],[2,"A",/initiative definition/],[2,"B",/needs an end date/],[2,"D",/exactly the same way/],[4,"A",/bypasses an automatic budget shutdown/],[4,"B",/forecasted threshold/],[4,"D",/resource group budgets/]]) assert.match(option(october21[index].row,id).text,misconception);
+  for (const [index, id, misconception] of [[0,"B",/tenant-wide administration/],[0,"C",/assign roles to other users/],[0,"D",/grants Microsoft Entra directory roles/],[2,"A",/initiative definition/],[2,"B",/needs an end date/],[2,"D",/removes the resource from evaluation and reports/],[4,"A",/bypasses an automatic budget shutdown/],[4,"B",/forecasted threshold/],[4,"D",/resource group budgets/]]) assert.match(option(october21[index].row,id).text,misconception);
 });
 test("October 21 actual APP: persisted permutations, accessibility, feedback boundary, retired IDs", () => {
   const appRoot = process.env.PATTERNLY_FRONTEND_ROOT || path.resolve("..", "patternly");

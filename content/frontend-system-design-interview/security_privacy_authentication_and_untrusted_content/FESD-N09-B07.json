@@ -619,7 +619,7 @@
       "orderedElementIds": [
         "classify_failure",
         "choose_safe_fields",
-        "normalize_error_code",
+        "validate_event",
         "send_diagnostic"
       ]
     },
@@ -629,28 +629,28 @@
     "difficulty": "foundational",
     "feedback": {
       "type": "ordering",
-      "reason": "Classify the failure, choose bounded stage, release and error-code fields, normalize the event without card or personal data, then send it to the approved collector.",
+      "reason": "Classify the failure, build the event only from allowlisted stage, release and bounded error-code fields, validate the built event against the schema, then send it to the approved collector.",
       "details": {
-        "boundaryOrTradeoff": "The failure category and diagnostic purpose determine the minimum useful signal. Choose bounded fields from the failure context before forming the outbound diagnostic. The event must exclude payment secrets and unnecessary personal data before transmission.",
-        "errorCorrection": "Sending the raw failure, or copying request fields into the event, gives the collector card data; the event is built only from bounded fields chosen after classification.",
-        "mechanismOrProperty": "Classifying the failure first tells you which diagnostic signal is actually needed. Only then can you pick the bounded stage, release and error code, strip card fields and personal data when building the event, and finally send the sanitized event to the approved collector.",
-        "scenarioApplication": "A card payment fails in the confirm step; the diagnostic carries the stage, the release and a code such as declined, while the request body with the card number and address is never copied."
+        "boundaryOrTradeoff": "The failure category decides which allowlisted fields are useful, and the event can only be validated once it exists. Validation must finish before transmission, because a sent event cannot be recalled from the collector.",
+        "errorCorrection": "Sending the raw failure, or copying request fields into the event, gives the collector card data; validating before the event is built has nothing to check, and sending before validation lets a stray field leave.",
+        "mechanismOrProperty": "Classifying the failure first tells you which signal is needed. Building the event from the allowlist produces a candidate that holds only stage, release and a bounded code, schema validation rejects any field outside it, and only the validated event is sent.",
+        "scenarioApplication": "A card payment fails in the confirm step; the event carries the stage, the release and a code such as declined, validation confirms no card number or address is present, and then it goes to the collector."
       },
       "messages": [
         {
           "kind": "broken_relation",
           "targetId": "classify_failure->choose_safe_fields",
-          "text": "The failure category and diagnostic purpose determine the minimum useful signal."
+          "text": "The failure category and diagnostic purpose determine which allowlisted fields the event needs."
         },
         {
           "kind": "broken_relation",
-          "targetId": "choose_safe_fields->normalize_error_code",
-          "text": "Choose bounded fields from the failure context before forming the outbound diagnostic."
+          "targetId": "choose_safe_fields->validate_event",
+          "text": "The event has to be built before it can be validated, and only the built event can show whether a stray field slipped in."
         },
         {
           "kind": "broken_relation",
-          "targetId": "normalize_error_code->send_diagnostic",
-          "text": "The event must exclude payment secrets and unnecessary personal data before transmission."
+          "targetId": "validate_event->send_diagnostic",
+          "text": "Validation must pass before transmission, because a sent event cannot be recalled from the collector."
         }
       ]
     },
@@ -659,8 +659,8 @@
       "scoringMethod": "adjacent_relations",
       "elements": [
         {
-          "elementId": "normalize_error_code",
-          "text": "Normalize the failure into the bounded code; do not copy payment secrets or personal fields."
+          "elementId": "validate_event",
+          "text": "Validate the built event against the allowlisted schema and reject any extra field, such as card or personal data."
         },
         {
           "elementId": "classify_failure",
@@ -668,11 +668,11 @@
         },
         {
           "elementId": "send_diagnostic",
-          "text": "Send the sanitized event to the approved diagnostic collector."
+          "text": "Send the validated event to the approved diagnostic collector."
         },
         {
           "elementId": "choose_safe_fields",
-          "text": "Choose stage, release, and the approved error code from the failure context."
+          "text": "Build the event from the allowlist: stage, release and a bounded error code taken from the failure category, never from the request body."
         }
       ]
     },

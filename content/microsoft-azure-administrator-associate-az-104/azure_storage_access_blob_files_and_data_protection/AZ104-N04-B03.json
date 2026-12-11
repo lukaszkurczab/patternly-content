@@ -151,7 +151,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "User delegation SAS is limited to Blob and Data Lake, while an account SAS can reach several services.",
-        "errorCorrection": "A service SAS applies to one service and cannot span several services. Account SAS tokens are signed with an account key; Entra signing yields a user delegation SAS for Blob. User delegation SAS covers Blob and Data Lake, not the File service.",
+        "errorCorrection": "A service SAS applies to one service, so it cannot express both services in a single token. An account SAS limited to Blob leaves the File service out of the token, so the tool still could not write File data with it. User delegation SAS covers Blob and Data Lake, not the File service.",
         "mechanismOrProperty": "Account SAS can span selected Storage services and service/container/object resource types.",
         "scenarioApplication": "The team signs an account SAS with the key, selecting Blob and File and only the resource types the tool touches.",
         "transfer": "If the tool later needs only Blob, an Entra-signed user delegation SAS becomes available.",
@@ -161,12 +161,12 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "A service SAS applies to one service and cannot span several services."
+          "text": "A service SAS applies to one service, so it cannot express both services in a single token."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Account SAS tokens are signed with an account key; Entra signing yields a user delegation SAS for Blob."
+          "text": "An account SAS limited to Blob leaves the File service out of the token, so the tool still could not write File data with it."
         },
         {
           "kind": "wrong_option",
@@ -181,11 +181,11 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Use a service SAS to authorize the Queue and Blob services together."
+          "text": "Use a service SAS for Blob and a second service SAS for File, one token per service."
         },
         {
           "optionId": "B",
-          "text": "Use an account SAS that is signed with Microsoft Entra credentials."
+          "text": "Use an account SAS limited to Blob only and reach the File service another way."
         },
         {
           "optionId": "C",
@@ -201,7 +201,7 @@
     },
     "mentalUnitId": "AZ104-N04-B03",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "One migration tool must read Blob and write File service data with selected resource types. Which SAS type can express both services?",
+    "prompt": "One migration tool must read Blob and write File service data with selected resource types. Which single SAS type can express both services in one token?",
     "questionId": "az104-AZ104-N04-B03-003",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -642,7 +642,7 @@
       "details": {
         "boundaryOrTradeoff": "Key-signed SAS tokens have no service-imposed lifetime cap, while user delegation tokens do.",
         "errorCorrection": "A user delegation SAS cannot outlive its delegation key, which is limited to seven days. The token lifetime does not limit the key, which can be requested for up to seven days. A delegation key expires at most seven days after it is requested, so there is a fixed limit.",
-        "mechanismOrProperty": "A start time later than service time can make an otherwise correct SAS not yet valid.",
+        "mechanismOrProperty": "A user delegation key can be requested for at most seven days, which caps the SAS lifetime.",
         "scenarioApplication": "A SAS for a long migration has to be reissued within seven days, with a fresh delegation key.",
         "transfer": "Longer-lived access has to use a service SAS with a stored access policy, which can also be revoked.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-sas-overview"
@@ -854,7 +854,7 @@
         "errorCorrection": "Uploading a blob needs write or create on the object; list is a container-level permission and does not fix a resource-type mismatch. The service resource type covers service-level operations such as properties; object operations need the object resource type. Container covers container operations; object operations need the object type.",
         "mechanismOrProperty": "Permissions alone are insufficient when the account SAS doesn't authorize the requested service resource type.",
         "scenarioApplication": "The issuer regenerates the token with the object resource type included, and uploads then succeed.",
-        "transfer": "Listing containers would need the container type on top of the object type.",
+        "transfer": "Listing the blobs of a container would need the container type on top of the object type.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-sas-overview"
       },
       "messages": [
@@ -990,7 +990,7 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The start time is checked by the service against its own clock, and the client's clock only matters for the request.",
+        "boundaryOrTradeoff": "Machines have slightly different clocks, so a start time at the current moment can fail intermittently.",
         "errorCorrection": "Expiry does not help when the start time is still in the future for those clients. Client clocks are outside the issuer's control, so the token should avoid a tight start time. A user delegation SAS also has a start time that the service checks, so the authoring fix is the same.",
         "mechanismOrProperty": "Clock skew at the validity boundary can reject a token before its signed start time.",
         "scenarioApplication": "The issuer signs the token without a start time, with a short expiry, and lagging clients are accepted.",
@@ -1014,7 +1014,7 @@
           "text": "A user delegation SAS also has a start time that the service checks, so the authoring fix is the same."
         }
       ],
-      "reason": "A start time later than the service's clock makes a correct token not yet valid, so leaving it out or placing it in the past avoids the boundary.",
+      "reason": "A start time set to the current moment can be ahead of another machine's clock, making a correct token not yet valid, so leaving it out or placing it in the past avoids the boundary.",
       "type": "choice_single"
     },
     "interaction": {
@@ -1041,7 +1041,7 @@
     },
     "mentalUnitId": "AZ104-N04-B03",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "A newly generated SAS reports that it is not valid yet for clients whose clocks lag. What authoring correction is appropriate?",
+    "prompt": "A newly generated SAS intermittently reports that it is not valid yet because of clock skew between machines. What authoring correction is appropriate?",
     "questionId": "az104-AZ104-N04-B03-015",
     "sourceRefs": [
       "microsoft-az-104-study-guide",

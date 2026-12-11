@@ -15,7 +15,8 @@
       }
     },
     "constraints": [
-      "The service records an audit event. A version check detects concurrent edits but does not grant permission."
+      "The dispatcher role is shared by people who work for several tenants.",
+      "The move request carries the version the dispatcher last saw, and the service writes an audit event for each accepted change."
     ],
     "difficulty": "foundational",
     "feedback": {
@@ -23,10 +24,9 @@
       "reason": "The service must authorize this actor, resource, and action; version validation and audit remain separate checks.",
       "details": {
         "boundaryOrTradeoff": "Authorization determines whether the dispatcher may move R-42. A version match prevents a stale write, while an audit event records the authorized outcome; neither substitutes for the permission check.",
-        "errorCorrection": "Authorization determines whether the dispatcher may move R-42. A version match prevents a stale write, while an audit event records the authorized outcome; neither substitutes for the permission check.",
+        "errorCorrection": "A generic dispatcher role, read permission or the row being present in the table does not prove the dispatcher may move R-42 in tenant North, and committing over a newer version silently overwrites the other operator's edit.",
         "mechanismOrProperty": "Scope permission, permission for the reservation move, and optimistic version matching answer different checks; passing one does not imply the others.",
-        "scenarioApplication": "A dispatcher moves reservation R-42 for tenant North, but another operator may have edited it. Which value in each dimension is required before the service accepts the move?",
-        "transfer": "A changed actor, recipient, resource, or policy can change one dimension without changing the others."
+        "scenarioApplication": "A dispatcher who also works for tenant South moves R-42 in North: the service checks access to that resource and action, rejects the commit because the version moved from 7 to 8, and the dispatcher sees a conflict instead of overwriting."
       },
       "messages": [
         {
@@ -42,7 +42,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "resource",
-          "text": "Resolve authorization target explicitly; it is an independent requirement in this scenario."
+          "text": "The dispatcher role spans several tenants, so what exactly is being authorized needs a stated rule."
         },
         {
           "kind": "wrong_value",
@@ -52,12 +52,12 @@
         {
           "kind": "wrong_value",
           "targetId": "action|operator_role_only",
-          "text": "A broad operator role does not imply authority over every reservation; scope the capability to this resource."
+          "text": "A dispatcher role held in some other tenant does not prove authority over this tenant's reservation, so the service has to scope the capability to the resource."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "action",
-          "text": "Resolve requested action explicitly; it is an independent requirement in this scenario."
+          "text": "Viewing and moving a reservation are different permissions, so the requested action needs a stated rule."
         },
         {
           "kind": "wrong_value",
@@ -67,12 +67,12 @@
         {
           "kind": "wrong_value",
           "targetId": "concurrency|audit_implies_commit",
-          "text": "Writing an audit record does not resolve a version conflict; reject the stale mutation instead of committing it."
+          "text": "Committing over a version conflict overwrites another operator's edit, and an audit note records the problem afterwards without preventing the stale write."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "concurrency",
-          "text": "Resolve concurrent update explicitly; it is an independent requirement in this scenario."
+          "text": "Another operator may have edited R-42, so the stale-version case needs a stated rule apart from authorization."
         }
       ]
     },
@@ -115,7 +115,7 @@
             },
             {
               "valueId": "operator_role_only",
-              "text": "Assume every dispatcher can move every reservation."
+              "text": "Check that the user holds the dispatcher role in some tenant."
             }
           ],
           "acceptedValueIds": [
@@ -136,7 +136,7 @@
             },
             {
               "valueId": "audit_implies_commit",
-              "text": "Write an audit entry and commit despite a version conflict."
+              "text": "Commit the move and add a conflict note to the audit entry for later review."
             }
           ],
           "acceptedValueIds": [
@@ -160,18 +160,18 @@
       "optionId": "service_reprices_order"
     },
     "constraints": [
-      "The client may guide discount entry, but the service is authoritative for eligibility and price."
+      "The discount code is typed in the browser, and the preview total is computed there before the order is sent.",
+      "Eligibility depends on the customer's usage history and on the cart contents."
     ],
     "difficulty": "foundational_boundary",
     "feedback": {
       "type": "choice_single",
-      "reason": "The service re-evaluates the discount and protected price when it processes the order.",
+      "reason": "The checkout preview helps the user, but the browser controls it. When the order is submitted, the service rechecks the discount's eligibility for this customer and order and computes the protected price itself before charging.",
       "details": {
         "boundaryOrTradeoff": "The service recalculates the protected amount from current order data and discount rules. Client-side calculation remains a preview only.",
-        "errorCorrection": "The service recalculates the protected amount from current order data and discount rules. Client-side calculation remains a preview only.",
-        "mechanismOrProperty": "The preview price is advisory. Recompute price and discount from authoritative order inputs when processing the submitted order.",
-        "scenarioApplication": "The checkout UI previews a discount and protected price. What must happen when the order is submitted?",
-        "transfer": "If the actor, resource, session, or stated product policy changes, reconsider the decision from the new evidence."
+        "errorCorrection": "The service recalculates the protected amount from current order data and discount rules before it charges anything. Client-side calculation remains a preview, so the previewed total, a browser-side validity check, a refund after the fact and a per-code eligibility cache each leave the amount or the eligibility decided by something other than the service.",
+        "mechanismOrProperty": "The browser's total is a display preview; the service looks up the code, checks the customer's usage history and the cart, and computes the amount to charge itself.",
+        "scenarioApplication": "A customer applies a code in the browser and sees a preview; on submit the service finds the code already used up for this customer and charges the full price."
       },
       "messages": [
         {
@@ -182,17 +182,17 @@
         {
           "kind": "wrong_option",
           "targetId": "trust_discount_code",
-          "text": "The service must verify the code and its eligibility for this order."
+          "text": "The preview ran in the client; the service must verify the code's eligibility for this order itself."
         },
         {
           "kind": "wrong_option",
           "targetId": "hide_price_change",
-          "text": "The confirmation must reflect the actual service result, not hide a discrepancy."
+          "text": "A range check on a client-supplied amount still lets the client choose the price; the service must compute it from its own data."
         },
         {
           "kind": "wrong_option",
           "targetId": "cache_discount_globally",
-          "text": "Eligibility is tied to the current actor and order and cannot be shared as a global result."
+          "text": "A signature produced by the browser proves nothing about eligibility or price; the service must decide both itself."
         }
       ]
     },
@@ -201,24 +201,24 @@
       "scoringMethod": "exact_selected_set",
       "options": [
         {
-          "optionId": "service_reprices_order",
-          "text": "The service rechecks the discount and calculates the protected order price."
-        },
-        {
           "optionId": "trust_preview_total",
           "text": "Accept the total shown by the checkout UI as the amount to charge."
         },
         {
           "optionId": "trust_discount_code",
-          "text": "Apply any discount code the browser marks as valid without checking eligibility."
+          "text": "Apply the discount code when the browser's preview marked it valid for this cart."
         },
         {
           "optionId": "hide_price_change",
-          "text": "Charge the server amount but keep showing the preview amount after submission."
+          "text": "Charge the previewed amount if it is no lower than the minimum price allowed for the cart."
+        },
+        {
+          "optionId": "service_reprices_order",
+          "text": "Recheck the discount on the service and calculate the final order amount there."
         },
         {
           "optionId": "cache_discount_globally",
-          "text": "Cache the first customer’s discount decision and reuse it for all checkouts."
+          "text": "Have the browser sign the previewed total so the service can trust it without recalculating."
         }
       ]
     },
@@ -242,7 +242,8 @@
       ]
     },
     "constraints": [
-      "Visible rows do not define the full export scope; each requested object must be authorized."
+      "The export covers several pages of reservations, and the table shows only the current page.",
+      "Reservations belong to different tenants and are shared with different staff."
     ],
     "difficulty": "intermediate",
     "feedback": {
@@ -250,26 +251,25 @@
       "reason": "Authorize the requested export scope first, then check every candidate reservation independently because permission for a scope does not imply access to every resource.",
       "details": {
         "boundaryOrTradeoff": "The export request must identify the requested scope before the service can decide whether this actor may request it. Scope permission does not grant access to every row: load candidate objects in that scope only after scope authorization. Each candidate needs its own resource check before it is included in the export response.",
-        "errorCorrection": "Authorize the requested export scope first, then check every candidate reservation independently because permission for a scope does not imply access to every resource.",
-        "mechanismOrProperty": "Authorize the requested export scope first, then check every candidate reservation independently because permission for a scope does not imply access to every resource. The rule applies at the service authorization boundary named in this scenario.",
-        "scenarioApplication": "A staff member exports reservations across a paginated table. How should the service authorize the export scope and each returned resource?",
-        "transfer": "If the session, actor, resource, or data purpose changes, reassess only the affected boundary."
+        "errorCorrection": "Loading rows before the scope is authorized, or trusting the scope decision for every row, returns reservations of other tenants; each exported object needs its own check.",
+        "mechanismOrProperty": "The export request must name its scope and filters before the service can decide whether this actor may export it. Scope permission does not grant access to every row, so candidate reservations are loaded only after scope authorization. Because reservations belong to different tenants and are shared with different staff, each candidate must pass its own resource check before it is included in the export, whatever page the table is showing.",
+        "scenarioApplication": "A staff member from tenant North asks for an export that spans twelve pages; the service accepts the North scope, loads those candidates, drops the reservations that are shared with other staff only, and exports the remainder."
       },
       "messages": [
         {
           "kind": "broken_relation",
           "targetId": "capture_scope->authorize_scope",
-          "text": "This dependency is required: The export request must identify the requested scope before the service can decide whether this actor may request it."
+          "text": "The export request must identify the requested scope before the service can decide whether this actor may request it."
         },
         {
           "kind": "broken_relation",
           "targetId": "authorize_scope->load_objects",
-          "text": "This dependency is required: Scope permission does not grant access to every row: load candidate objects in that scope only after scope authorization."
+          "text": "Scope permission does not grant access to every row: load candidate objects in that scope only after scope authorization."
         },
         {
           "kind": "broken_relation",
           "targetId": "load_objects->authorize_each",
-          "text": "This dependency is required: Each candidate needs its own resource check before it is included in the export response."
+          "text": "Each candidate needs its own resource check before it is included in the export response."
         }
       ]
     },
@@ -315,7 +315,8 @@
       ]
     },
     "constraints": [
-      "A URL identifies a resource but does not grant permission to it."
+      "The result URL was copied into a chat message by a colleague.",
+      "Reports have owners and access policies that the service stores."
     ],
     "difficulty": "intermediate_transfer",
     "feedback": {
@@ -323,26 +324,25 @@
       "reason": "Resolve the report policy from its identifier, check the authenticated actor against that policy, and return the protected report only after authorization.",
       "details": {
         "boundaryOrTradeoff": "The requested identifier must be resolved to the report and its access policy before the actor can be evaluated against it. The service must check this actor against the resolved report policy before returning protected content. The report body is returned only after that check succeeds; denied and missing cases should use the safe response contract.",
-        "errorCorrection": "Resolve the report policy from its identifier, check the authenticated actor against that policy, and return the protected report only after authorization.",
-        "mechanismOrProperty": "Resolve the report policy from its identifier, check the authenticated actor against that policy, and return the protected report only after authorization. The rule applies at the service authorization boundary named in this scenario.",
-        "scenarioApplication": "A user opens a shared-looking result URL for a protected report. How does the service decide whether the user can view that report?",
-        "transfer": "If the session, actor, resource, or data purpose changes, reassess only the affected boundary."
+        "errorCorrection": "Treating possession of the link as permission, or checking access before resolving which report and policy apply, returns the report to anyone a colleague pastes the URL to.",
+        "mechanismOrProperty": "The URL only names the report; the service resolves the stored owner and access policy for that identifier and then checks the signed-in actor against it before sending any content.",
+        "scenarioApplication": "A colleague pastes a report link into chat; the recipient opens it, the service resolves the report's policy, finds they are not covered, and returns a not-allowed response with no report content."
       },
       "messages": [
         {
           "kind": "broken_relation",
           "targetId": "receive_url->resolve_report",
-          "text": "This dependency is required: The requested identifier must be resolved to the report and its access policy before the actor can be evaluated against it."
+          "text": "The requested identifier must be resolved to the report and its access policy before the actor can be evaluated against it."
         },
         {
           "kind": "broken_relation",
           "targetId": "resolve_report->authorize_actor",
-          "text": "This dependency is required: The service must check this actor against the resolved report policy before returning protected content."
+          "text": "The service must check this actor against the resolved report policy before returning protected content."
         },
         {
           "kind": "broken_relation",
           "targetId": "authorize_actor->return_allowed",
-          "text": "This dependency is required: The report body is returned only after that check succeeds; denied and missing cases should use the safe response contract."
+          "text": "The report body is returned only after that check succeeds; denied and missing cases should use the safe response contract."
         }
       ]
     },
@@ -393,7 +393,8 @@
       }
     },
     "constraints": [
-      "A valid session authenticates the actor, but current document permission must be rechecked before the comment write."
+      "The editor lost connectivity for a while, and a workspace admin may have removed their access to D-8 in the meantime.",
+      "The comment was composed offline against revision 12 and is replayed after reconnect."
     ],
     "difficulty": "advanced_tradeoff",
     "feedback": {
@@ -401,10 +402,9 @@
       "reason": "Reconnect requires current authorization for both the document and the comment action; cached visibility does not prove either.",
       "details": {
         "boundaryOrTradeoff": "The service checks current access before the mutation. If permission was revoked, it denies the write and the client can preserve the unsent comment without exposing document content.",
-        "errorCorrection": "The service checks current access before the mutation. If permission was revoked, it denies the write and the client can preserve the unsent comment without exposing document content.",
+        "errorCorrection": "Trusting the permission cached before disconnect, treating workspace membership as access to D-8, or retrying until the write succeeds would let a revoked editor's comment through or loop on a denial.",
         "mechanismOrProperty": "Reconnect does not restore revoked access. Recheck current document access and comment permission separately; if denied, preserve the user’s draft locally.",
-        "scenarioApplication": "After reconnect, an editor comments on document D-8 at revision 12. Access may have been revoked while offline. Which value in each dimension should the service apply?",
-        "transfer": "A changed actor, recipient, resource, or policy can change one dimension without changing the others."
+        "scenarioApplication": "An admin removes the editor from D-8 while she is offline; on reconnect the service denies her revision-12 comment and the client keeps her text locally so she can recover it."
       },
       "messages": [
         {
@@ -420,7 +420,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "resource",
-          "text": "Resolve document access explicitly; it is an independent requirement in this scenario."
+          "text": "Access may have been revoked while the editor was offline, so what the service checks on reconnect needs a stated rule."
         },
         {
           "kind": "wrong_value",
@@ -435,7 +435,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "action",
-          "text": "Resolve comment write explicitly; it is an independent requirement in this scenario."
+          "text": "Commenting is a different permission from reading, so the comment write needs a rule of its own."
         },
         {
           "kind": "wrong_value",
@@ -445,12 +445,12 @@
         {
           "kind": "wrong_value",
           "targetId": "recovery|publish_anyway",
-          "text": "Being composed while online does not preserve permission after revocation; do not publish the offline draft."
+          "text": "Being composed while access existed does not preserve permission after revocation, so the service must refuse the offline draft and keep it for the editor."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "recovery",
-          "text": "Resolve revocation outcome explicitly; it is an independent requirement in this scenario."
+          "text": "The comment was composed offline and may be refused, so what happens to it needs a stated rule."
         }
       ]
     },
@@ -472,7 +472,7 @@
             },
             {
               "valueId": "workspace_only",
-              "text": "Assume workspace access grants access to every document."
+              "text": "Treat workspace membership as access to D-8."
             }
           ],
           "acceptedValueIds": [
@@ -514,7 +514,7 @@
             },
             {
               "valueId": "publish_anyway",
-              "text": "Accept the comment because it was composed while online."
+              "text": "Accept the comment as it was composed while the editor still had access."
             }
           ],
           "acceptedValueIds": [
@@ -538,39 +538,39 @@
       "optionId": "authorize_revision_sign"
     },
     "constraints": [
-      "General document access is not permission to sign every revision. The signature must identify the revision being authorized."
+      "The document has several revisions, and R-14 is not the latest one.",
+      "Editors on the project can read and preview every revision of the document."
     ],
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "Check that the actor may sign revision R-14 and bind the signature to that exact revision.",
+      "reason": "Signing is a separate permission from reading or previewing, and it applies to a specific revision. The service checks that this actor may sign R-14 and binds the signature to that exact revision, so a later edit cannot change what was signed.",
       "details": {
         "boundaryOrTradeoff": "Authorize the signing action for the actor and the resolved revision, then store the signature against that same revision.",
-        "errorCorrection": "Authorize the signing action for the actor and the resolved revision, then store the signature against that same revision.",
-        "mechanismOrProperty": "Read or preview access does not imply signature authority. Bind the allowed signing action to revision R-14 so a different revision cannot inherit the approval.",
-        "scenarioApplication": "An editor can read a document and preview a signature page, but the page is for revision R-14. What authorization is required for signing?",
-        "transfer": "If the actor, resource, session, or stated product policy changes, reconsider the decision from the new evidence."
+        "errorCorrection": "Authorize the signing action for the actor and the resolved revision, then store the signature against that same revision. Read access, a preview session, a document-level grant and a revision ID typed by the client each leave the service signing something the actor was never checked against.",
+        "mechanismOrProperty": "Signing is its own permission and it applies to one revision: the service resolves R-14, checks that this actor may sign it, and stores the signature against that revision so later edits cannot change what was signed.",
+        "scenarioApplication": "An editor previews R-14 while a newer revision exists and presses Sign; the service checks sign rights for R-14 and binds the signature to R-14, not to whatever is latest."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "document_read_is_sign",
-          "text": "Reading and signing are different actions with different authority."
+          "text": "Reading and signing are different actions, and each needs its own permission check at the service."
         },
         {
           "kind": "wrong_option",
           "targetId": "latest_revision_only",
-          "text": "That can silently change the signed content from the revision the actor reviewed."
+          "text": "A document-level grant lets the signature apply to whatever revision exists later; the signature itself must be bound to R-14."
         },
         {
           "kind": "wrong_option",
           "targetId": "client_revision_claim",
-          "text": "The service must resolve and authorize the actual revision before accepting a signature."
+          "text": "The service must resolve the revision and check that the actor may sign it, rather than trusting a client-supplied identifier."
         },
         {
           "kind": "wrong_option",
           "targetId": "preview_permission",
-          "text": "Preview is presentation access, not signing authority."
+          "text": "Opening a preview is presentation access, not signing authority; the service checks signing permission for R-14."
         }
       ]
     },
@@ -579,24 +579,24 @@
       "scoringMethod": "exact_selected_set",
       "options": [
         {
-          "optionId": "authorize_revision_sign",
-          "text": "Authorize signing of R-14 and bind the signature to that revision."
-        },
-        {
           "optionId": "document_read_is_sign",
           "text": "Treat permission to read the document as permission to sign it."
         },
         {
           "optionId": "latest_revision_only",
-          "text": "Sign whichever revision is latest when the request arrives, without comparing it to R-14."
+          "text": "Authorize signing on the document as a whole and note R-14 in the audit log."
+        },
+        {
+          "optionId": "authorize_revision_sign",
+          "text": "Check sign permission for R-14 and tie the signature to that exact revision."
         },
         {
           "optionId": "client_revision_claim",
-          "text": "Trust a revision identifier supplied by the client without resolving the document state."
+          "text": "Accept the revision ID the client sends and sign that revision as submitted."
         },
         {
           "optionId": "preview_permission",
-          "text": "Treat permission to preview the signing page as permission to create a signature."
+          "text": "Allow signing for editors who opened the signing page preview in this session."
         }
       ]
     },
@@ -625,7 +625,8 @@
       }
     },
     "constraints": [
-      "Camera permission controls local capture. The service authorizes upload for the actor and case, stores within that case scope, and rechecks current access for retrieval."
+      "Technicians photograph assets for specific cases, and a case is visible to the people assigned to it.",
+      "The photo can be requested again days later, after case assignments may have changed."
     ],
     "difficulty": "foundational",
     "feedback": {
@@ -633,56 +634,55 @@
       "reason": "Authorize the actor-case upload at the service, store under that case, and independently check current case access when retrieving the photo.",
       "details": {
         "boundaryOrTradeoff": "Local capture permission is separate from server authority; upload, storage scope, and later retrieval each have their own resource boundary.",
-        "errorCorrection": "Authorize the actor-case upload at the service, store under that case, and independently check current case access when retrieving the photo.",
-        "mechanismOrProperty": "Local capture permission is separate from server authority; upload, storage scope, and later retrieval each have their own resource boundary.",
-        "scenarioApplication": "A technician uploads a photo for a specific case and later retrieves it. Which authorization and storage decisions protect both operations?",
-        "transfer": "A changed actor, recipient, resource, or product policy can change a dimension without making the others interchangeable."
+        "errorCorrection": "Camera permission, a general technician role, a public bucket with a random filename or a per-technician folder each leave the photo reachable or filed without a check against the case.",
+        "mechanismOrProperty": "Local capture permission is a browser matter; the service authorizes the upload against the case, files the photo under that case, and checks the retriever's current access again on each later read.",
+        "scenarioApplication": "A technician is reassigned off a case; days later their request for the photo they uploaded is denied because case access is checked again at retrieval."
       },
       "messages": [
         {
           "kind": "wrong_value",
           "targetId": "upload_permission|camera_is_auth",
-          "text": "For upload permission, Device permission does not establish application access."
+          "text": "Camera permission is a browser decision about local capture, so it says nothing about whether this actor may add photos to this case."
         },
         {
           "kind": "wrong_value",
           "targetId": "upload_permission|role_only",
-          "text": "For upload permission, The actor must be authorized for this specific case and operation."
+          "text": "A general role does not tie the actor to this case, so the service must check the actor against the specific case and operation."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "upload_permission",
-          "text": "Resolve upload permission explicitly; it is a distinct requirement in this scenario."
+          "text": "Uploading attaches data to a case, so who may add to that case needs a stated rule."
         },
         {
           "kind": "wrong_value",
           "targetId": "storage_scope|public_bucket",
-          "text": "For stored reference, An unguessable or hidden link does not enforce case authorization."
+          "text": "An unguessable filename is not access control, because anyone who obtains the public URL can fetch the photo without any case authorization."
         },
         {
           "kind": "wrong_value",
           "targetId": "storage_scope|global_folder",
-          "text": "For stored reference, The reference loses the resource boundary that the upload check authorized."
+          "text": "A folder keyed by uploader loses the case boundary that the upload check authorized, so access no longer follows current case assignments."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "storage_scope",
-          "text": "Resolve stored reference explicitly; it is a distinct requirement in this scenario."
+          "text": "Where the photo is filed decides who can reach it later, so the stored reference needs a stated rule."
         },
         {
           "kind": "wrong_value",
           "targetId": "retrieval_permission|reuse_upload_auth",
-          "text": "For later retrieval, A prior upload does not grant indefinite read access."
+          "text": "A prior upload decision does not grant ongoing read access; retrieval must check the actor's current access to the case."
         },
         {
           "kind": "wrong_value",
           "targetId": "retrieval_permission|cache_bypass_acl",
-          "text": "For later retrieval, Cache reuse must not bypass current authorization."
+          "text": "Caching must not replace authorization; a cached file is served only after the current case access check passes."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "retrieval_permission",
-          "text": "Resolve later retrieval explicitly; it is a distinct requirement in this scenario."
+          "text": "Assignments may change before the photo is requested again, so later retrieval needs a rule of its own."
         }
       ]
     },
@@ -704,7 +704,7 @@
             },
             {
               "valueId": "role_only",
-              "text": "Accept the upload based only on a general technician role."
+              "text": "Accept the upload from users who hold the general technician role."
             }
           ],
           "acceptedValueIds": [
@@ -721,11 +721,11 @@
             },
             {
               "valueId": "public_bucket",
-              "text": "Store the file at a public URL and hide the link in the UI."
+              "text": "Store the file in a public bucket under an unguessable random filename."
             },
             {
               "valueId": "global_folder",
-              "text": "Store it in a shared user folder without a case binding."
+              "text": "Store it in a folder keyed by the uploading technician rather than the case."
             }
           ],
           "acceptedValueIds": [
@@ -742,11 +742,11 @@
             },
             {
               "valueId": "reuse_upload_auth",
-              "text": "Reuse the upload decision as permanent retrieval permission."
+              "text": "Treat the earlier upload authorization as sufficient for later reads of the photo."
             },
             {
               "valueId": "cache_bypass_acl",
-              "text": "Serve a cached file without evaluating current case access."
+              "text": "Serve the photo from the CDN cache to any request that has its URL."
             }
           ],
           "acceptedValueIds": [
@@ -775,7 +775,8 @@
       ]
     },
     "constraints": [
-      "Keep useful generic field errors while withholding values and field details the actor cannot access."
+      "The form is localized, and validation errors are shown next to the field that caused them.",
+      "Documents belong to individual users and contain private field values."
     ],
     "difficulty": "foundational_boundary",
     "feedback": {
@@ -783,26 +784,25 @@
       "reason": "Resolve the actor and target document, check field permission before exposing protected values, and return a localized error that does not reveal unauthorized content.",
       "details": {
         "boundaryOrTradeoff": "The request must establish the actor before applying document policy to the submitted fields. The service must resolve the target document before it can evaluate that actor’s field-level permission. A denied field must be rejected before returning values or validation details that reveal protected content.",
-        "errorCorrection": "Resolve the actor and target document, check field permission before exposing protected values, and return a localized error that does not reveal unauthorized content.",
-        "mechanismOrProperty": "Resolve the actor and target document, check field permission before exposing protected values, and return a localized error that does not reveal unauthorized content. The rule applies at the service authorization boundary named in this scenario.",
-        "scenarioApplication": "A localized document form must not reveal another user’s field values through validation errors. How should the service handle a submitted field for an unauthorized document?",
-        "transfer": "If the session, actor, resource, or data purpose changes, reassess only the affected boundary."
+        "errorCorrection": "Validating the field first and returning the entered or stored value in the error, or revealing whether the document exists, leaks private content to someone who may not see it.",
+        "mechanismOrProperty": "The service identifies the actor, resolves which document the field belongs to and its owner, and checks field permission before producing any validation message, so errors cannot echo protected values.",
+        "scenarioApplication": "A user submits a field for a colleague's document; the service finds they have no access and returns a localized 'could not save' message with no stored values."
       },
       "messages": [
         {
           "kind": "broken_relation",
           "targetId": "authenticate_actor->resolve_document",
-          "text": "This dependency is required: The request must establish the actor before applying document policy to the submitted fields."
+          "text": "The request must establish the actor before applying document policy to the submitted fields."
         },
         {
           "kind": "broken_relation",
           "targetId": "resolve_document->authorize_field",
-          "text": "This dependency is required: The service must resolve the target document before it can evaluate that actor’s field-level permission."
+          "text": "The service must resolve the target document before it can evaluate that actor’s field-level permission."
         },
         {
           "kind": "broken_relation",
           "targetId": "authorize_field->return_safe_error",
-          "text": "This dependency is required: A denied field must be rejected before returning values or validation details that reveal protected content."
+          "text": "A denied field must be rejected before returning values or validation details that reveal protected content."
         }
       ]
     },
@@ -853,7 +853,8 @@
       }
     },
     "constraints": [
-      "The feature flag is presentation state; only authorized operators may change cohort assignment."
+      "A client feature flag switches the new interface for cohort C-17.",
+      "Operators have different rights: many can view experiments, and few can change cohort assignments."
     ],
     "difficulty": "intermediate",
     "feedback": {
@@ -861,10 +862,9 @@
       "reason": "Cohort assignment is a protected service mutation. The UI flag controls presentation, not operator authority.",
       "details": {
         "boundaryOrTradeoff": "The service checks the actor’s rollout permission on the mutation. If the check fails or cannot be completed, the assignment is not changed; a client flag cannot grant access.",
-        "errorCorrection": "The service checks the actor’s rollout permission on the mutation. If the check fails or cannot be completed, the assignment is not changed; a client flag cannot grant access.",
+        "errorCorrection": "Hiding the rollout control, trusting a client admin flag, or applying the change and reviewing it later all let an unauthorized caller change cohort C-17 before anyone checks.",
         "mechanismOrProperty": "A feature flag decides which interface appears; it does not authenticate the operator or authorize the assignment mutation. Deny and audit unauthorized service requests.",
-        "scenarioApplication": "A release operator changes assignment for experiment cohort C-17. A client feature flag controls whether the new UI appears. Which value in each dimension protects the rollout operation?",
-        "transfer": "A changed actor, recipient, resource, or policy can change one dimension without changing the others."
+        "scenarioApplication": "A viewer finds the assignment endpoint and posts a change for C-17; the service rejects it, logs the denied attempt, and the cohort stays unchanged although the client flag shows the new UI."
       },
       "messages": [
         {
@@ -880,7 +880,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "actor",
-          "text": "Resolve operator authority explicitly; it is an independent requirement in this scenario."
+          "text": "Many operators can view experiments but few can change assignments, so who may change C-17 needs a stated rule."
         },
         {
           "kind": "wrong_value",
@@ -895,12 +895,12 @@
         {
           "kind": "omitted_dimension",
           "targetId": "operation",
-          "text": "Resolve mutation boundary explicitly; it is an independent requirement in this scenario."
+          "text": "The client flag only controls what appears, so where the assignment change itself is authorized needs a stated rule."
         },
         {
           "kind": "wrong_value",
           "targetId": "failure|silent_accept",
-          "text": "Accepting an unauthorized mutation creates a real state change even if the UI hides it; deny and record the rejected attempt."
+          "text": "Applying an unauthorized assignment changes real cohorts before anyone reviews it, so the review comes too late to protect the rollout."
         },
         {
           "kind": "wrong_value",
@@ -910,7 +910,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "failure",
-          "text": "Resolve unauthorized request explicitly; it is an independent requirement in this scenario."
+          "text": "Requests from unauthorized callers will arrive, so what the service does with them needs a stated rule."
         }
       ]
     },
@@ -924,7 +924,7 @@
           "values": [
             {
               "valueId": "authenticated_any",
-              "text": "Allow any signed-in user to alter the cohort."
+              "text": "Allow any signed-in user to alter the cohort assignment."
             },
             {
               "valueId": "rollout_permission",
@@ -932,7 +932,7 @@
             },
             {
               "valueId": "client_admin_flag",
-              "text": "Trust a client-side admin flag."
+              "text": "Trust an admin flag that the client sends with the request."
             }
           ],
           "acceptedValueIds": [
@@ -945,7 +945,7 @@
           "values": [
             {
               "valueId": "hidden_control",
-              "text": "Rely on hiding the rollout control."
+              "text": "Rely on hiding the rollout control from other users."
             },
             {
               "valueId": "service_assignment",
@@ -953,7 +953,7 @@
             },
             {
               "valueId": "local_flag",
-              "text": "Change only the local feature flag."
+              "text": "Change only the local feature flag for cohort C-17."
             }
           ],
           "acceptedValueIds": [
@@ -966,7 +966,7 @@
           "values": [
             {
               "valueId": "silent_accept",
-              "text": "Accept the update but hide it from the UI."
+              "text": "Apply the update and queue it for a later review by the rollout owner."
             },
             {
               "valueId": "deny_and_audit",
@@ -998,39 +998,39 @@
       "optionId": "authorized_vehicle_data"
     },
     "constraints": [
-      "Performance optimization must preserve service authorization for each vehicle and data scope."
+      "The tablet draws thousands of markers and redraws them as dispatchers pan and zoom.",
+      "Which vehicles a dispatcher may see depends on depot assignments, and assignments change during the day."
     ],
     "difficulty": "intermediate_transfer",
     "feedback": {
       "type": "choice_single",
-      "reason": "Render only vehicle data the service has authorized for the current actor and requested scope.",
+      "reason": "Performance work must not widen what the client receives. The service returns the vehicles this actor may see in the requested scope, and the map optimizes rendering of that set with techniques such as clustering or viewport queries on authorized data.",
       "details": {
-        "boundaryOrTradeoff": "Rendering performance and data authorization are separate. Fetch and render only records the service has authorized for this actor.",
-        "errorCorrection": "Rendering performance and data authorization are separate. Fetch and render only records the service has authorized for this actor.",
-        "mechanismOrProperty": "Client rendering follows the response authorized for the current actor and requested scope. Device performance cannot justify adding unapproved vehicle records.",
-        "scenarioApplication": "A fleet map is slow on a low-end tablet. Which data can the client render?",
-        "transfer": "If the actor, resource, session, or stated product policy changes, reconsider the decision from the new evidence."
+        "boundaryOrTradeoff": "Speed on the tablet and permission to see a vehicle are separate questions; the service answers the second before the client optimizes the first.",
+        "errorCorrection": "Rendering the whole cache, filtering restricted vehicles on the client, clustering with full details, or lowering the refresh rate each leaves restricted vehicles in the browser or on the wire.",
+        "mechanismOrProperty": "The service decides which vehicles this dispatcher may see in the requested area, and rendering speed is improved on that set through clustering or viewport queries, not by sending extra data to filter on the tablet.",
+        "scenarioApplication": "A dispatcher zooms to the north depot; the client requests only that viewport, receives the vehicles assigned to the dispatcher there, and clusters them to keep the low-end tablet smooth."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "all_cached_vehicles",
-          "text": "A cache hit does not prove current permission for each vehicle."
+          "text": "A cache hit does not prove current permission for each vehicle; access may have changed since the data was cached."
         },
         {
           "kind": "wrong_option",
           "targetId": "visible_map_only",
-          "text": "Visual presence is not a service permission decision."
+          "text": "Client filtering still sends restricted vehicle data to the browser, where it can be read; the service must return the authorized set."
         },
         {
           "kind": "wrong_option",
           "targetId": "guessable_vehicle_id",
-          "text": "An identifier names a resource but does not grant access to it."
+          "text": "Clustering helps rendering, but sending each vehicle's details to the client exposes vehicles the actor may not see."
         },
         {
           "kind": "wrong_option",
           "targetId": "hide_restricted_marker",
-          "text": "Client-side hiding exposes the data and does not enforce access."
+          "text": "Refresh rate is a performance knob; the complete feed still includes vehicles outside this actor's permitted scope."
         }
       ]
     },
@@ -1039,24 +1039,24 @@
       "scoringMethod": "exact_selected_set",
       "options": [
         {
-          "optionId": "authorized_vehicle_data",
-          "text": "Render only service-authorized vehicles for this actor and scope."
-        },
-        {
           "optionId": "all_cached_vehicles",
-          "text": "Render every vehicle in the local cache to avoid another network request."
+          "text": "Render the vehicles held in the local cache to avoid another network request."
         },
         {
           "optionId": "visible_map_only",
-          "text": "Assume a vehicle is authorized because its marker is visible on the map."
+          "text": "Fetch the fleet once and filter restricted vehicles out in the client before drawing."
         },
         {
           "optionId": "guessable_vehicle_id",
-          "text": "Allow access when the actor knows or guesses a vehicle identifier."
+          "text": "Cluster markers on the server and send full details for each vehicle in a cluster."
         },
         {
           "optionId": "hide_restricted_marker",
-          "text": "Fetch all vehicle data and hide restricted markers with CSS."
+          "text": "Lower the map's refresh rate and keep requesting the complete fleet feed."
+        },
+        {
+          "optionId": "authorized_vehicle_data",
+          "text": "Render the vehicles the service authorized for this actor and requested scope."
         }
       ]
     },
@@ -1080,7 +1080,8 @@
       ]
     },
     "constraints": [
-      "Filter selection is read-only view state; reorder is a protected mutation."
+      "Managers share inventory filter links in chat, and a filter selects one or more stores.",
+      "A manager holds reorder rights for some of the stores, not for all of them."
     ],
     "difficulty": "advanced_tradeoff",
     "feedback": {
@@ -1088,26 +1089,25 @@
       "reason": "A shareable store filter is not permission; authorize the selected store’s reorder action and commit only when permission and current inventory checks pass.",
       "details": {
         "boundaryOrTradeoff": "The shareable filter identifies the view, but not an authorized mutation target. The selected store and requested action define the exact actor-resource-action tuple to authorize. The service may commit only after permission and current inventory conditions both pass.",
-        "errorCorrection": "A shareable store filter is not permission; authorize the selected store’s reorder action and commit only when permission and current inventory checks pass.",
-        "mechanismOrProperty": "A shareable store filter is not permission; authorize the selected store’s reorder action and commit only when permission and current inventory checks pass. The rule applies at the service authorization boundary named in this scenario.",
-        "scenarioApplication": "A store manager shares inventory filters but can reorder only some stores. What sequence separates a shareable filter from an authorized reorder?",
-        "transfer": "If the session, actor, resource, or data purpose changes, reassess only the affected boundary."
+        "errorCorrection": "Treating a store's presence in the shared filter as permission to reorder lets a manager act on stores they hold no rights for, and committing without a fresh inventory check can order against stale counts.",
+        "mechanismOrProperty": "A shared filter only describes a view; reordering needs its own check of the actor against the selected store and the reorder action, followed by current inventory conditions.",
+        "scenarioApplication": "A manager opens a colleague's filter link covering stores 3 and 5 but can reorder only for store 3; the reorder for store 5 is refused by the service while store 3 goes through."
       },
       "messages": [
         {
           "kind": "broken_relation",
           "targetId": "parse_filter->select_store",
-          "text": "This dependency is required: The shareable filter identifies the view, but not an authorized mutation target."
+          "text": "The shareable filter identifies the view, but not an authorized mutation target."
         },
         {
           "kind": "broken_relation",
           "targetId": "select_store->authorize_reorder",
-          "text": "This dependency is required: The selected store and requested action define the exact actor-resource-action tuple to authorize."
+          "text": "The selected store and requested action define the exact actor-resource-action tuple to authorize."
         },
         {
           "kind": "broken_relation",
           "targetId": "authorize_reorder->commit_reorder",
-          "text": "This dependency is required: The service may commit only after permission and current inventory conditions both pass."
+          "text": "The service may commit only after permission and current inventory conditions both pass."
         }
       ]
     },
@@ -1158,7 +1158,8 @@
       }
     },
     "constraints": [
-      "Reconnect restores transport only. Current service authorization decides what can remain visible; revocation requires stopping updates and showing an unavailable state."
+      "The board's socket dropped while an admin removed the user from the board.",
+      "Cached items stay visible in the open tab after the socket reconnects."
     ],
     "difficulty": "advanced_failure",
     "feedback": {
@@ -1166,56 +1167,55 @@
       "reason": "Recheck current board access after reconnect, reconcile cached items to that result, and stop updates and expose unavailability after revocation.",
       "details": {
         "boundaryOrTradeoff": "Transport recovery, permission refresh, cache handling, and user-visible revocation state are separate decisions; filtering and unavailable presentation can happen in parallel.",
-        "errorCorrection": "Recheck current board access after reconnect, reconcile cached items to that result, and stop updates and expose unavailability after revocation.",
-        "mechanismOrProperty": "Transport recovery, permission refresh, cache handling, and user-visible revocation state are separate decisions; filtering and unavailable presentation can happen in parallel.",
-        "scenarioApplication": "A board reconnects after an access revocation while cached items remain visible. Which choices keep cached content from being treated as current permission?",
-        "transfer": "A changed actor, recipient, resource, or product policy can change a dimension without making the others interchangeable."
+        "errorCorrection": "Assuming reconnect restores access, trusting the permission cached before the drop, or hiding controls while keeping stale items visible leaves a removed user reading content they may no longer see.",
+        "mechanismOrProperty": "A reconnect only restores the transport; the client then asks the service for the actor's current board permission and reconciles cached items to that answer.",
+        "scenarioApplication": "An admin removes a user while the socket is down; on reconnect the service reports no access, the board clears its cached items and shows an unavailable message."
       },
       "messages": [
         {
           "kind": "wrong_value",
           "targetId": "reconnection|connection_is_access",
-          "text": "For reconnect meaning, Transport success does not prove that authorization remains valid."
+          "text": "A restored transport shows that the socket works, not that the service still authorizes this actor for the board."
         },
         {
           "kind": "wrong_value",
           "targetId": "reconnection|send_cached_updates",
-          "text": "For reconnect meaning, The service may have revoked the actor while offline."
+          "text": "Flushing queued changes first could write to a board the actor can no longer edit, because the service may have revoked access while offline."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "reconnection",
-          "text": "Resolve reconnect meaning explicitly; it is a distinct requirement in this scenario."
+          "text": "The socket came back, but that says nothing about permissions, so what a reconnect means needs a stated rule."
         },
         {
           "kind": "wrong_value",
           "targetId": "current_access|trust_cached_grant",
-          "text": "For current access, Permissions can be revoked while the client is offline."
+          "text": "A permission cached before the disconnect can be revoked while the client is offline, so the service has to be asked again after reconnect."
         },
         {
           "kind": "wrong_value",
           "targetId": "current_access|check_on_disconnect",
-          "text": "For current access, The authorization may change during the disconnected interval."
+          "text": "A check made when the connection closes is out of date after the disconnected interval, when authorization may have changed."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "current_access",
-          "text": "Resolve current access explicitly; it is a distinct requirement in this scenario."
+          "text": "The user may have been removed while offline, so how current access is established needs a stated rule."
         },
         {
           "kind": "wrong_value",
           "targetId": "revocation_ui|keep_stale_items",
-          "text": "For revocation result, Read access may also have been revoked."
+          "text": "Read access may also have been revoked, so cached items the actor can no longer see must be removed, not just locked."
         },
         {
           "kind": "wrong_value",
           "targetId": "revocation_ui|hide_controls_only",
-          "text": "For revocation result, Presentation restrictions do not protect already cached content."
+          "text": "Hiding controls changes presentation only, so the already cached content stays readable to someone who no longer has access."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "revocation_ui",
-          "text": "Resolve revocation result explicitly; it is a distinct requirement in this scenario."
+          "text": "Cached items are still on screen after the reconnect, so what the board does after a revocation needs a stated rule."
         }
       ]
     },
@@ -1258,7 +1258,7 @@
             },
             {
               "valueId": "check_on_disconnect",
-              "text": "Check only when the connection closes."
+              "text": "Check access when the connection closes and reuse that result after reconnect."
             }
           ],
           "acceptedValueIds": [
@@ -1313,7 +1313,8 @@
       }
     },
     "constraints": [
-      "Server authorization protects document requests. A script already executing in the page can access data exposed to that page."
+      "The document page is authorized for the case worker when it loads.",
+      "A marketing analytics script from a vendor is included in the same first-party page."
     ],
     "difficulty": "foundational",
     "feedback": {
@@ -1321,10 +1322,9 @@
       "reason": "Server authorization controls protected requests; it does not isolate vendor code already running in an authorized page.",
       "details": {
         "boundaryOrTradeoff": "Check document access on each service request and keep confidential fields out of a vendor script’s reachable page data. A data layer can constrain intended collection, but does not sandbox JavaScript.",
-        "errorCorrection": "Check document access on each service request and keep confidential fields out of a vendor script’s reachable page data. A data layer can constrain intended collection, but does not sandbox JavaScript.",
+        "errorCorrection": "Treating the authorized page load as permanent access, trusting an unguessable URL, or running vendor code beside the full record in the DOM lets the script or anyone with the link read confidential fields.",
         "mechanismOrProperty": "The API’s per-object authorization controls data returned by the service. A vendor script executing in the authorized page shares access to that page and must be excluded or isolated by the browser security boundary.",
-        "scenarioApplication": "A confidential document page is authorized for its case worker and also loads a vendor analytics script in the first-party page. Which value in each dimension describes the separate security boundaries?",
-        "transfer": "A changed actor, recipient, resource, or policy can change one dimension without changing the others."
+        "scenarioApplication": "A case worker opens a confidential document page; each document request is authorized by the service, the page receives only the fields it needs, and the vendor analytics script does not run in that page."
       },
       "messages": [
         {
@@ -1340,7 +1340,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "api_access",
-          "text": "Resolve protected api access explicitly; it is an independent requirement in this scenario."
+          "text": "The page load was authorized once, but each later document request is a new decision that needs a stated rule."
         },
         {
           "kind": "wrong_value",
@@ -1355,7 +1355,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "vendor_code",
-          "text": "Resolve script trust boundary explicitly; it is an independent requirement in this scenario."
+          "text": "A vendor script runs in the same page as the document, so where its code may execute needs a stated rule."
         },
         {
           "kind": "wrong_value",
@@ -1370,7 +1370,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "response_data",
-          "text": "Resolve data exposure explicitly; it is an independent requirement in this scenario."
+          "text": "What the service sends to the page decides what any script in it can read, so data exposure needs a stated rule."
         }
       ]
     },
@@ -1434,7 +1434,7 @@
             },
             {
               "valueId": "client_mask",
-              "text": "Render secrets then hide them with client-side styling."
+              "text": "Send the full record and mask sensitive fields with client-side styling."
             }
           ],
           "acceptedValueIds": [
@@ -1459,39 +1459,39 @@
       "optionId": "locale_independent_permission"
     },
     "constraints": [
-      "Authorization is based on the actor, target calendar, and action, not on translated UI copy."
+      "The calendar is available in several languages, and labels come from per-locale resource bundles.",
+      "Appointments belong to shared team calendars with different owners."
     ],
     "difficulty": "foundational_boundary",
     "feedback": {
       "type": "choice_single",
-      "reason": "Apply the same service permission check for the calendar mutation in every locale.",
+      "reason": "Localization changes the words on screen, not who may do what. The service evaluates the actor, the target calendar and the move action with the same rule in every locale, and translated labels only describe the result.",
       "details": {
         "boundaryOrTradeoff": "The service evaluates the actor, calendar, and requested mutation. Locale changes the presentation text, not the permission rule.",
-        "errorCorrection": "The service evaluates the actor, calendar, and requested mutation. Locale changes the presentation text, not the permission rule.",
-        "mechanismOrProperty": "Locale changes labels and formatting, not the actor’s permission. The same service rule must govern the appointment mutation in every locale.",
-        "scenarioApplication": "A localized calendar shows different labels in each locale. What must remain constant when an appointment is moved?",
-        "transfer": "If the actor, resource, session, or stated product policy changes, reconsider the decision from the new evidence."
+        "errorCorrection": "The service evaluates the actor, the target calendar and the requested mutation with one rule. Locale changes the presentation text, so permissions loaded from translation bundles, labels matched in the client, rules chosen by browser locale or decisions cached per locale all tie authority to something that the user can change.",
+        "mechanismOrProperty": "Translation bundles supply words, not rules: the move is authorized by the service from the actor, the target calendar and the action, with the same outcome whichever locale the request came from.",
+        "scenarioApplication": "A user switches the calendar from English to Polish and moves an appointment on a team calendar they cannot edit; the service refuses in both languages and only the message text differs."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "translate_permission_key",
-          "text": "Presentation copy can change by locale and cannot serve as authorization."
+          "text": "Resource bundles hold translated copy and can differ by locale; permission rules belong to the service, not to translation files."
         },
         {
           "kind": "wrong_option",
           "targetId": "browser_locale_role",
-          "text": "Locale does not establish the actor’s permission for a calendar."
+          "text": "Labels change with locale and wording, and client checks are bypassable; the service decides whether the actor may move the appointment."
         },
         {
           "kind": "wrong_option",
           "targetId": "cached_translation_access",
-          "text": "A label communicates UI state but may be stale and does not authorize the request."
+          "text": "Browser locale is a user preference that anyone can change; it does not identify the actor or their calendar rights."
         },
         {
           "kind": "wrong_option",
           "targetId": "sort_order_proof",
-          "text": "Event ordering and authorization are separate concerns."
+          "text": "Permission depends on the actor and the target calendar, so sharing a decision by locale grants or denies the wrong people."
         }
       ]
     },
@@ -1500,24 +1500,24 @@
       "scoringMethod": "exact_selected_set",
       "options": [
         {
-          "optionId": "locale_independent_permission",
-          "text": "Use the same service permission in every locale."
+          "optionId": "translate_permission_key",
+          "text": "Load permission rules from each locale's resource bundle alongside its labels."
         },
         {
-          "optionId": "translate_permission_key",
-          "text": "Encode a localized phrase in place of the service permission rule."
+          "optionId": "locale_independent_permission",
+          "text": "Apply the same server-side permission check for the move whichever locale the user picks."
         },
         {
           "optionId": "browser_locale_role",
-          "text": "Grant permission based on the browser’s locale or region setting."
+          "text": "Check permission in the client by matching the translated label of the action."
         },
         {
           "optionId": "cached_translation_access",
-          "text": "Reuse a permission decision inferred from the translated label shown earlier."
+          "text": "Apply regional permission rules chosen from the browser's locale setting."
         },
         {
           "optionId": "sort_order_proof",
-          "text": "Treat the order of calendar events as evidence that the actor may move them."
+          "text": "Cache one permission decision per locale and share it across users in that locale."
         }
       ]
     },
@@ -1541,34 +1541,35 @@
       ]
     },
     "constraints": [
-      "Dashboard access does not imply access to every document it can name."
+      "The dashboard lists application documents by name, and each document has its own access policy.",
+      "The signed-in account is entitled to a single document."
     ],
     "difficulty": "intermediate",
     "feedback": {
       "type": "ordering",
       "reason": "Resolve each requested document, check the current actor’s permission for that document, and return only authorized content.",
       "details": {
-        "boundaryOrTradeoff": "The service must resolve the requested document and its policy before evaluating access. The actor’s permission applies to that specific document and must be checked before content is returned. The protected document may be returned only after authorization succeeds.",
-        "errorCorrection": "Resolve each requested document, check the current actor’s permission for that document, and return only authorized content.",
-        "mechanismOrProperty": "Resolve each requested document, check the current actor’s permission for that document, and return only authorized content. The rule applies at the service authorization boundary named in this scenario.",
-        "scenarioApplication": "A dashboard can access several application documents, but the current user may open only one. How should document requests be authorized?",
-        "transfer": "If the session, actor, resource, or data purpose changes, reassess only the affected boundary."
+        "boundaryOrTradeoff": "Resolving the document comes before the policy check, because the policy belongs to that document. The check comes before the response, because returning content first would leak data.",
+        "errorCorrection": "Returning a document before the policy check, or authorizing the dashboard as a whole, hands the user documents they are not entitled to, even if only one of them is displayed.",
+        "mechanismOrProperty": "Authorization must be evaluated per object. The service resolves the requested document and its policy, then checks whether the current actor may access that specific document. Only then is content returned.",
+        "scenarioApplication": "The dashboard can reference several documents, but the user is entitled to only one. Every request for another document must be denied, even if its name is visible in the list.",
+        "transfer": "If the user's entitlements change, the same per-document check applies to every later request."
       },
       "messages": [
         {
           "kind": "broken_relation",
           "targetId": "request_document->resolve_document",
-          "text": "This dependency is required: The service must resolve the requested document and its policy before evaluating access."
+          "text": "The service must resolve the requested document and its policy before evaluating access."
         },
         {
           "kind": "broken_relation",
           "targetId": "resolve_document->authorize_actor",
-          "text": "This dependency is required: The actor’s permission applies to that specific document and must be checked before content is returned."
+          "text": "The actor’s permission applies to that specific document and must be checked before content is returned."
         },
         {
           "kind": "broken_relation",
           "targetId": "authorize_actor->return_document",
-          "text": "This dependency is required: The protected document may be returned only after authorization succeeds."
+          "text": "The protected document may be returned only after authorization succeeds."
         }
       ]
     },
@@ -1614,7 +1615,8 @@
       ]
     },
     "constraints": [
-      "A hidden control is a presentation aid; service authorization protects the media resource."
+      "Lessons unlock as learners progress, and the player hides locked lessons in the UI.",
+      "Media files are served from URLs that can be requested directly."
     ],
     "difficulty": "intermediate_transfer",
     "feedback": {
@@ -1622,26 +1624,25 @@
       "reason": "Resolve the learner’s current enrollment and lesson entitlement, authorize the requested media resource, and stream only after the service check succeeds.",
       "details": {
         "boundaryOrTradeoff": "The service needs the requested lesson or media identifier before it can resolve the learner’s enrollment. Enrollment and lesson entitlement must be established before authorizing this particular media resource. Streaming starts only after the service approves access to the resource.",
-        "errorCorrection": "Resolve the learner’s current enrollment and lesson entitlement, authorize the requested media resource, and stream only after the service check succeeds.",
-        "mechanismOrProperty": "Resolve the learner’s current enrollment and lesson entitlement, authorize the requested media resource, and stream only after the service check succeeds. The rule applies at the service authorization boundary named in this scenario.",
-        "scenarioApplication": "A learning player hides lessons the learner has not unlocked, but a media URL can be requested directly. What sequence protects lesson content?",
-        "transfer": "If the session, actor, resource, or data purpose changes, reassess only the affected boundary."
+        "errorCorrection": "Relying on the player hiding locked lessons, or on the media URL being hard to guess, lets anyone who has the address stream content they have not unlocked.",
+        "mechanismOrProperty": "Locked lessons are hidden in the player, but the media URL is a separate request; the service resolves the learner's enrollment and entitlement for the requested lesson and authorizes that media resource before any bytes stream.",
+        "scenarioApplication": "A learner pastes the media URL of lesson 6 from a friend's message while only lesson 3 is unlocked; the service resolves their entitlement, finds lesson 6 locked, and does not stream it."
       },
       "messages": [
         {
           "kind": "broken_relation",
           "targetId": "request_lesson->resolve_enrollment",
-          "text": "This dependency is required: The service needs the requested lesson or media identifier before it can resolve the learner’s enrollment."
+          "text": "The service needs the requested lesson or media identifier before it can resolve the learner’s enrollment."
         },
         {
           "kind": "broken_relation",
           "targetId": "resolve_enrollment->authorize_media",
-          "text": "This dependency is required: Enrollment and lesson entitlement must be established before authorizing this particular media resource."
+          "text": "Enrollment and lesson entitlement must be established before authorizing this particular media resource."
         },
         {
           "kind": "broken_relation",
           "targetId": "authorize_media->stream_allowed",
-          "text": "This dependency is required: Streaming starts only after the service approves access to the resource."
+          "text": "Streaming starts only after the service approves access to the resource."
         }
       ]
     },
@@ -1692,18 +1693,18 @@
       }
     },
     "constraints": [
-      "UI visibility is a presentation aid. The publication service must authorize the actor and module for the publish action."
+      "The editor has preview rights on module M-4 and no publish rights.",
+      "The Publish button is hidden for this editor, but the API can be called from the browser's developer tools."
     ],
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "type": "decision_matrix",
-      "reason": "Preview access and publish authority are distinct, regardless of how the request is initiated.",
+      "reason": "Preview access and publish authority are distinct permissions, so the service must refuse a publish request from an editor who may only preview, even when the request is sent directly to the API and the Publish button was never shown.",
       "details": {
         "boundaryOrTradeoff": "The publication service checks permission for module M-4 on every publish request. Hiding the button can guide the editor, but a direct API request must still be rejected.",
-        "errorCorrection": "The publication service checks permission for module M-4 on every publish request. Hiding the button can guide the editor, but a direct API request must still be rejected.",
+        "errorCorrection": "Hiding the button, trusting a role value from the UI, or applying checks only to requests that carry the UI header or queueing the publish for later review leaves the publish endpoint open to a direct call.",
         "mechanismOrProperty": "Hiding Publish is presentation only. The service must reject a direct publish request when the actor has preview but not publish capability.",
-        "scenarioApplication": "An editor may preview module M-4 but has no publish permission. The UI hides Publish, yet the editor sends the publish API request directly. Which value in each dimension preserves the preview/publish boundary?",
-        "transfer": "A changed actor, recipient, resource, or policy can change one dimension without changing the others."
+        "scenarioApplication": "A preview-only editor copies the publish request from developer tools and sends it for M-4; the service rejects it for lack of publish permission although the button was never shown."
       },
       "messages": [
         {
@@ -1719,7 +1720,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "actor_scope",
-          "text": "Resolve actor capability explicitly; it is an independent requirement in this scenario."
+          "text": "The editor can preview but not publish, so what authority this actor holds needs a stated rule."
         },
         {
           "kind": "wrong_value",
@@ -1734,7 +1735,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "request_path",
-          "text": "Resolve request initiation explicitly; it is an independent requirement in this scenario."
+          "text": "The API can be called from developer tools, so whether authorization depends on the UI path needs a stated rule."
         },
         {
           "kind": "wrong_value",
@@ -1744,12 +1745,12 @@
         {
           "kind": "wrong_value",
           "targetId": "service_result|hide_result",
-          "text": "Hiding a success message does not undo publication; reject the unauthorized mutation before state changes."
+          "text": "Publishing before a review makes unauthorized content live, so a later review cannot undo the exposure the request already caused."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "service_result",
-          "text": "Resolve publication outcome explicitly; it is an independent requirement in this scenario."
+          "text": "A direct request without publish rights will arrive, so the publication outcome needs a stated rule."
         }
       ]
     },
@@ -1784,7 +1785,7 @@
           "values": [
             {
               "valueId": "button_hidden",
-              "text": "Rely on the hidden Publish button."
+              "text": "Validate publish requests against a client-side feature flag."
             },
             {
               "valueId": "direct_request",
@@ -1792,7 +1793,7 @@
             },
             {
               "valueId": "normal_flow",
-              "text": "Check permission only for the ordinary UI path."
+              "text": "Apply authorization only to requests that carry the UI session header."
             }
           ],
           "acceptedValueIds": [
@@ -1805,7 +1806,7 @@
           "values": [
             {
               "valueId": "accept_preview",
-              "text": "Treat preview permission as publish permission."
+              "text": "Allow publication when the editor holds any active module permission."
             },
             {
               "valueId": "deny_publish",
@@ -1813,7 +1814,7 @@
             },
             {
               "valueId": "hide_result",
-              "text": "Accept publication but hide the confirmation."
+              "text": "Accept the publication and queue it for a review by the module owner."
             }
           ],
           "acceptedValueIds": [
@@ -1837,39 +1838,39 @@
       "optionId": "authorize_message_access"
     },
     "constraints": [
-      "The current service checks must cover both reading and mutation even when the client already has cached items."
+      "Messages were cached when the list loaded, and the user may have left some projects since then.",
+      "Marking a message read is a write that the service records."
     ],
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "Check the actor’s access to the project and message at the service before returning or changing it.",
+      "reason": "Cached items show what the client received earlier, not what the actor may do now. The service checks the actor's current access to the project and message on each request, both when returning it and when changing its read state.",
       "details": {
         "boundaryOrTradeoff": "The service checks access to the target message and project for the requested action. Client cache and hidden controls only affect presentation.",
-        "errorCorrection": "The service checks access to the target message and project for the requested action. Client cache and hidden controls only affect presentation.",
-        "mechanismOrProperty": "Cached presence in a mixed-project list does not prove current access to a message. Check project and message authority at the service before reading or mutating it.",
-        "scenarioApplication": "A notifications list contains cached messages from several projects. The user attempts to mark one message read. What boundary decides whether that is allowed?",
-        "transfer": "If the actor, resource, session, or stated product policy changes, reconsider the decision from the new evidence."
+        "errorCorrection": "The service checks access to the target message and project for the requested action at the time of the request. Client caches, hidden or grayed controls, record existence and a decision made when the list loaded show only what the client once received, not what the actor may do now.",
+        "mechanismOrProperty": "The cache only shows what the client received earlier; on each mark-read request the service checks the actor's current access to the project and message, whatever the list showed.",
+        "scenarioApplication": "A user left project Delta last week but still has its cached messages open; marking one read is refused by the service because access to Delta is checked at request time."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "cached_message_access",
-          "text": "Cached visibility may outlive or exceed current permission."
+          "text": "Cached visibility can outlive or exceed the actor's current permission for that project and message."
         },
         {
           "kind": "wrong_option",
           "targetId": "message_id_is_access",
-          "text": "A resource identifier does not grant permission to read or mutate it."
+          "text": "Existence shows the message is real, not that this actor may read or change it."
         },
         {
           "kind": "wrong_option",
           "targetId": "hide_unread_control",
-          "text": "Hiding a control does not protect a direct service request."
+          "text": "The control state is presentation; a direct request still reaches the API, which must check current access."
         },
         {
           "kind": "wrong_option",
           "targetId": "authorize_list_only",
-          "text": "Each requested resource and action still needs the applicable authorization check."
+          "text": "Access can change after the list loads, and each message and action needs its own check at the service."
         }
       ]
     },
@@ -1878,30 +1879,30 @@
       "scoringMethod": "exact_selected_set",
       "options": [
         {
-          "optionId": "authorize_message_access",
-          "text": "Check access to this project and message on every request."
-        },
-        {
           "optionId": "cached_message_access",
-          "text": "Allow the update because the message is already in the client cache."
+          "text": "Allow the update when the message is already present in the client cache."
         },
         {
           "optionId": "message_id_is_access",
-          "text": "Allow access when the user knows the message identifier."
+          "text": "Authorize the mark-read by checking that the message ID exists in the project table."
         },
         {
           "optionId": "hide_unread_control",
-          "text": "Hide the unread control for projects the client thinks are restricted."
+          "text": "Gray out the mark-read control in the client for projects the user has left."
+        },
+        {
+          "optionId": "authorize_message_access",
+          "text": "Check access to this project and message at the service whenever a request arrives."
         },
         {
           "optionId": "authorize_list_only",
-          "text": "Check access to the list once and allow every later message mutation."
+          "text": "Check access when the list loads and reuse that decision for later message mutations."
         }
       ]
     },
     "mentalUnitId": "FESD-N09-B05",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A notifications list contains cached messages from several projects. The user attempts to mark one message read. What boundary decides whether that is allowed?",
+    "prompt": "A notifications list contains cached messages from several projects, and the user attempts to mark one message read. What boundary decides whether that is allowed?",
     "questionId": "fesd-n09-b05-i118",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html"
@@ -1924,7 +1925,8 @@
       }
     },
     "constraints": [
-      "The public shell contains no user-specific data. Personalization uses an authenticated request, server authorization, and a check that the same account remains active when results are merged."
+      "The public shell is served from a shared cache, and personalization is loaded afterwards for the signed-in account.",
+      "Users can switch accounts in the same tab while a personalization request is in flight."
     ],
     "difficulty": "foundational",
     "feedback": {
@@ -1932,56 +1934,55 @@
       "reason": "Render the public shell independently, request personalization through authenticated service authorization, and merge only for the still-active account.",
       "details": {
         "boundaryOrTradeoff": "Public rendering can proceed in parallel with personalization. Authorization gates private response use; an account identity check gates merging.",
-        "errorCorrection": "Render the public shell independently, request personalization through authenticated service authorization, and merge only for the still-active account.",
-        "mechanismOrProperty": "Public rendering can proceed in parallel with personalization. Authorization gates private response use; an account identity check gates merging.",
-        "scenarioApplication": "A public dashboard paints before account personalization loads. Which choices keep the public response separate and ensure personalized data belongs to the active account?",
-        "transfer": "A changed actor, recipient, resource, or product policy can change a dimension without making the others interchangeable."
+        "errorCorrection": "Hiding personalized fields with CSS in a cached response, trusting a user ID sent by the client, or merging whichever response arrives last shows one account's data to another.",
+        "mechanismOrProperty": "The public shell contains nothing account-specific so it can be cached and painted at once; personalization comes later through the authenticated service and is merged only if its account is still the active one.",
+        "scenarioApplication": "A user switches accounts in the same tab while the first account's personalization request is in flight; the late response is dropped because its account is no longer active."
       },
       "messages": [
         {
           "kind": "wrong_value",
           "targetId": "public_shell|wait_for_private",
-          "text": "For public shell, Public content does not require private data and can render independently."
+          "text": "Public content does not depend on session or private data, so its first paint should not wait for either."
         },
         {
           "kind": "wrong_value",
           "targetId": "public_shell|embed_personal",
-          "text": "For public shell, Shared caching can reuse private fields across accounts."
+          "text": "Hidden fields are still delivered, so a shared cache can serve one account's private data to others."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "public_shell",
-          "text": "Resolve public shell explicitly; it is a distinct requirement in this scenario."
+          "text": "The shell comes from a shared cache, so what it may contain needs a stated rule."
         },
         {
           "kind": "wrong_value",
           "targetId": "personal_request|public_request",
-          "text": "For personalization request, The service cannot identify the actor whose data is requested."
+          "text": "A client-supplied ID can be changed, so the service cannot verify who the actor is or whether they may see that data."
         },
         {
           "kind": "wrong_value",
           "targetId": "personal_request|token_in_url",
-          "text": "For personalization request, URLs can leak through logs, history, and referrers."
+          "text": "URLs can leak through logs, history and referrers, so a bearer token in the URL exposes the credential."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "personal_request",
-          "text": "Resolve personalization request explicitly; it is a distinct requirement in this scenario."
+          "text": "Personalization arrives afterwards, so how that request is authenticated needs a stated rule."
         },
         {
           "kind": "wrong_value",
           "targetId": "merge_guard|arrival_order",
-          "text": "For merge guard, Network arrival order does not identify the active account."
+          "text": "Network arrival order does not identify the active account, so the last response could belong to the account the user just left."
         },
         {
           "kind": "wrong_value",
           "targetId": "merge_guard|global_personal_cache",
-          "text": "For merge guard, Global state can carry private fields across account changes."
+          "text": "A store that survives an account switch can show one account's private fields in the next account's view."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "merge_guard",
-          "text": "Resolve merge guard explicitly; it is a distinct requirement in this scenario."
+          "text": "The account can change while the request is in flight, so when a response may be merged needs a stated rule."
         }
       ]
     },
@@ -1999,11 +2000,11 @@
             },
             {
               "valueId": "wait_for_private",
-              "text": "Block the public first paint until personalization returns."
+              "text": "Render the public dashboard only after the session is revalidated."
             },
             {
               "valueId": "embed_personal",
-              "text": "Include personalized controls in the public cached response."
+              "text": "Include personalized fields in the cached response and hide them with CSS."
             }
           ],
           "acceptedValueIds": [
@@ -2020,7 +2021,7 @@
             },
             {
               "valueId": "public_request",
-              "text": "Fetch account data from a public endpoint without authentication."
+              "text": "Fetch account data from an endpoint that trusts a user ID sent by the client."
             },
             {
               "valueId": "token_in_url",
@@ -2045,7 +2046,7 @@
             },
             {
               "valueId": "global_personal_cache",
-              "text": "Merge into shared global state without account scoping."
+              "text": "Merge into one shared store that is reset only on page reload."
             }
           ],
           "acceptedValueIds": [
@@ -2074,7 +2075,8 @@
       ]
     },
     "constraints": [
-      "Authorize the calendar mutation independently; use version or sequence metadata to reject stale events."
+      "Calendar events arrive over a live channel and can be delivered out of order.",
+      "The user moves an appointment on a calendar that other people share."
     ],
     "difficulty": "foundational_boundary",
     "feedback": {
@@ -2082,26 +2084,25 @@
       "reason": "The service must authorize the calendar action, check its current revision for conflict, and commit and order events only when both checks pass.",
       "details": {
         "boundaryOrTradeoff": "The service first needs the target calendar mutation and actor context to evaluate permission. After authorization, the service checks the current revision so conflicts are reported only to an allowed actor. Commit and publish ordered notifications only when the authorized mutation matches the current revision.",
-        "errorCorrection": "The service must authorize the calendar action, check its current revision for conflict, and commit and order events only when both checks pass.",
-        "mechanismOrProperty": "The service must authorize the calendar action, check its current revision for conflict, and commit and order events only when both checks pass. The rule applies at the service authorization boundary named in this scenario.",
-        "scenarioApplication": "A calendar UI receives events out of order while a user moves an appointment. How should permission and event ordering remain distinct?",
-        "transfer": "If the session, actor, resource, or data purpose changes, reassess only the affected boundary."
+        "errorCorrection": "Checking the revision before permission lets an unauthorized user learn the calendar's current state; ordering notifications by sequence never replaces the permission check.",
+        "mechanismOrProperty": "Authorization comes before the conflict check, so a user without permission never learns the calendar's current revision or state. Sequence numbers only order notifications and never grant permission.",
+        "scenarioApplication": "A colleague without edit rights on a shared calendar tries to move an appointment while events race over the channel; the service rejects the request before touching the revision, and an authorized move commits only if its revision is still current."
       },
       "messages": [
         {
           "kind": "broken_relation",
           "targetId": "receive_mutation->authorize_calendar",
-          "text": "This dependency is required: The service first needs the target calendar mutation and actor context to evaluate permission."
+          "text": "The service first needs the target calendar mutation and actor context to evaluate permission."
         },
         {
           "kind": "broken_relation",
           "targetId": "authorize_calendar->check_revision",
-          "text": "This dependency is required: After authorization, the service checks the current revision so conflicts are reported only to an allowed actor."
+          "text": "After authorization, the service checks the current revision so conflicts are reported only to an allowed actor."
         },
         {
           "kind": "broken_relation",
           "targetId": "check_revision->commit_and_order",
-          "text": "This dependency is required: Commit and publish ordered notifications only when the authorized mutation matches the current revision."
+          "text": "Commit and publish ordered notifications only when the authorized mutation matches the current revision."
         }
       ]
     },

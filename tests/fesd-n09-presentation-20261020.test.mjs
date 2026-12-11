@@ -45,6 +45,8 @@ test("N09 repairs account for exactly 159 source slots and preserve the other 16
     const before = original(file), after = await read(file);
     if (!files.includes(file)) {
       if (isRewritten(file)) { rewrittenBefore += before.length; continue; }
+      // N08-B01..B08 were later rewritten under their original IDs (2026-12 SLA round 6f); tests/fesd-n08-repair.test.mjs guards their identity.
+      if (/FESD-N08-B0[1-8]\.json$/.test(file)) { rewrittenBefore += before.length; continue; }
       assert.deepEqual(after, before, file);
       outside += before.length;
       continue;

@@ -391,15 +391,16 @@
     },
     "constraints": [
       "The original booking request carried an idempotency key that the client generated.",
-      "The service offers a status lookup for a booking request, and the lookup needs an authenticated session."
+      "The service offers a status lookup for a booking request, and the lookup needs an authenticated session.",
+      "Signing in again goes through a redirect that reloads the app, and the reload discards request state that is held only in memory."
     ],
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "type": "ordering",
-      "reason": "Preserve the original idempotency key across the timeout, reauthenticate before the protected status lookup, then retry only when reconciliation confirms the booking did not commit.",
+      "reason": "Save the original idempotency key before the sign-in redirect reloads the app, reauthenticate before the protected status lookup, then retry only when reconciliation confirms the booking did not commit.",
       "details": {
-        "boundaryOrTradeoff": "The idempotency key is the service lookup for the uncertain original mutation, so it must survive reauthentication. The status endpoint is protected and therefore requires a valid session before reconciliation. A retry is safe only after the service reports that the original booking was not committed.",
-        "errorCorrection": "Retrying straight after sign-in, or generating a new key, can create a second appointment because the first may already have been committed; the status lookup also fails until the session is restored.",
+        "boundaryOrTradeoff": "The idempotency key is the service lookup for the uncertain original mutation, so it must be saved before the sign-in reload discards it. The status endpoint is protected and therefore requires a valid session before reconciliation. A retry is safe only after the service reports that the original booking was not committed.",
+        "errorCorrection": "Signing in first loses the key held in memory, so the client can only guess or generate a new key; retrying straight after sign-in can then create a second appointment because the first may already have been committed, and the status lookup also fails until the session is restored.",
         "mechanismOrProperty": "The idempotency key identifies the original mutation to the service, so after sign-in the client can ask what happened to that exact request instead of guessing.",
         "scenarioApplication": "A booking times out as the session lapses; after sign-in the client queries the saved key, learns the appointment already exists, and shows it instead of booking again."
       },
@@ -407,7 +408,7 @@
         {
           "kind": "broken_relation",
           "targetId": "preserve_key->reauthenticate",
-          "text": "The idempotency key is the service lookup for the uncertain original mutation, so it must survive reauthentication."
+          "text": "The sign-in redirect reloads the app and discards state held only in memory, so the key must be saved before reauthenticating."
         },
         {
           "kind": "broken_relation",
@@ -431,7 +432,7 @@
         },
         {
           "elementId": "preserve_key",
-          "text": "Preserve the original booking request identity or idempotency key."
+          "text": "Save the original request's idempotency key where it survives a reload."
         },
         {
           "elementId": "retry_if_absent",
@@ -1840,7 +1841,7 @@
       "type": "ordering",
       "orderedElementIds": [
         "define_url_state",
-        "exclude_credential",
+        "build_url_state",
         "navigate_search",
         "audit_logs"
       ]
@@ -1852,9 +1853,9 @@
     "difficulty": "foundational_boundary",
     "feedback": {
       "type": "ordering",
-      "reason": "Allowlist only shareable search parameters, remove credentials from URL state, and verify that navigation, referrers, and access logs never receive bearer secrets.",
+      "reason": "Allowlist only shareable search parameters, build the URL by copying only those keys so credentials never enter it, and verify that navigation, referrers, and access logs never receive bearer secrets.",
       "details": {
-        "boundaryOrTradeoff": "The allowlist defines which search values may enter navigation state before credentials can be rejected from that representation. The navigation request must be formed only after credentials have been excluded from URL state. Only after navigation can the team verify that resulting access logs and referrers contain no authentication secret.",
+        "boundaryOrTradeoff": "The allowlist defines which search values may enter the URL, and the builder can copy only keys that the allowlist names. The navigation request uses the built URL, so credentials are excluded before it is sent. Only after navigation can the team verify that resulting access logs and referrers contain no authentication secret.",
         "errorCorrection": "Putting the session ID or token in the query string, or checking logs only after the link has circulated, exposes the secret to every system that records the URL.",
         "mechanismOrProperty": "Only allowlisted parameters may enter the URL, so credentials are never part of the string that navigation, the Referer header and server logs record.",
         "scenarioApplication": "A buyer shares a link for an oak desk under a price limit; the URL carries the query and the price filter, and the access log for that request shows no token."
@@ -1862,13 +1863,13 @@
       "messages": [
         {
           "kind": "broken_relation",
-          "targetId": "define_url_state->exclude_credential",
-          "text": "The allowlist defines which search values may enter navigation state before credentials can be rejected from that representation."
+          "targetId": "define_url_state->build_url_state",
+          "text": "The builder copies only the keys the allowlist names, so the allowlist must exist first; building without it would copy whatever the filter state holds, including a token."
         },
         {
           "kind": "broken_relation",
-          "targetId": "exclude_credential->navigate_search",
-          "text": "The navigation request must be formed only after credentials have been excluded from URL state."
+          "targetId": "build_url_state->navigate_search",
+          "text": "Navigation uses the URL that was built, so it can follow only after credentials have been left out of that URL."
         },
         {
           "kind": "broken_relation",
@@ -1883,19 +1884,19 @@
       "elements": [
         {
           "elementId": "navigate_search",
-          "text": "Navigate using only approved filters."
+          "text": "Navigate to the URL that was built."
         },
         {
           "elementId": "define_url_state",
-          "text": "Define the allowlisted, shareable search parameters."
+          "text": "Define the allowlist of shareable search parameters."
         },
         {
           "elementId": "audit_logs",
           "text": "Verify access logs and referrers receive no authentication secret."
         },
         {
-          "elementId": "exclude_credential",
-          "text": "Reject or remove session IDs and bearer tokens from URL state."
+          "elementId": "build_url_state",
+          "text": "Build the search URL by copying only allowlisted keys from the filter state."
         }
       ]
     },

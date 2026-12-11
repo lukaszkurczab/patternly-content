@@ -23,10 +23,10 @@
       "type": "decision_matrix",
       "reason": "The article stays cacheable when reader identity and personalized controls stay outside its public representation and its telemetry.",
       "details": {
-        "boundaryOrTradeoff": "Variants, hiding, URL identifiers, and hashes reduce visibility but leave personal data in or beside the public representation.",
-        "errorCorrection": "Cache the public article without reader identifiers, load personalized controls through a separate session-scoped request, and emit only approved aggregate diagnostics. A cache variant, a hidden element, an account identifier in the URL, or a hashed identifier each keep personal data close to a public response.",
+        "boundaryOrTradeoff": "A shared cache keys on the URL, so anything that differs per reader must stay out of the cached response instead of being varied inside it.",
+        "errorCorrection": "A reader's name in the cached header, a Vary: Cookie variant, hidden controls, an account ID in the URL, or a hashed identifier in telemetry each keep personal data in or beside the response that every reader and crawler can fetch.",
         "mechanismOrProperty": "Cache the public article representation on its own, serve personalization through an account-private request, and keep telemetry outside the public cache key.",
-        "scenarioApplication": "A public article is cached for crawlers, and signed-in readers also see personalized controls on it. Which value in each dimension keeps public caching separate from personal data?"
+        "scenarioApplication": "A crawler fetches the article from the shared cache and gets text identical to what every reader sees, while a signed-in reader's controls arrive in a separate request and article views are counted without any reader identifier."
       },
       "messages": [
         {
@@ -42,7 +42,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "public_payload",
-          "text": "Resolve public response explicitly; it is an independent requirement in this scenario."
+          "text": "The cache stores responses by URL for every reader, so what the public response may contain needs a stated rule."
         },
         {
           "kind": "wrong_value",
@@ -57,7 +57,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "personalization",
-          "text": "Resolve personal controls explicitly; it is an independent requirement in this scenario."
+          "text": "Controls differ by account, so how they reach the page without entering the cached HTML needs a stated rule."
         },
         {
           "kind": "wrong_value",
@@ -72,7 +72,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "telemetry",
-          "text": "Resolve telemetry fields explicitly; it is an independent requirement in this scenario."
+          "text": "View events accompany every reading, so which fields they carry needs a stated rule."
         }
       ]
     },
@@ -172,7 +172,7 @@
         "boundaryOrTradeoff": "The dashboard's own need for exact positions is separate from what a render-time diagnosis needs to collect.",
         "errorCorrection": "Bounded operational metrics answer the rendering question without sharing where vehicles are. The fleet's need for fresh positions on the dashboard does not extend to sending them to telemetry, and rounding, pseudonyms, or sampled payloads still move location or identity data to the vendor.",
         "mechanismOrProperty": "Measure the rendering path with duration, release, and coarse device class, which are enough to compare slow and fast tablets.",
-        "scenarioApplication": "A fleet dashboard refreshes slowly on some tablets, and the team wants telemetry to find out why. What should each refresh event record?"
+        "scenarioApplication": "A dispatcher's tablet takes four seconds to refresh; the event shows the duration, the release and a device class such as low-memory tablet, so the team can compare it with faster tablets without learning where any vehicle is."
       },
       "messages": [
         {
@@ -260,17 +260,17 @@
         {
           "kind": "broken_relation",
           "targetId": "define_event->select_status",
-          "text": "This dependency is required: The processing event’s diagnostic purpose determines what information is relevant."
+          "text": "The processing event’s diagnostic purpose determines what information is relevant."
         },
         {
           "kind": "broken_relation",
           "targetId": "select_status->build_allowlisted_payload",
-          "text": "This dependency is required: Choose the explicit allowlist before constructing the telemetry payload; the allowlist contains status and opaque reference, never audio bytes."
+          "text": "Choose the explicit allowlist before constructing the telemetry payload; the allowlist contains status and opaque reference, never audio bytes."
         },
         {
           "kind": "broken_relation",
           "targetId": "build_allowlisted_payload->emit_event",
-          "text": "This dependency is required: The bounded allowlist payload must exist before it can be sent to the approved destination."
+          "text": "The bounded allowlist payload must exist before it can be sent to the approved destination."
         }
       ]
     },
@@ -333,17 +333,17 @@
         {
           "kind": "broken_relation",
           "targetId": "define_outcome->allowlist_fields",
-          "text": "This dependency is required: The product outcome defines which telemetry fields can answer the diagnostic question."
+          "text": "The product outcome defines which telemetry fields can answer the diagnostic question."
         },
         {
           "kind": "broken_relation",
           "targetId": "allowlist_fields->map_bounded_event",
-          "text": "This dependency is required: The approved field list must be fixed before mapping event context into the outbound schema."
+          "text": "The approved field list must be fixed before mapping event context into the outbound schema."
         },
         {
           "kind": "broken_relation",
           "targetId": "map_bounded_event->send_event",
-          "text": "This dependency is required: The mapper omits draft text and request bodies before sending the event."
+          "text": "The mapper omits draft text and request bodies before sending the event."
         }
       ]
     },
@@ -404,9 +404,9 @@
       "reason": "Status and an opaque reference support diagnosis without moving video content to analytics, while resume and completion stay with the upload service.",
       "details": {
         "boundaryOrTradeoff": "Telemetry is neither a copy of the upload nor a controller of recovery; the upload service owns resume and completion.",
-        "errorCorrection": "Keep the resumable operation in the upload service and emit only a bounded diagnostic event to the approved collector. Telemetry is neither a copy of the upload nor a controller of recovery, so thumbnails, filenames, broad recipients, and analytics-driven resumes each break one of those separations.",
+        "errorCorrection": "A thumbnail, a filename with the uploader's email, a broadcast to every vendor, or an analytics-driven resume each put the video's content, a person's identity or the recovery decision in the wrong place.",
         "mechanismOrProperty": "An opaque upload reference correlates transfer status without giving analytics the media, the approved collector receives the event, and recovery stays in the upload service.",
-        "scenarioApplication": "A video upload can pause and resume, and the analytics team needs to diagnose transfer failures without receiving the video. Which value in each dimension meets that need?"
+        "scenarioApplication": "A resumable upload fails at the thirty-fourth chunk; the analytics event shows the stage, the result and an opaque upload reference, and the upload service, not the dashboard, decides about the retry."
       },
       "messages": [
         {
@@ -422,7 +422,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "event_data",
-          "text": "Resolve diagnostic payload explicitly; it is an independent requirement in this scenario."
+          "text": "Failure events are read in a shared dashboard, so what a diagnostic event contains needs a stated rule."
         },
         {
           "kind": "wrong_value",
@@ -437,7 +437,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "recipient",
-          "text": "Resolve data recipient explicitly; it is an independent requirement in this scenario."
+          "text": "Several parties could receive the event, so where it is sent needs a stated rule."
         },
         {
           "kind": "wrong_value",
@@ -452,7 +452,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "recovery",
-          "text": "Resolve transfer failure explicitly; it is an independent requirement in this scenario."
+          "text": "The upload service tracks each upload, so which component decides about resuming needs a stated rule."
         }
       ]
     },
@@ -632,25 +632,25 @@
       "reason": "Classify the failure, choose bounded stage, release and error-code fields, normalize the event without card or personal data, then send it to the approved collector.",
       "details": {
         "boundaryOrTradeoff": "The failure category and diagnostic purpose determine the minimum useful signal. Choose bounded fields from the failure context before forming the outbound diagnostic. The event must exclude payment secrets and unnecessary personal data before transmission.",
-        "errorCorrection": "Classify the checkout failure and emit only bounded stage, release, and error-code fields, excluding payment secrets and unnecessary personal data.",
+        "errorCorrection": "Sending the raw failure, or copying request fields into the event, gives the collector card data; the event is built only from bounded fields chosen after classification.",
         "mechanismOrProperty": "Classifying the failure first tells you which diagnostic signal is actually needed. Only then can you pick the bounded stage, release and error code, strip card fields and personal data when building the event, and finally send the sanitized event to the approved collector.",
-        "scenarioApplication": "Checkout diagnostics must explain failures without collecting payment secrets or unnecessary personal data. What sequence enforces that boundary?"
+        "scenarioApplication": "A card payment fails in the confirm step; the diagnostic carries the stage, the release and a code such as declined, while the request body with the card number and address is never copied."
       },
       "messages": [
         {
           "kind": "broken_relation",
           "targetId": "classify_failure->choose_safe_fields",
-          "text": "This dependency is required: The failure category and diagnostic purpose determine the minimum useful signal."
+          "text": "The failure category and diagnostic purpose determine the minimum useful signal."
         },
         {
           "kind": "broken_relation",
           "targetId": "choose_safe_fields->normalize_error_code",
-          "text": "This dependency is required: Choose bounded fields from the failure context before forming the outbound diagnostic."
+          "text": "Choose bounded fields from the failure context before forming the outbound diagnostic."
         },
         {
           "kind": "broken_relation",
           "targetId": "normalize_error_code->send_diagnostic",
-          "text": "This dependency is required: The event must exclude payment secrets and unnecessary personal data before transmission."
+          "text": "The event must exclude payment secrets and unnecessary personal data before transmission."
         }
       ]
     },
@@ -713,7 +713,7 @@
         "boundaryOrTradeoff": "Controls that clean data after it is collected are weaker than controls that keep it from being collected.",
         "errorCorrection": "URL shareability, automatic telemetry capture, and diagnostic event content are separate controls with no required order. The default is to prevent sensitive values from entering the URL or the collector at all, since scrubbing, vendor defaults, and stop lists operate after collection or only partly.",
         "mechanismOrProperty": "Treat URL shareability, automatic capture, and event content as separate controls, each defaulting to leaving sensitive terms out.",
-        "scenarioApplication": "An administrative table keeps its filters in the URL, and filters can contain sensitive search terms. Which choices keep disallowed URL state out of telemetry by default?"
+        "scenarioApplication": "An admin filters tickets by status and a customer's surname, then pastes the link into a chat; only the status and date range travel in the URL, the SDK sends no search text, and a failure event carries just a code."
       },
       "messages": [
         {
@@ -729,7 +729,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "url_shareability",
-          "text": "Resolve url shareability explicitly; it is a distinct requirement in this scenario."
+          "text": "Some filters hold sensitive search terms, so which of them may appear in the URL needs a stated rule."
         },
         {
           "kind": "wrong_value",
@@ -744,7 +744,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "automatic_capture",
-          "text": "Resolve automatic url capture explicitly; it is a distinct requirement in this scenario."
+          "text": "The SDK captures the URL for each event unless configured otherwise, so automatic capture needs a stated rule."
         },
         {
           "kind": "wrong_value",
@@ -759,7 +759,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "diagnostic_event",
-          "text": "Resolve diagnostic event explicitly; it is a distinct requirement in this scenario."
+          "text": "Failures still need diagnosing, so what a diagnostic event carries instead of the search text needs a stated rule."
         }
       ]
     },
@@ -869,7 +869,7 @@
         "boundaryOrTradeoff": "Removing raw terms downstream or relying on vendor defaults is later or looser than the product's stated policy.",
         "errorCorrection": "Suppress sensitive query parameters at collection, emit an approved error code with release context, and apply the product's stated retention and reader policy. Hashing, block lists, truncation, and vendor defaults still collect or keep data that the failure code makes unnecessary.",
         "mechanismOrProperty": "Suppress query capture at collection, emit the bounded failure code, and constrain retention and access under the product policy.",
-        "scenarioApplication": "A marketplace search URL can contain sensitive terms, and diagnostics need failure codes but not the raw search query. Which value in each dimension is appropriate?"
+        "scenarioApplication": "A shopper searches for a sensitive item and the results call fails; the event records an error code and the release, a support analyst finds it, and after ninety days it is deleted without the search text ever having been stored."
       },
       "messages": [
         {
@@ -885,7 +885,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "url_capture",
-          "text": "Resolve automatic collection explicitly; it is an independent requirement in this scenario."
+          "text": "Search URLs can hold sensitive terms and failure events feed dashboards, so URL collection needs a stated rule."
         },
         {
           "kind": "wrong_value",
@@ -900,7 +900,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "diagnostic_event",
-          "text": "Resolve approved signal explicitly; it is an independent requirement in this scenario."
+          "text": "Support needs the failure category, so what the event carries to give it needs a stated rule."
         },
         {
           "kind": "wrong_value",
@@ -915,7 +915,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "retention_access",
-          "text": "Resolve data handling explicitly; it is an independent requirement in this scenario."
+          "text": "Events are stored for ninety days and searchable by analysts, so retention and access need a stated rule."
         }
       ]
     },
@@ -1015,7 +1015,7 @@
         "boundaryOrTradeoff": "Do not forward document content or let analytics code inspect confidential editor fields.",
         "errorCorrection": "A bounded, approved event schema answers how much editing happens without forwarding document content. Hashes, replays, and vendor scripts that read the DOM each keep a path from the confidential editor to a third party, even when they look privacy-preserving.",
         "mechanismOrProperty": "An explicit event schema with counts and status fields measures activity without transmitting the text that people are editing.",
-        "scenarioApplication": "A research editor wants to measure editing activity, but comments and paragraphs may contain confidential study material. What should be sent to a third-party analytics service?"
+        "scenarioApplication": "Researchers edit a paragraph of a protected study and add comments; the vendor receives only counts of edits and a status per session, never a sentence, a comment or a hash of one."
       },
       "messages": [
         {
@@ -1097,24 +1097,24 @@
         "boundaryOrTradeoff": "The signing purpose and applicable product obligation determine what evidence must be retained. The required signer, revision, time, and outcome facts must be selected before creating the audit record. A record must exist before its access restriction and retention lifecycle can be applied.",
         "errorCorrection": "If retention is applied before the record exists, or if every interaction is stored instead of the selected facts, the service either has nothing to expire or keeps more data than the obligation requires.",
         "mechanismOrProperty": "Data minimization means storing only the facts the obligation requires, restricting who can read them, and deleting them when the retention rule says so.",
-        "scenarioApplication": "A signing service must retain evidence of a signature without keeping every document interaction forever. What sequence defines the retained evidence?",
+        "scenarioApplication": "A signature is applied to revision 5 of a contract; the service stores the signer reference, revision, timestamp and outcome in a record only auditors can read, and deletes it when the retention period ends, with no log of page views.",
         "transfer": "If the signing purpose or the product's retention obligation changes, revisit the selected facts and the retention rule."
       },
       "messages": [
         {
           "kind": "broken_relation",
           "targetId": "identify_obligation->select_audit_facts",
-          "text": "This dependency is required: The signing purpose and applicable product obligation determine what evidence must be retained."
+          "text": "The signing purpose and applicable product obligation determine what evidence must be retained."
         },
         {
           "kind": "broken_relation",
           "targetId": "select_audit_facts->create_restricted_record",
-          "text": "This dependency is required: The required signer, revision, time, and outcome facts must be selected before creating the audit record."
+          "text": "The required signer, revision, time, and outcome facts must be selected before creating the audit record."
         },
         {
           "kind": "broken_relation",
           "targetId": "create_restricted_record->apply_retention",
-          "text": "This dependency is required: A record must exist before its access restriction and retention lifecycle can be applied."
+          "text": "A record must exist before its access restriction and retention lifecycle can be applied."
         }
       ]
     },
@@ -1169,25 +1169,25 @@
       "reason": "Inspect photo metadata and retain, remove, or restrict location only when the stated collection purpose and recipient justify it.",
       "details": {
         "boundaryOrTradeoff": "The collection purpose and recipient determine whether location metadata is necessary. The policy decision requires knowing whether location metadata is actually present. The upload must contain only the representation permitted by that purpose and policy.",
-        "errorCorrection": "Inspect photo metadata and retain, remove, or restrict location only when the stated collection purpose and recipient justify it.",
+        "errorCorrection": "Uploading the original file first, or stripping every location field without reading the purpose, either leaks the technician's coordinates to the portal or removes data the purpose needed.",
         "mechanismOrProperty": "First establish why the photo is collected and who receives it; this defines which location fields count as sensitive. Only then inspect the photo for those fields, decide to retain, remove, or restrict them according to the policy, and upload only the permitted representation. If the purpose or recipient changes, repeat the assessment.",
-        "scenarioApplication": "A technician uploads a photo that may include GPS metadata. What sequence determines whether that metadata should be kept?"
+        "scenarioApplication": "A technician photographs a pump at a customer site; the service sees that the portal shows the photo to the customer, finds GPS coordinates in the file, and uploads a copy without them."
       },
       "messages": [
         {
           "kind": "broken_relation",
           "targetId": "identify_purpose->inspect_metadata",
-          "text": "This dependency is required: The collection purpose and recipient determine whether location metadata is necessary."
+          "text": "The collection purpose and recipient determine whether location metadata is necessary."
         },
         {
           "kind": "broken_relation",
           "targetId": "inspect_metadata->apply_policy",
-          "text": "This dependency is required: The policy decision requires knowing whether location metadata is actually present."
+          "text": "The policy decision requires knowing whether location metadata is actually present."
         },
         {
           "kind": "broken_relation",
           "targetId": "apply_policy->upload_allowed",
-          "text": "This dependency is required: The upload must contain only the representation permitted by that purpose and policy."
+          "text": "The upload must contain only the representation permitted by that purpose and policy."
         }
       ]
     },
@@ -1249,8 +1249,8 @@
       "details": {
         "boundaryOrTradeoff": "Do not send typed values to analytics or expose the form to scripts and channels outside the approved destination.",
         "errorCorrection": "Measure validation through stable field keys and bounded error codes, and send the approved event only to its restricted analytics destination. Echoing values, hashes, snapshots, and shared queues each carry the typed name or expose the event to recipients that the purpose does not need.",
-        "mechanismOrProperty": "A category and a bounded error code preserve validation trends without recording the person's localized name or the complete form.",
-        "scenarioApplication": "An event-registration form needs analytics about validation failures, and names are localized and may be long. Which value in each dimension minimizes data while preserving the needed signal?"
+        "mechanismOrProperty": "A field key says where the failure happened and a bounded code says why; neither contains what the attendee typed, so the localized name never leaves the form.",
+        "scenarioApplication": "A registration form rejects a localized surname; the event records the field key and a code such as too_long, so analysts compare locales without ever seeing the name that was typed."
       },
       "messages": [
         {
@@ -1266,7 +1266,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "field_identity",
-          "text": "Resolve field description explicitly; it is an independent requirement in this scenario."
+          "text": "Names are localized and long, so how form fields are identified in events needs a stated rule."
         },
         {
           "kind": "wrong_value",
@@ -1281,7 +1281,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "failure_signal",
-          "text": "Resolve validation outcome explicitly; it is an independent requirement in this scenario."
+          "text": "Validation failures must stay comparable across locales, so what the event records about a failure needs a stated rule."
         },
         {
           "kind": "wrong_value",
@@ -1296,7 +1296,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "audience",
-          "text": "Resolve telemetry access explicitly; it is an independent requirement in this scenario."
+          "text": "Events can reach several readers, so which destination receives them needs a stated rule."
         }
       ]
     },
@@ -1396,7 +1396,7 @@
         "boundaryOrTradeoff": "The seven-day retention and excluded fields come from this product's stated policy rather than a universal rule.",
         "errorCorrection": "The minimal event keeps exactly the dimensions the rollout comparison uses, which are release, cohort, exposure, and error code, and leaves out what the stated policy forbids. Seven days is the stated policy for this product, not a universal legal rule, and dropping any one dimension makes a failure unattributable.",
         "mechanismOrProperty": "Release, cohort, exposure, and an approved error code are the minimum needed to compare rollout failures between groups.",
-        "scenarioApplication": "The product measures rollout errors by release and experiment cohort. Its stated telemetry policy forbids form contents and tokens and retains these aggregate diagnostic events for seven days. Which event preserves the needed signal?"
+        "scenarioApplication": "A new checkout build fails for one cohort; the event shows the release, cohort, exposure marker and an error code, so triage can see that failures cluster in that cohort without opening any session."
       },
       "messages": [
         {
@@ -1484,7 +1484,7 @@
         "boundaryOrTradeoff": "High-frequency location is unrelated to rendering time unless a separate approved purpose requires it.",
         "errorCorrection": "Performance signal, location inclusion, and comparison grouping are independent telemetry choices. Bounded measurements by release and coarse device class answer the question, while viewport centers, rounded coordinates, and per-person histories all bring location back in through a side door.",
         "mechanismOrProperty": "Performance signal, location handling, and comparison grouping are independent specifications, each limited to bounded, coarse data.",
-        "scenarioApplication": "A route planner measures slow map rendering. Which telemetry choices diagnose rendering without collecting precise live locations?"
+        "scenarioApplication": "A route planner slows down on older phones in one release; events carry the render time, the release and a device class, so the team compares groups without a trace of where any vehicle was."
       },
       "messages": [
         {
@@ -1500,7 +1500,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "performance_signal",
-          "text": "Resolve performance signal explicitly; it is a distinct requirement in this scenario."
+          "text": "Rendering speed is the goal, so which measurements the event records need a stated rule."
         },
         {
           "kind": "wrong_value",
@@ -1515,7 +1515,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "location_handling",
-          "text": "Resolve location handling explicitly; it is a distinct requirement in this scenario."
+          "text": "Dispatchers see exact positions on the map, so whether location enters telemetry needs a stated rule."
         },
         {
           "kind": "wrong_value",
@@ -1530,7 +1530,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "comparison_group",
-          "text": "Resolve comparison group explicitly; it is a distinct requirement in this scenario."
+          "text": "Slow rendering varies by device class and release, so how measurements are grouped for comparison needs a stated rule."
         }
       ]
     },
@@ -1630,7 +1630,7 @@
         "boundaryOrTradeoff": "A filter can be safe to share and still need aggregation before it is used in analytics.",
         "errorCorrection": "Allowlist only non-sensitive filters for navigation and emit approved aggregates without a stable person identifier. Hashing is not anonymization, vendor-side removal happens too late, and a store identifier can stand in for the manager when each store has one.",
         "mechanismOrProperty": "Shareable navigation and telemetry have separate audiences and purposes, so each carries only the minimum for its own use.",
-        "scenarioApplication": "Inventory filters are shareable, but analytics must carry neither the store manager's identity nor the exact queries the manager types. Which decision keeps those two data paths separate?",
+        "scenarioApplication": "A manager shares a filtered inventory view in chat; the link carries only status and category filters, and the analytics event carries counts without the manager identifier or the exact query.",
         "transfer": "Apply the same separation to export links, dashboards, and search diagnostics that may reveal account identity or user intent."
       },
       "messages": [
@@ -1719,7 +1719,7 @@
         "boundaryOrTradeoff": "Local queuing delays transmission, but consent is evaluated when data leaves the device.",
         "errorCorrection": "Events may wait locally while offline, but the product's stated policy still controls transmission. A queue timestamp does not preserve permission after consent changes, so the client rechecks the current choice and discards or restricts optional events after a withdrawal.",
         "mechanismOrProperty": "Offline queue age does not preserve consent: recheck the current policy at transmission and discard or restrict optional events after withdrawal.",
-        "scenarioApplication": "A planning board queues optional interaction analytics while offline, and the user withdraws analytics consent before connectivity returns. Which value in each dimension applies?"
+        "scenarioApplication": "A planner works on a train, queues a dozen interaction events and withdraws consent before reaching signal; at reconnect the client checks the current choice and discards the backlog."
       },
       "messages": [
         {
@@ -1735,7 +1735,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "purpose",
-          "text": "Resolve event classification explicitly; it is an independent requirement in this scenario."
+          "text": "The queued events measure feature usage, so how they are classified decides which policy applies."
         },
         {
           "kind": "wrong_value",
@@ -1750,7 +1750,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "consent",
-          "text": "Resolve transmission check explicitly; it is an independent requirement in this scenario."
+          "text": "Consent can change while events wait in the queue, so which consent value applies at sending needs a stated rule."
         },
         {
           "kind": "wrong_value",
@@ -1765,7 +1765,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "withdrawal",
-          "text": "Resolve no consent explicitly; it is an independent requirement in this scenario."
+          "text": "The user withdrew consent before reconnecting, so what happens to the queued backlog needs a stated rule."
         }
       ]
     },
@@ -1864,8 +1864,8 @@
       "details": {
         "boundaryOrTradeoff": "Event minimization, markers, and hiding styles limit intent or visibility, not what page script can read.",
         "errorCorrection": "Minimizing an event, skipping marked fields, collapsing sections, or using a closed shadow root all leave vendor JavaScript running beside the case document with the page's access. Removing it from the confidential page, and measuring engagement on the server instead, is the control that actually prevents the read.",
-        "mechanismOrProperty": "Script executing in the authorized page shares its code trust boundary, so only removing it prevents it from reading the confidential page.",
-        "scenarioApplication": "A case portal shows privileged case files to staff, and the same page loads a vendor's analytics bundle. Which single decision most directly stops that bundle from reading what staff are viewing?"
+        "mechanismOrProperty": "Page scripts share the page's access, so the only thing that stops a vendor script from reading the DOM is not running it there.",
+        "scenarioApplication": "A case worker opens a privileged file in the portal; with the vendor bundle removed, the server counts engagement, and no script on the page can read the file's text."
       },
       "messages": [
         {
@@ -1953,17 +1953,17 @@
         {
           "kind": "broken_relation",
           "targetId": "define_layout_metric->measure_local",
-          "text": "This dependency is required: The layout question determines which dimensions or overflow measure are needed."
+          "text": "The layout question determines which dimensions or overflow measure are needed."
         },
         {
           "kind": "broken_relation",
           "targetId": "measure_local->bound_measurement",
-          "text": "This dependency is required: The layout can be measured locally without sending translated text to telemetry."
+          "text": "The layout can be measured locally without sending translated text to telemetry."
         },
         {
           "kind": "broken_relation",
           "targetId": "bound_measurement->send_metric",
-          "text": "This dependency is required: Convert measurements into the bounded event and discard text before sending the metric."
+          "text": "Convert measurements into the bounded event and discard text before sending the metric."
         }
       ]
     },

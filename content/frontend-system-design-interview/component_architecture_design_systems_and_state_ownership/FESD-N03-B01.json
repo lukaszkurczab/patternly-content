@@ -260,12 +260,12 @@
     "feedback": {
       "type": "choice_single",
       "reason": "A UI component should expose domain values, such as a Date, and leave the transport format to the code that talks to the API. A picker that builds API strings is coupled to one backend contract and has to be changed for each team.",
-      "details": "Each layer owns its own representation: the picker deals in dates, and the data layer converts them to the wire format. The picker calls onChange with a Date, and the form handler or API client formats it as the backend expects. Adding a format prop would keep the coupling and grow the contract, and library or timing details do not explain the mismatch.\n\nKeep components free of backend formats, and convert at the boundary where the request is built. The same rule applies to currency, units and identifiers.",
+      "details": "Each layer owns its own representation: the picker deals in dates, and the data layer converts them to the wire format. The picker calls onChange with a Date, and the form handler or API client formats it as the backend expects. A format prop, a shared config or a set of common formats would keep the picker responsible for transport formats and grow its contract each time a backend differs.\n\nKeep components free of backend formats, and convert at the boundary where the request is built. The same rule applies to currency, units and identifiers.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "wrong_date_library",
-          "text": "The format mismatch comes from where formatting happens, not from the locale rules of a date library."
+          "text": "A shared config still leaves the picker producing transport strings, and it ties the library component to app-wide settings."
         },
         {
           "kind": "wrong_option",
@@ -275,7 +275,7 @@
         {
           "kind": "wrong_option",
           "targetId": "onchange_too_early",
-          "text": "The timing of onChange does not explain a mismatch of formats, which is caused by the picker choosing the output format."
+          "text": "Passing several formats keeps transport knowledge in the picker and still cannot cover a format that is not on its list."
         }
       ]
     },
@@ -285,7 +285,7 @@
       "options": [
         {
           "optionId": "wrong_date_library",
-          "text": "The picker uses a date library that formats dates in the wrong locale."
+          "text": "The picker hard-codes its format, which it should read from a shared app config."
         },
         {
           "optionId": "format_prop_missing",
@@ -297,7 +297,7 @@
         },
         {
           "optionId": "onchange_too_early",
-          "text": "The picker calls onChange too early, before the date is complete."
+          "text": "The picker's onChange passes one format, where it should pass all common ones."
         }
       ]
     },
@@ -385,13 +385,13 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "Form libraries and focus management call methods on the real field element, so the component should pass the ref through to it. A wrapper, an id lookup or a copy of the value gives them something that cannot be focused or measured.",
-      "details": "Ref forwarding hands the caller's ref to an inner DOM node instead of to the component instance. A form library registers the field through ref, and calls focus() on it to show a validation error. A wrapper, an id lookup and a value copy each give less than the element itself.\n\nIn current React, pass ref as a prop or use forwardRef so it reaches the element. Wrapped components in a design system should forward refs by default.",
+      "reason": "Form libraries and focus management call methods on the real field element, so the component should pass the ref through to it. A narrow handle, an id lookup or a focus event does not put that element into the ref they rely on.",
+      "details": "Ref forwarding hands the caller's ref to an inner DOM node instead of to the component instance. A form library registers the field through ref, and calls focus() on it to show a validation error. A custom handle exposes less than the element, an id lookup works around the component, and a focus event delivers the node too late.\n\nIn current React, pass ref as a prop or use forwardRef so it reaches the element. Wrapped components in a design system should forward refs by default.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "ref_to_wrapper",
-          "text": "The wrapper cannot be focused or measured as the field, so form libraries cannot use it."
+          "text": "A handle with two methods hides the element, so a library that reads its value, checks validity or scrolls to it has nothing to work with."
         },
         {
           "kind": "wrong_option",
@@ -401,7 +401,7 @@
         {
           "kind": "wrong_option",
           "targetId": "callback_value_copy",
-          "text": "A copy of the value gives no access to the element, so focus and measurement remain impossible."
+          "text": "The node arrives only after the field has been focused, so code that has to move focus there first has nothing to call."
         }
       ]
     },
@@ -411,7 +411,7 @@
       "options": [
         {
           "optionId": "ref_to_wrapper",
-          "text": "Forward a ref to the outer wrapper that the component renders."
+          "text": "Forward a ref to a handle that offers focus() and blur() and hides the node."
         },
         {
           "optionId": "id_prop_lookup",
@@ -419,7 +419,7 @@
         },
         {
           "optionId": "callback_value_copy",
-          "text": "Expose a callback prop that receives a copy of the node's value."
+          "text": "Expose an onFocus prop so that callers can take the node from event.target."
         },
         {
           "optionId": "forward_ref_to_dom_node",
@@ -512,7 +512,7 @@
     "feedback": {
       "type": "choice_single",
       "reason": "A shared component should receive what it needs through props or through a provider that the library defines. Importing one application's global store ties the library to that application, so other apps crash when the store is missing.",
-      "details": "A library must not assume anything about app-level state, because each consumer has a different shape or none at all. The Dropdown takes a locale prop, or reads a LocaleProvider that the library ships, and each app supplies the value. Versions, lazy imports and performance are not the cause, since the real failure is the missing store in the other apps.\n\nMake dependencies explicit: props for values, providers for shared context. The same rule applies to routers, analytics clients and feature flags.",
+      "details": "A library must not assume anything about app-level state, because each consumer has a different shape or none at all. The Dropdown takes a locale prop, or reads a LocaleProvider that the library ships, and each app supplies the value. A version mismatch, a missing Provider or a duplicate package is not the cause, since the component bypasses all of them and imports one application's store.\n\nMake dependencies explicit: props for values, providers for shared context. The same rule applies to routers, analytics clients and feature flags.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -522,12 +522,12 @@
         {
           "kind": "wrong_option",
           "targetId": "lazy_store_import",
-          "text": "Importing the store later does not remove the dependency, and the apps without that store still crash."
+          "text": "The Dropdown imports one store module directly, so wrapping it in a Provider would not change which store it reads."
         },
         {
           "kind": "wrong_option",
           "targetId": "redux_too_slow",
-          "text": "Redux performance is unrelated to the crash, and the component would be just as coupled if it used another global."
+          "text": "Duplicate copies can break context lookups, but a directly imported store does not go through context; these apps simply lack that store."
         }
       ]
     },
@@ -541,11 +541,11 @@
         },
         {
           "optionId": "lazy_store_import",
-          "text": "The Dropdown should import the store lazily, after the first render."
+          "text": "The other apps render the Dropdown outside a react-redux Provider of their own."
         },
         {
           "optionId": "redux_too_slow",
-          "text": "Redux is too slow to be used in the UI components of a library."
+          "text": "The apps bundle two copies of react-redux, so the store context does not match."
         },
         {
           "optionId": "depends_on_one_store",
@@ -575,12 +575,12 @@
     "feedback": {
       "type": "choice_single",
       "reason": "Tests should exercise the component's contract, which is what users and parents can observe: what is rendered, where focus goes and which callbacks are called. Internal state and helper names change in refactors, so tests built on them break without a real regression.",
-      "details": "Behavior-based tests interact with the component the way a user does and assert on visible output and callbacks. A Modal test opens the dialog, checks that focus moves inside, presses Escape and expects onClose to be called. Spies, full snapshots and coverage targets tie the test to implementation details or measure the wrong thing.\n\nQuery by role and text, and avoid asserting on internal state variables. Keep snapshots for small, stable output rather than for whole trees.",
+      "details": "Behavior-based tests interact with the component the way a user does and assert on visible output and callbacks. A Modal test opens the dialog, checks that focus moves inside, presses Escape and expects onClose to be called. Assertions on class names, child props or a full snapshot tie the test to implementation details.\n\nQuery by role and text, and avoid asserting on internal state variables. Keep snapshots for small, stable output rather than for whole trees.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "spies_on_helpers",
-          "text": "Spies on internal helpers tie the test to the implementation, so a refactor that keeps behavior breaks it."
+          "text": "Class names and wrapper structure are also implementation details, so a restyle or a markup refactor breaks such tests although behavior is unchanged."
         },
         {
           "kind": "wrong_option",
@@ -590,7 +590,7 @@
         {
           "kind": "wrong_option",
           "targetId": "coverage_of_branches",
-          "text": "Coverage numbers measure which lines ran, not whether the component's contract holds."
+          "text": "Which child receives which prop is internal wiring, so splitting or merging subcomponents breaks the test without changing behavior."
         }
       ]
     },
@@ -600,7 +600,7 @@
       "options": [
         {
           "optionId": "spies_on_helpers",
-          "text": "Mock call order inside the component with spies on its internal helper functions."
+          "text": "The DOM structure and CSS classes that the Modal renders in each of its states."
         },
         {
           "optionId": "tree_snapshots",
@@ -608,7 +608,7 @@
         },
         {
           "optionId": "coverage_of_branches",
-          "text": "Coverage thresholds that require each internal branch to run."
+          "text": "The props that the Modal passes down to each child component that it renders."
         },
         {
           "optionId": "public_behavior",
@@ -726,19 +726,19 @@
       "options": [
         {
           "optionId": "no_type_attribute",
-          "text": "No type attribute, which lets the browser choose its own default."
+          "text": "No type attribute unless the caller passes one."
         },
         {
           "optionId": "adaptive_type",
-          "text": "type='button' when onClick is set, else type='submit', which adapts."
+          "text": "type='button' if onClick is set, otherwise type='submit'."
         },
         {
           "optionId": "type_button",
-          "text": "type='button', which prevents accidental submits of the form."
+          "text": "type='button' unless the caller passes another type."
         },
         {
           "optionId": "type_submit",
-          "text": "type='submit', which matches the HTML default inside forms."
+          "text": "type='submit' unless the caller passes another type."
         }
       ]
     },

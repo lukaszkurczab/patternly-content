@@ -24,7 +24,7 @@
       "reason": "The service must authorize this actor, resource, and action; version validation and audit remain separate checks.",
       "details": {
         "boundaryOrTradeoff": "Authorization determines whether the dispatcher may move R-42. A version match prevents a stale write, while an audit event records the authorized outcome; neither substitutes for the permission check.",
-        "errorCorrection": "A role in the session's tenant, a tenant named by the request, permission on a table view or a version compared in the client does not protect R-42, and committing over a newer version silently overwrites the other operator's edit.",
+        "errorCorrection": "A role in the session's tenant, a tenant named by the request, read permission, a UI role or a version compared in the client does not protect R-42, and committing over a newer version silently overwrites the other operator's edit.",
         "mechanismOrProperty": "Scope permission, permission for the reservation move, and optimistic version matching answer different checks; passing one does not imply the others.",
         "scenarioApplication": "A dispatcher who also works for tenant South moves R-42 in North: the service checks access to that resource and action, rejects the commit because the version moved from 7 to 8, and the dispatcher sees a conflict instead of overwriting."
       },
@@ -47,12 +47,12 @@
         {
           "kind": "wrong_value",
           "targetId": "action|read_only",
-          "text": "Editing a table view changes presentation settings, which is a different operation from moving the reservation it lists."
+          "text": "Reading a reservation does not allow changing it, so a move needs its own permission."
         },
         {
           "kind": "wrong_value",
           "targetId": "action|operator_role_only",
-          "text": "A dispatcher role held in some other tenant does not prove authority over this tenant's reservation, so the service has to scope the capability to the resource."
+          "text": "A role that shows a control describes the interface; the service still decides whether this actor may move this reservation."
         },
         {
           "kind": "omitted_dimension",
@@ -90,7 +90,7 @@
             },
             {
               "valueId": "reservation_north",
-              "text": "Check access to reservation R-42 in tenant North."
+              "text": "Check the actor against the tenant stored on the reservation being moved."
             },
             {
               "valueId": "visible_rows",
@@ -107,15 +107,15 @@
           "values": [
             {
               "valueId": "read_only",
-              "text": "Check permission to edit the table view that lists the reservation."
+              "text": "Check that the dispatcher may view the reservation that is to be moved."
             },
             {
               "valueId": "move_allowed",
-              "text": "Check permission to move this reservation."
+              "text": "Check the actor's permission for the move operation on this reservation."
             },
             {
               "valueId": "operator_role_only",
-              "text": "Check that the user holds the dispatcher role in some tenant."
+              "text": "Check the dispatcher role that makes the move control appear in the UI."
             }
           ],
           "acceptedValueIds": [
@@ -250,9 +250,9 @@
       "type": "ordering",
       "reason": "Authorize the requested export scope first, then check every candidate reservation independently because permission for a scope does not imply access to every resource.",
       "details": {
-        "boundaryOrTradeoff": "The export request must identify the requested scope before the service can decide whether this actor may request it. Scope permission does not grant access to every row: load candidate objects in that scope only after scope authorization. Each candidate needs its own resource check before it is included in the export response.",
+        "boundaryOrTradeoff": "Checking each candidate costs more than trusting the scope decision, but reservations within one scope can be shared with different staff.",
         "errorCorrection": "Loading rows before the scope is authorized, or trusting the scope decision for every row, returns reservations of other tenants; each exported object needs its own check.",
-        "mechanismOrProperty": "The export request must name its scope and filters before the service can decide whether this actor may export it. Scope permission does not grant access to every row, so candidate reservations are loaded only after scope authorization. Because reservations belong to different tenants and are shared with different staff, each candidate must pass its own resource check before it is included in the export, whatever page the table is showing.",
+        "mechanismOrProperty": "The requested scope and filters define what to search; two checks, one on the scope and one on each loaded reservation, decide what leaves the service.",
         "scenarioApplication": "A staff member from tenant North asks for an export that spans twelve pages; the service accepts the North scope, loads those candidates, drops the reservations that are shared with other staff only, and exports the remainder."
       },
       "messages": [
@@ -862,7 +862,7 @@
       "reason": "Cohort assignment is a protected service mutation. The UI flag controls presentation, not operator authority.",
       "details": {
         "boundaryOrTradeoff": "The service checks the actor’s rollout permission on the mutation. If the check fails or cannot be completed, the assignment is not changed; a client flag cannot grant access.",
-        "errorCorrection": "A stale role claim, a view right, a check inside the admin app, a cached result during an outage or a later review each let a change to cohort C-17 happen without a current check of the right to make it.",
+        "errorCorrection": "A stale role claim, a view right, a check outside the API, an old cached permission or an alert sent after the write can each let a change to cohort C-17 happen without a current right.",
         "mechanismOrProperty": "A feature flag decides which interface appears; it does not authenticate the operator or authorize the assignment mutation. Deny and audit unauthorized service requests.",
         "scenarioApplication": "A viewer finds the assignment endpoint and posts a change for C-17; the service rejects it, logs the denied attempt, and the cohort stays unchanged although the client flag shows the new UI."
       },
@@ -900,17 +900,17 @@
         {
           "kind": "wrong_value",
           "targetId": "failure|silent_accept",
-          "text": "Applying an unauthorized assignment changes real cohorts before anyone reviews it, so the review comes too late to protect the rollout."
+          "text": "Real cohorts change before anyone can react, and a later revert does not undo what users have already seen."
         },
         {
           "kind": "wrong_value",
           "targetId": "failure|fail_open",
-          "text": "A cached result may predate a withdrawal of the right, so when authority cannot be confirmed the change is refused."
+          "text": "A cached result may predate a withdrawal of the right, so only a current check can allow the change."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "failure",
-          "text": "A refused change leaves the cohort as it was, and the permitted security event shows that it was attempted."
+          "text": "A refused change leaves the cohort as it was, and a security event shows that it was attempted."
         }
       ]
     },
@@ -928,7 +928,7 @@
             },
             {
               "valueId": "rollout_permission",
-              "text": "Require an operator authorized to change rollout assignments."
+              "text": "Look up the operator's assignment-change right at request time."
             },
             {
               "valueId": "client_admin_flag",
@@ -949,7 +949,7 @@
             },
             {
               "valueId": "service_assignment",
-              "text": "Authorize the assignment mutation at the service."
+              "text": "Check the right in the API handler that writes the assignment."
             },
             {
               "valueId": "local_flag",
@@ -966,15 +966,15 @@
           "values": [
             {
               "valueId": "silent_accept",
-              "text": "Apply the update and queue it for a later review by the rollout owner."
+              "text": "Apply the change and alert the rollout owner, who can then revert it."
             },
             {
               "valueId": "deny_and_audit",
-              "text": "Reject an unauthorized request and record the permitted security event."
+              "text": "Refuse the change and record a security event for the attempt."
             },
             {
               "valueId": "fail_open",
-              "text": "Use the operator's last successful check if the permission service is down."
+              "text": "Refuse it unless a permission check cached this morning had allowed it."
             }
           ],
           "acceptedValueIds": [
@@ -1007,7 +1007,7 @@
       "reason": "Performance work must not widen what the client receives. The service returns the vehicles this actor may see in the requested scope, and the map optimizes rendering of that set with techniques such as clustering or viewport queries on authorized data.",
       "details": {
         "boundaryOrTradeoff": "Speed on the tablet and permission to see a vehicle are separate questions; the service answers the second before the client optimizes the first.",
-        "errorCorrection": "A set fixed at sign-in, client-side filtering, clusters authorized by a single member and depots accepted from the client each show or send vehicles that the current assignments do not allow.",
+        "errorCorrection": "A set cached for an hour, client-side filtering, cluster counts over all vehicles and geography used in place of assignments each show or send vehicles that the current assignments do not allow.",
         "mechanismOrProperty": "The service decides which vehicles this dispatcher may see in the requested area, and rendering speed is improved on that set through clustering or viewport queries, not by sending extra data to filter on the tablet.",
         "scenarioApplication": "A dispatcher zooms to the north depot; the client requests only that viewport, receives the vehicles assigned to the dispatcher there, and clusters them to keep the low-end tablet smooth."
       },
@@ -1015,7 +1015,7 @@
         {
           "kind": "wrong_option",
           "targetId": "all_cached_vehicles",
-          "text": "Assignments change during the day, so a set fixed at sign-in keeps showing vehicles the dispatcher may no longer see."
+          "text": "A set cached for an hour keeps showing vehicles whose assignment was changed within that hour."
         },
         {
           "kind": "wrong_option",
@@ -1025,12 +1025,12 @@
         {
           "kind": "wrong_option",
           "targetId": "guessable_vehicle_id",
-          "text": "One permitted vehicle would then expose the details of the restricted vehicles clustered with it."
+          "text": "A count that includes restricted vehicles still reveals that they exist and roughly where they are."
         },
         {
           "kind": "wrong_option",
           "targetId": "hide_restricted_marker",
-          "text": "The client chooses which depots to name, so the service has to check them against the dispatcher's assignments."
+          "text": "Visibility follows a vehicle's depot assignment, so a vehicle of another depot driving through the area would be disclosed."
         }
       ]
     },
@@ -1040,7 +1040,7 @@
       "options": [
         {
           "optionId": "all_cached_vehicles",
-          "text": "Render the set authorized at sign-in and keep using it until the dispatcher signs out."
+          "text": "Render from a permitted set that the client caches and refreshes every hour."
         },
         {
           "optionId": "visible_map_only",
@@ -1048,15 +1048,15 @@
         },
         {
           "optionId": "guessable_vehicle_id",
-          "text": "Render server-built clusters, authorized when one vehicle in a cluster is permitted."
+          "text": "Render server-built clusters that count all vehicles and list permitted ones."
         },
         {
           "optionId": "hide_restricted_marker",
-          "text": "Render the vehicles of whichever depots the client names in its viewport request."
+          "text": "Render every vehicle inside a viewport that overlaps a permitted depot."
         },
         {
           "optionId": "authorized_vehicle_data",
-          "text": "Render the vehicles the service authorized for this actor and requested scope."
+          "text": "Render the vehicles the service authorizes for each viewport request."
         }
       ]
     },
@@ -1205,12 +1205,12 @@
         {
           "kind": "wrong_value",
           "targetId": "revocation_ui|keep_stale_items",
-          "text": "Read access may also have been revoked, so cached items the actor can no longer see must be removed, not just locked."
+          "text": "The removal covers the whole board, so items the user saw earlier are no longer theirs to keep reading."
         },
         {
           "kind": "wrong_value",
           "targetId": "revocation_ui|hide_controls_only",
-          "text": "The removed user could keep reading the board's content until the page happened to reload."
+          "text": "Blurred content is still in the page, and a removed user should not have to attempt a write before it is taken down."
         },
         {
           "kind": "omitted_dimension",
@@ -1271,15 +1271,15 @@
           "values": [
             {
               "valueId": "remove_stop_unavailable",
-              "text": "Remove unauthorized cached items, stop updates, and show unavailable."
+              "text": "Clear the board's cached items and show that the board is unavailable."
             },
             {
               "valueId": "keep_stale_items",
-              "text": "Keep the cached items visible but disable editing."
+              "text": "Clear the items edited since the disconnect and keep the older ones."
             },
             {
               "valueId": "hide_controls_only",
-              "text": "Stop live updates and leave the cached items until the page reloads."
+              "text": "Blur the cached items until a later write shows whether access remains."
             }
           ],
           "acceptedValueIds": [
@@ -1360,12 +1360,12 @@
         {
           "kind": "wrong_value",
           "targetId": "response_data|full_document",
-          "text": "Fields that are not rendered were still delivered to the browser, where page scripts can read the response or its data."
+          "text": "The browser has to decrypt the fields somewhere, so a script in the same page can reach the plain values or the key."
         },
         {
           "kind": "wrong_value",
           "targetId": "response_data|client_mask",
-          "text": "Hidden inputs are part of the DOM, so any script on the page can read them before the worker expands anything."
+          "text": "A closed shadow root hides nodes from casual queries but is no security boundary; the data still sits in a page where the script runs."
         },
         {
           "kind": "omitted_dimension",
@@ -1405,7 +1405,7 @@
           "values": [
             {
               "valueId": "data_layer_only",
-              "text": "Assume a limited data layer prevents page scripts reading the DOM."
+              "text": "Limit the vendor to a data layer so its script cannot reach the DOM."
             },
             {
               "valueId": "no_vendor_execution",
@@ -1426,15 +1426,15 @@
           "values": [
             {
               "valueId": "full_document",
-              "text": "Send the full record and let the client render only the permitted fields."
+              "text": "Send the full record encrypted and decrypt a field when it is expanded."
             },
             {
               "valueId": "minimum_required",
-              "text": "Expose only data needed by the case-worker page."
+              "text": "Send the page just the fields that the case worker's view displays."
             },
             {
               "valueId": "client_mask",
-              "text": "Place sensitive fields in hidden inputs until the worker expands them."
+              "text": "Render the sensitive fields inside a closed shadow root on the page."
             }
           ],
           "acceptedValueIds": [
@@ -1468,7 +1468,7 @@
       "reason": "Localization changes the words on screen, not who may do what. The service evaluates the actor, the target calendar and the move action with the same rule in every locale, and translated labels only describe the result.",
       "details": {
         "boundaryOrTradeoff": "The service evaluates the actor, calendar, and requested mutation. Locale changes the presentation text, not the permission rule.",
-        "errorCorrection": "The service evaluates the actor, the target calendar and the requested mutation with one rule. A translated label used as the operation name, rules chosen by browser locale or Accept-Language, and decisions cached without the actor tie authority to presentation settings or to the wrong subject.",
+        "errorCorrection": "The service evaluates the actor, the target calendar and the requested mutation with one rule. A translated label used as the operation name, a creator or viewer check in place of the move right, rules taken from language settings and decisions cached without the actor all miss that rule.",
         "mechanismOrProperty": "Translation bundles supply words, not rules: the move is authorized by the service from the actor, the target calendar and the action, with the same outcome whichever locale the request came from.",
         "scenarioApplication": "A user switches the calendar from English to Polish and moves an appointment on a team calendar they cannot edit; the service refuses in both languages and only the message text differs."
       },
@@ -1481,12 +1481,12 @@
         {
           "kind": "wrong_option",
           "targetId": "browser_locale_role",
-          "text": "Accept-Language states a display preference that any client can set; it does not identify who may change a calendar."
+          "text": "Creating an appointment gives no lasting right over a shared calendar: rights change, and others may move what someone else created."
         },
         {
           "kind": "wrong_option",
           "targetId": "cached_translation_access",
-          "text": "Browser locale is a user preference that anyone can change; it does not identify the actor or their calendar rights."
+          "text": "Viewing and moving are separate rights; many people can see a team calendar that they cannot change."
         },
         {
           "kind": "wrong_option",
@@ -1505,15 +1505,15 @@
         },
         {
           "optionId": "locale_independent_permission",
-          "text": "Check actor, calendar and operation on the service with a rule independent of locale."
+          "text": "Check on each request that the actor may move appointments on that calendar."
         },
         {
           "optionId": "browser_locale_role",
-          "text": "Infer the calendar's access rules from the region in the request's Accept-Language."
+          "text": "Check that the actor created the appointment before accepting the move."
         },
         {
           "optionId": "cached_translation_access",
-          "text": "Apply regional permission rules chosen from the browser's locale setting."
+          "text": "Check that the actor may view that calendar before accepting the move."
         },
         {
           "optionId": "sort_order_proof",
@@ -1702,7 +1702,7 @@
       "reason": "Preview access and publish authority are distinct permissions, so the service must refuse a publish request from an editor who may only preview, even when the request is sent directly to the API and the Publish button was never shown.",
       "details": {
         "boundaryOrTradeoff": "The publication service checks permission for module M-4 on every publish request. Hiding the button can guide the editor, but a direct API request must still be rejected.",
-        "errorCorrection": "A global author role, an old token claim, a CSRF token, a UI header, a deferred publish or a preview-only release each let something be published without a current publish right on M-4.",
+        "errorCorrection": "A global author role, an old token claim, a CSRF token, a UI header, or a deferred publish can let something be published without a current right on M-4, and copying the draft to a public path publishes it whatever the flag says.",
         "mechanismOrProperty": "Hiding Publish is presentation only. The service must reject a direct publish request when the actor has preview but not publish capability.",
         "scenarioApplication": "A preview-only editor copies the publish request from developer tools and sends it for M-4; the service rejects it for lack of publish permission although the button was never shown."
       },
@@ -1745,7 +1745,7 @@
         {
           "kind": "wrong_value",
           "targetId": "service_result|hide_result",
-          "text": "Releasing to preview readers is still publication, which this editor was not allowed to perform."
+          "text": "Anyone who reaches that path can read the draft, so it has been published whatever the flag says."
         },
         {
           "kind": "omitted_dimension",
@@ -1814,7 +1814,7 @@
             },
             {
               "valueId": "hide_result",
-              "text": "Publish to the preview audience and hold back the public release."
+              "text": "Copy the draft to its public CDN path and leave the published flag unset."
             }
           ],
           "acceptedValueIds": [
@@ -1847,7 +1847,7 @@
       "reason": "Cached items show what the client received earlier, not what the actor may do now. The service checks the actor's current access to the project and message on each request, both when returning it and when changing its read state.",
       "details": {
         "boundaryOrTradeoff": "The service checks access to the target message and project for the requested action. Client cache and hidden controls only affect presentation.",
-        "errorCorrection": "The service checks access to the target message and project for the requested action at the time of the request. Workspace membership, record existence, past recipient status and IDs returned by an earlier list show what exists or was once true, not what this user may do now.",
+        "errorCorrection": "The service checks access to the target message and project for the requested action at the time of the request. Workspace membership, a project named by the request, a refreshed token and a signed ID each show something other than what this user may do with this message now.",
         "mechanismOrProperty": "The cache only shows what the client received earlier; on each mark-read request the service checks the actor's current access to the project and message, whatever the list showed.",
         "scenarioApplication": "A user left project Delta last week but still has its cached messages open; marking one read is refused by the service because access to Delta is checked at request time."
       },
@@ -1860,17 +1860,17 @@
         {
           "kind": "wrong_option",
           "targetId": "message_id_is_access",
-          "text": "Existence shows the message is real, not that this actor may read or change it."
+          "text": "The request can name any project, including one the message is not in, so the service has to resolve the project from the message itself."
         },
         {
           "kind": "wrong_option",
           "targetId": "hide_unread_control",
-          "text": "Receiving a message earlier does not show current access, because the user may have left the project since."
+          "text": "A refreshed token renews the sign-in; it does not show that the user still belongs to the project."
         },
         {
           "kind": "wrong_option",
           "targetId": "authorize_list_only",
-          "text": "An earlier response records past access, and the user may have left the project after the list was sent."
+          "text": "A valid signature shows that the server issued the ID at load time, not what the user may do now."
         }
       ]
     },
@@ -1884,11 +1884,11 @@
         },
         {
           "optionId": "message_id_is_access",
-          "text": "Authorize the mark-read by checking that the message ID exists in the project table."
+          "text": "Check the project named in the request body against the user's memberships."
         },
         {
           "optionId": "hide_unread_control",
-          "text": "Verify on the server that the user was a recipient when the message was posted."
+          "text": "Refresh the access token and accept the write if the refresh succeeds."
         },
         {
           "optionId": "authorize_message_access",
@@ -1896,7 +1896,7 @@
         },
         {
           "optionId": "authorize_list_only",
-          "text": "Accept IDs that the service returned to this session when it loaded the list."
+          "text": "Sign each message ID at load time and accept writes that carry a valid signature."
         }
       ]
     },
@@ -1934,7 +1934,7 @@
       "reason": "Render the public shell independently, request personalization through authenticated service authorization, and merge only for the still-active account.",
       "details": {
         "boundaryOrTradeoff": "Public rendering can proceed in parallel with personalization. Authorization gates private response use; an account identity check gates merging.",
-        "errorCorrection": "Per-cookie shell variants, a client-supplied user ID, a CDN-cached personal response or merging whatever arrives can each show one account's data to another.",
+        "errorCorrection": "Account fields streamed or included into the shared shell, a client-supplied user ID, a CDN-cached personal response or a cookie check at merge can each show one account's data to another.",
         "mechanismOrProperty": "The public shell contains nothing account-specific so it can be cached and painted at once; personalization comes later through the authenticated service and is merged only if its account is still the active one.",
         "scenarioApplication": "A user switches accounts in the same tab while the first account's personalization request is in flight; the late response is dropped because its account is no longer active."
       },
@@ -1942,12 +1942,12 @@
         {
           "kind": "wrong_value",
           "targetId": "public_shell|wait_for_private",
-          "text": "Public content does not depend on session or private data, so its first paint should not wait for either."
+          "text": "One streamed response is one cache entry, so the account fields at its end are stored and served with the shell."
         },
         {
           "kind": "wrong_value",
           "targetId": "public_shell|embed_personal",
-          "text": "Per-cookie variants split the cache and rely on every cache honouring Vary, so private fields still end up in shared storage."
+          "text": "An include keyed only by page URL returns whichever account filled it first to later visitors."
         },
         {
           "kind": "omitted_dimension",
@@ -1972,7 +1972,7 @@
         {
           "kind": "wrong_value",
           "targetId": "merge_guard|arrival_order",
-          "text": "Network arrival order does not identify the active account, so the last response could belong to the account the user just left."
+          "text": "A cookie is present for the new account too, so it does not show which account the response belongs to."
         },
         {
           "kind": "wrong_value",
@@ -1996,15 +1996,15 @@
           "values": [
             {
               "valueId": "public_only",
-              "text": "Render the public dashboard without account-specific fields."
+              "text": "Serve a shell that holds no account fields and fill them in on the client."
             },
             {
               "valueId": "wait_for_private",
-              "text": "Render the public dashboard only after the session is revalidated."
+              "text": "Stream the shell and the account fields in one response, personal part last."
             },
             {
               "valueId": "embed_personal",
-              "text": "Put personalized fields in the shell and add Vary: Cookie at the CDN."
+              "text": "Add the account fields to the shell with an edge include keyed by page URL."
             }
           ],
           "acceptedValueIds": [
@@ -2038,11 +2038,11 @@
           "values": [
             {
               "valueId": "authorized_active_account",
-              "text": "Merge only an authorized response if its account is still active."
+              "text": "Merge a response when its account ID matches the one now signed in."
             },
             {
               "valueId": "arrival_order",
-              "text": "Merge whichever personalization response arrives last."
+              "text": "Merge a response when the session cookie is still present at arrival."
             },
             {
               "valueId": "global_personal_cache",

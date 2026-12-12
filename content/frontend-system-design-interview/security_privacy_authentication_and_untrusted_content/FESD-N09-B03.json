@@ -16,7 +16,7 @@
     },
     "constraints": [
       "The bootstrap script is inline and embeds a document ID that differs in every response.",
-      "The team wants the new policy enforced from its first release, and a vendor script from an allowlisted host loads on the same page as the signing fields."
+      "A vendor script from an allowlisted host loads on the same page as the signing fields."
     ],
     "difficulty": "foundational",
     "feedback": {
@@ -26,7 +26,7 @@
         "dimensions": [
           {
             "dimension": "Browser policy for the signing-page bootstrap",
-            "why": "A response-specific nonce authorizes this one inline script even though its document ID changes each response, where a build-time hash would stop matching."
+            "why": "A nonce generated for each response authorizes this one inline script even though its document ID changes, while 'self' does not cover inline code and a fixed nonce can be copied."
           },
           {
             "dimension": "Authority for accepting the signature",
@@ -34,7 +34,7 @@
           },
           {
             "dimension": "Third-party script access to signing data",
-            "why": "The allowlisted vendor script shares the page with the signing fields, so keeping the fields out of its reach or framing the vendor on another origin is what limits it."
+            "why": "The allowlisted vendor script shares the page with the signing fields, so moving the fields into a separate-origin frame without that script is what puts them out of its reach."
           }
         ]
       },
@@ -42,12 +42,12 @@
         {
           "kind": "wrong_value",
           "targetId": "fesd-n09-b03-i101_inline_script_policy|fesd-n09-b03-i101_inline_script_policy_unsafe_inline",
-          "text": "A build-time hash matches fixed bytes, but this script embeds a document ID that changes with each response, so the hash would stop matching what the server sends."
+          "text": "'self' allows script files from the page's origin; it does not allow inline scripts, so the bootstrap would stay blocked."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd-n09-b03-i101_inline_script_policy|fesd-n09-b03-i101_inline_script_policy_report_only",
-          "text": "Report-Only logs violations but enforces nothing, so arbitrary inline scripts would still run on the signing page."
+          "text": "A nonce that stays the same across responses can be read once and copied onto injected markup, which then runs."
         },
         {
           "kind": "omitted_dimension",
@@ -96,15 +96,15 @@
           "values": [
             {
               "valueId": "fesd-n09-b03-i101_inline_script_policy_nonce",
-              "text": "Use a fresh response nonce for the exact authorized inline script."
+              "text": "Generate a nonce for each response and use it in script-src and on the tag."
             },
             {
               "valueId": "fesd-n09-b03-i101_inline_script_policy_unsafe_inline",
-              "text": "Hash the bootstrap script once at build time and list that hash in script-src."
+              "text": "Add 'self' to script-src so the page's own inline bootstrap is allowed to run."
             },
             {
               "valueId": "fesd-n09-b03-i101_inline_script_policy_report_only",
-              "text": "Ship the new policy as Report-Only while the bootstrap rolls out."
+              "text": "Put one nonce in the page template and send that same value in every response."
             }
           ],
           "acceptedValueIds": [
@@ -138,7 +138,7 @@
           "values": [
             {
               "valueId": "fesd-n09-b03-i101_third_party_scope_exclude_or_isolate",
-              "text": "Keep signing fields out of third-party script reach, or isolate the vendor in a separate-origin frame."
+              "text": "Put the signing fields in a separate-origin frame that does not load the vendor script."
             },
             {
               "valueId": "fesd-n09-b03-i101_third_party_scope_host_allowlist",
@@ -184,7 +184,7 @@
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i102_report_only",
-          "text": "The permission state explains only the camera refusal, and Permissions-Policy controls which features a page may use, not which scripts may run."
+          "text": "'self' allows script files from the page's origin, not inline code, so the inline adapter would stay blocked."
         },
         {
           "kind": "wrong_option",
@@ -194,7 +194,7 @@
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i102_unsafe_allow",
-          "text": "Allowing the camera does nothing for a script blocked by CSP; the two failures have different causes and different fixes."
+          "text": "An integrity attribute checks an externally loaded file; an inline script is allowed by a hash or nonce listed in script-src."
         }
       ]
     },
@@ -204,19 +204,19 @@
       "options": [
         {
           "optionId": "fesd-n09-b03-i102_report_only",
-          "text": "Read the camera permission state and grant the feature through a Permissions-Policy header."
+          "text": "Read the violated directive in the console, then add 'self' to script-src."
         },
         {
           "optionId": "fesd-n09-b03-i102_wrong_directive",
-          "text": "Find the camera service host in the Network panel and add it to connect-src for the adapter."
+          "text": "Find the camera service host in the Network panel, then add it to connect-src."
         },
         {
           "optionId": "fesd-n09-b03-i102_unsafe_allow",
-          "text": "Check the browser's permission log and ask the user to allow the camera to unblock both."
+          "text": "Read the blocked source in the console, then add an integrity attribute to the tag."
         },
         {
           "optionId": "fesd-n09-b03-i102_correct_decision",
-          "text": "Fix script-src from the violation's directive and blocked source, and handle camera denial apart."
+          "text": "Read the violation report, then allow the adapter in script-src by hash or nonce."
         }
       ]
     },
@@ -289,7 +289,7 @@
       "elements": [
         {
           "elementId": "fesd-n09-b03-i103_define_policy",
-          "text": "Write a reviewed sanitizer-backed Trusted Types policy that permits those tags."
+          "text": "Write a Trusted Types policy backed by a sanitizer with a reviewed tag allowlist."
         },
         {
           "elementId": "fesd-n09-b03-i103_locate_source",
@@ -301,7 +301,7 @@
         },
         {
           "elementId": "fesd-n09-b03-i103_identify_sink",
-          "text": "Record which formatting tags each of those assignments actually needs."
+          "text": "Record, for every place that renders a fragment, which formatting tags it needs."
         }
       ]
     },
@@ -805,9 +805,9 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "decision_matrix",
-      "reason": "Under an enforced Trusted Types requirement with no default policy, innerHTML rejects raw strings, so only a value produced by a reviewed policy is accepted. That policy has to sanitize its input before creating the trusted value, and the rejection holds only where the browser implements Trusted Types and the directive is sent.",
+      "reason": "Under an enforced Trusted Types requirement with no default policy, innerHTML rejects raw strings, so the sink accepts only a TrustedHTML value created by a policy. That policy has to sanitize its input before creating the value, and the rejection holds only where the browser implements Trusted Types and the directive is sent.",
       "details": {
-        "boundaryOrTradeoff": "This check is performed at the browser sink, not by an authorization service.",
+        "boundaryOrTradeoff": "Enforcement changes what the sink accepts; it does not judge whether a policy's output is safe, which depends on the sanitizing inside the policy.",
         "policyProcessing": "A future policy must process its input safely; merely wrapping raw markup in a trusted value would not prove sanitization."
       },
       "messages": [
@@ -868,7 +868,7 @@
           "values": [
             {
               "valueId": "fesd-n09-b03-i109_raw_assignment_reject",
-              "text": "The enforced browser policy rejects the raw-string assignment."
+              "text": "The browser throws, because this sink refuses a plain string."
             },
             {
               "valueId": "fesd-n09-b03-i109_raw_assignment_accept",
@@ -910,15 +910,15 @@
           "values": [
             {
               "valueId": "fesd-n09-b03-i109_browser_scope_stated_supported",
-              "text": "Rejection depends on the browser's support and on the directive being sent."
+              "text": "Rejection follows when the browser implements the feature and the directive is sent."
             },
             {
               "valueId": "fesd-n09-b03-i109_browser_scope_universal",
-              "text": "Rejection follows from the CSP header, whichever browser engine receives it."
+              "text": "Rejection follows from the CSP header alone, in any browser that loads the page."
             },
             {
               "valueId": "fesd-n09-b03-i109_browser_scope_server_enforced",
-              "text": "Rejection follows from creating a named policy, with or without the directive."
+              "text": "Rejection follows from creating a named policy, even if no directive is sent."
             }
           ],
           "acceptedValueIds": [
@@ -1472,7 +1472,7 @@
         },
         {
           "optionId": "fesd-n09-b03-i116_correct_decision",
-          "text": "Let CSP govern which code runs, and let the backend decide and log who may approve."
+          "text": "Let CSP govern which code runs, and let the backend authorize each approval and log who gave it."
         },
         {
           "optionId": "fesd-n09-b03-i116_csp_authorizes_payout",
@@ -1529,7 +1529,7 @@
           },
           {
             "dimension": "Older query response arriving later",
-            "why": "Request identity or cancellation decides which answer reaches the list; Trusted Types controls how markup is inserted, not which response is current."
+            "why": "A request number decides which answer reaches the list; render scheduling and caching do not tell which query is current."
           }
         ]
       },
@@ -1567,17 +1567,17 @@
         {
           "kind": "wrong_value",
           "targetId": "fesd-n09-b03-i117_stale_result_order|fesd-n09-b03-i117_stale_result_order_tt_solves_order",
-          "text": "Trusted Types governs which values may reach DOM sinks and says nothing about which response arrives first or which one is displayed."
+          "text": "Animation frame callbacks run in the order they were scheduled, which follows response arrival, so an older result can still be drawn last."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd-n09-b03-i117_stale_result_order|fesd-n09-b03-i117_stale_result_order_latest_by_arrival",
-          "text": "Arrival order can differ from request order, so the last arrival may belong to an older query and would restore stale results."
+          "text": "A cache keyed by query avoids refetching but does not stop a response for an older query from being drawn after a newer one."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "fesd-n09-b03-i117_stale_result_order",
-          "text": "Responses can arrive out of request order, which is a data-flow problem that content security controls do not address."
+          "text": "Responses can arrive out of request order, so the page has to know which request each response answers."
         }
       ]
     },
@@ -1591,7 +1591,7 @@
           "values": [
             {
               "valueId": "fesd-n09-b03-i117_tt_policy_sanitize",
-              "text": "Use a reviewed sanitizer-backed policy or a text sink, never returning raw HTML unchanged."
+              "text": "Use a policy that runs a reviewed sanitizer on each result before the sink."
             },
             {
               "valueId": "fesd-n09-b03-i117_tt_policy_identity",
@@ -1633,15 +1633,15 @@
           "values": [
             {
               "valueId": "fesd-n09-b03-i117_stale_result_order_generation_guard",
-              "text": "Use request identity or cancellation so an obsolete result cannot replace the current one."
+              "text": "Number each request and ignore a response whose number is no longer current."
             },
             {
               "valueId": "fesd-n09-b03-i117_stale_result_order_tt_solves_order",
-              "text": "Assume Trusted Types enforcement also prevents an old result from overwriting a newer one."
+              "text": "Schedule each render with requestAnimationFrame so updates keep their order."
             },
             {
               "valueId": "fesd-n09-b03-i117_stale_result_order_latest_by_arrival",
-              "text": "Show whichever response arrived last, whichever query it was sent for."
+              "text": "Cache each response under its query text and render it as soon as it arrives."
             }
           ],
           "acceptedValueIds": [
@@ -1824,12 +1824,12 @@
     "feedback": {
       "type": "choice_single",
       "reason": "CSP reports stay useful when grouped by browser, release and directive with a coarse measure of impact. Query strings and fragments are removed from reported URLs before storage, because triage does not need them and keeping them creates a new leak.",
-      "details": "Browsers send the document URL and blocked URI in reports, and those can contain query strings with tokens or personal data, so report collectors usually strip query strings and fragments before storage. Encryption, hashing a single field or a shorter retention still keep that data. Release tags come from the app, not the report, and coarse impact such as affected page type is enough to prioritise fixes.",
+      "details": "Browsers send the document URL and blocked URI in reports, and those can contain query strings with tokens or personal data, so report collectors usually strip query strings and fragments before storage. Masking one parameter, hashing a single field or a shorter retention still keep that data. Release tags come from the app, not the report, and coarse impact such as affected page type is enough to prioritise fixes.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b03-i120_client_truth",
-          "text": "Encryption at rest protects stored bytes, but everyone who can query the reports still sees tokens and personal data that triage does not need."
+          "text": "Masking one parameter leaves every other query value and fragment in storage, including personal data that triage does not need."
         },
         {
           "kind": "wrong_option",
@@ -1849,7 +1849,7 @@
       "options": [
         {
           "optionId": "fesd-n09-b03-i120_client_truth",
-          "text": "Encrypt the full report payloads at rest, then group on browser, release and directive."
+          "text": "Mask the token query parameter at ingestion, then group on browser, release and directive."
         },
         {
           "optionId": "fesd-n09-b03-i120_correct_decision",
@@ -1906,11 +1906,11 @@
             "why": "The report names the blocked script, its directive and source, which explains the missing confirmation without saying whether the booking was stored."
           },
           {
-            "dimension": "Authoritative booking state",
+            "dimension": "Source for the booking outcome",
             "why": "Only the booking service's operation record shows whether the reservation committed, so the page reads that instead of its own label."
           },
           {
-            "dimension": "Status shown while reconciliation is pending",
+            "dimension": "Status shown during reconciliation",
             "why": "While the readback is pending the page can only say the result is unknown, and it replaces that state once the service answers."
           }
         ]
@@ -1919,12 +1919,12 @@
         {
           "kind": "wrong_value",
           "targetId": "fesd-n09-b03-i121_browser_evidence|fesd-n09-b03-i121_browser_evidence_booking_failed",
-          "text": "CSP is enforced in the browser, so server-side delivery logs do not show whether or why the browser refused the script."
+          "text": "The access log shows what the CDN sent, not what the browser refused to run, so it cannot show why the script was blocked."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd-n09-b03-i121_browser_evidence|fesd-n09-b03-i121_browser_evidence_booking_succeeded",
-          "text": "A cached copy shows that the file exists locally; only the violation report names the directive that refused it."
+          "text": "connect-src governs fetch and WebSocket targets; a refused script is decided by the script directives, which the report names."
         },
         {
           "kind": "omitted_dimension",
@@ -1949,12 +1949,12 @@
         {
           "kind": "wrong_value",
           "targetId": "fesd-n09-b03-i121_user_visible_state|fesd-n09-b03-i121_user_visible_state_success_now",
-          "text": "Nothing has confirmed the reservation yet, so a confirmed label claims an outcome the page does not know."
+          "text": "Nothing has confirmed the reservation yet, and the customer may act on a confirmation that is later withdrawn."
         },
         {
           "kind": "wrong_value",
           "targetId": "fesd-n09-b03-i121_user_visible_state|fesd-n09-b03-i121_user_visible_state_failure_now",
-          "text": "The original request may have committed, so declaring failure invites the user to book a second time."
+          "text": "A timeout says only that no reply arrived; the reservation may have been saved, so a retry can book it twice."
         },
         {
           "kind": "omitted_dimension",
@@ -1973,15 +1973,15 @@
           "values": [
             {
               "valueId": "fesd-n09-b03-i121_browser_evidence_script_blocked_only",
-              "text": "Record the blocked script with its CSP directive and source."
+              "text": "Read the violation report for the blocked script's directive and source."
             },
             {
               "valueId": "fesd-n09-b03-i121_browser_evidence_booking_failed",
-              "text": "Check the CDN access log for a successful delivery of the confirmation script."
+              "text": "Check the script's HTTP status and CSP header in the CDN access log."
             },
             {
               "valueId": "fesd-n09-b03-i121_browser_evidence_booking_succeeded",
-              "text": "Check the service worker cache for a stored copy of the confirmation script."
+              "text": "Check the policy's connect-src list for the booking service's host."
             }
           ],
           "acceptedValueIds": [
@@ -1990,11 +1990,11 @@
         },
         {
           "dimensionId": "fesd-n09-b03-i121_booking_truth",
-          "label": "Authoritative booking state",
+          "label": "Source for the booking outcome",
           "values": [
             {
               "valueId": "fesd-n09-b03-i121_booking_truth_server_operation",
-              "text": "Read the booking operation status from the authoritative server."
+              "text": "Query the booking service for the recorded status of this operation."
             },
             {
               "valueId": "fesd-n09-b03-i121_booking_truth_dom_state",
@@ -2011,19 +2011,19 @@
         },
         {
           "dimensionId": "fesd-n09-b03-i121_user_visible_state",
-          "label": "Status shown while reconciliation is pending",
+          "label": "Status shown during reconciliation",
           "values": [
             {
               "valueId": "fesd-n09-b03-i121_user_visible_state_pending_until_readback",
-              "text": "Show pending or unknown until the operation readback confirms the result."
+              "text": "Say the result is not yet known, and update it when the service answers."
             },
             {
               "valueId": "fesd-n09-b03-i121_user_visible_state_success_now",
-              "text": "Show confirmed with a note that the confirmation email will follow."
+              "text": "Show the booking as confirmed at once, and roll it back if the status differs."
             },
             {
               "valueId": "fesd-n09-b03-i121_user_visible_state_failure_now",
-              "text": "Show failed with a retry button that reuses the same booking details."
+              "text": "Treat the attempt as failed after a ten-second timeout and offer a retry."
             }
           ],
           "acceptedValueIds": [

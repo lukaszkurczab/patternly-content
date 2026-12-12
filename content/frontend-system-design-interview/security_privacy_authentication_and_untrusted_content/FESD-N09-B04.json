@@ -79,17 +79,17 @@
     },
     "constraints": [
       "The map issues many authenticated tile requests per second while the user pans.",
-      "A trace of a slow frame shows the tile responses already received, then about 40 ms of image decoding and canvas drawing on the main thread."
+      "A profile of a slow frame shows the tile responses already received, then about 40 ms of the page's own script and canvas work on the main thread."
     ],
     "difficulty": "foundational_boundary",
     "feedback": {
       "type": "choice_single",
-      "reason": "Token lifetime and refresh are security decisions owned by the authentication service, while frame time is a rendering concern. The trace shows decoding and drawing on the main thread, so that is what the map team changes.",
+      "reason": "Token lifetime and refresh are security decisions owned by the authentication service, while frame time is a rendering concern. The profile shows the page's own tile work on the main thread, so the map team moves that work into a worker.",
       "details": {
         "boundaryOrTradeoff": "Token issuance, expiry, and refresh belong to the authentication service boundary. Rendering throughput should be measured and optimized independently.",
-        "errorCorrection": "A longer token lifetime, earlier requests, a lower frame-rate cap and idle-time refresh do not take the decoding work off the main thread. Change the rendering path, and leave credential lifetime with the authentication service.",
-        "mechanismOrProperty": "Profiling shows that decoding and drawing, not waiting for the network, dominate each frame, so the fix belongs in the rendering path while the token lifetime and refresh policy stay as the authentication service set them.",
-        "scenarioApplication": "The trace shows tile decoding taking most of each frame while panning; the team decodes tiles off the main thread and redraws only changed regions, and leaves token handling alone."
+        "errorCorrection": "A longer token lifetime, a requestAnimationFrame wrapper, a promise chain and will-change do not take the tile work off the main thread. Change the rendering path, and leave credential lifetime with the authentication service.",
+        "mechanismOrProperty": "The tile responses have already arrived, so the frame time goes to the page's own decoding and drawing; a worker with an OffscreenCanvas does that away from input handling.",
+        "scenarioApplication": "The profile shows tile work filling most of a slow frame while panning; the team decodes and draws tiles in a worker and leaves token handling alone."
       },
       "messages": [
         {
@@ -100,17 +100,17 @@
         {
           "kind": "wrong_option",
           "targetId": "refresh_each_frame",
-          "text": "The trace shows the responses already received when the frame runs late, so fetching earlier adds load without shortening decoding or drawing."
+          "text": "requestAnimationFrame changes when the callback runs; its 40 ms of work still occupies the main thread."
         },
         {
           "kind": "wrong_option",
           "targetId": "cache_forever",
-          "text": "A lower cap gives each frame more time but leaves the same blocking work on the main thread, so input stays delayed and panning looks less smooth."
+          "text": "Promise callbacks are microtasks that run before the browser can render or handle input, so chaining them does not yield a frame."
         },
         {
           "kind": "wrong_option",
           "targetId": "browser_default",
-          "text": "The trace shows decoding and drawing filling the frame, not token refresh, and the service still decides when a refresh is required."
+          "text": "will-change hints at how to composite the canvas element; the script that decodes and draws tiles still runs on the main thread."
         }
       ]
     },
@@ -124,19 +124,19 @@
         },
         {
           "optionId": "refresh_each_frame",
-          "text": "Fetch tiles farther ahead of the pan, so responses are waiting before frames need them."
+          "text": "Wrap the tile handling in requestAnimationFrame so it runs just before paint."
         },
         {
           "optionId": "service_lifetime",
-          "text": "Move tile decoding off the main thread and redraw just the areas that changed."
+          "text": "Decode and draw the tiles in a worker that renders to an OffscreenCanvas."
         },
         {
           "optionId": "cache_forever",
-          "text": "Cap panning at a lower frame rate, so each frame has more time to decode and draw."
+          "text": "Split the tile handling into a chain of promises so frames can interleave."
         },
         {
           "optionId": "browser_default",
-          "text": "Move token refresh into an idle callback so it stays off the map's critical frame path."
+          "text": "Set will-change: transform on the canvas so the compositor takes the work."
         }
       ]
     },
@@ -197,7 +197,7 @@
       "elements": [
         {
           "elementId": "pass_view_state",
-          "text": "Select from the response the few display fields that the dialog needs."
+          "text": "Select from the protected response the few display fields the dialog needs."
         },
         {
           "elementId": "keep_credential",
@@ -205,17 +205,17 @@
         },
         {
           "elementId": "render_dialog",
-          "text": "Render the shared dialog from those selected fields."
+          "text": "Render the shared dialog from a small set of display fields."
         },
         {
           "elementId": "request_data",
-          "text": "Have the owning feature request the protected data through that boundary."
+          "text": "Have the owning feature request protected data through the authentication boundary."
         }
       ]
     },
     "mentalUnitId": "FESD-N09-B04",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A shared dialog component serves account settings and public screens. In what order does a protected request reach the dialog without exposing credentials to it?",
+    "prompt": "A shared dialog component serves account settings and public screens. In what order should the steps run so the dialog shows protected data without seeing credentials?",
     "questionId": "fesd-n09-b04-i103",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html",
@@ -477,17 +477,17 @@
         {
           "kind": "wrong_option",
           "targetId": "global_logout",
-          "text": "Each provider has its own authentication, so a token from one is not valid at another and should not be sent there."
+          "text": "The application's token does not renew a session held by a separate provider, which keeps rejecting the request."
         },
         {
           "kind": "wrong_option",
           "targetId": "retry_as_success",
-          "text": "Signing in to the application does not renew a session held by a separate provider, which keeps rejecting its requests."
+          "text": "An empty list says the provider has no trips, which hides that the traveler needs to sign in to see them."
         },
         {
           "kind": "wrong_option",
           "targetId": "drop_all_results",
-          "text": "An expired session is rejected however often it is sent, and calling the provider slow hides that the traveler needs to sign in."
+          "text": "A circuit breaker handles an unhealthy service; this provider is answering, and only a new sign-in changes its reply."
         },
         {
           "kind": "wrong_option",
@@ -502,15 +502,15 @@
       "options": [
         {
           "optionId": "global_logout",
-          "text": "Renew the expired provider's session with a token issued by one of the healthy providers."
+          "text": "Refresh the application's own access token and replay the third provider's request."
         },
         {
           "optionId": "retry_as_success",
-          "text": "Sign the traveler in to the application again and then treat all three sessions as renewed."
+          "text": "Treat the rejection as an empty answer and list no trips for the third provider."
         },
         {
           "optionId": "drop_all_results",
-          "text": "Retry the expired provider's request with backoff and report it as slow until it answers."
+          "text": "Open a circuit breaker for the third provider and report that it is unavailable."
         },
         {
           "optionId": "reuse_old_provider",
@@ -518,7 +518,7 @@
         },
         {
           "optionId": "provider_scoped_reauth",
-          "text": "Request reauthentication for the expired provider and keep the confirmed results from the others."
+          "text": "Show both itineraries and ask the traveler to sign in to the third provider."
         }
       ]
     },
@@ -811,7 +811,7 @@
           "values": [
             {
               "valueId": "fence_old_generation",
-              "text": "Fence in-flight responses from restoring data after sign-out."
+              "text": "Tag requests with a session generation and drop replies from an older one."
             },
             {
               "valueId": "render_late_response",
@@ -1014,7 +1014,7 @@
       "reason": "Cache only the public article representation broadly; keep personalized data private, account-scoped, and invalidated on account change.",
       "details": {
         "boundaryOrTradeoff": "Public representation, shared-cache policy, and account-change handling protect different cache boundaries and do not form a required implementation sequence.",
-        "errorCorrection": "Personal fields in cacheable article HTML, an ETag used as if it separated readers, account IDs in public URLs and cleanup tied to the sign-out button each let one reader's data reach another.",
+        "errorCorrection": "A panel fragment keyed by URL, hydration data in cacheable HTML, an ETag used as if it separated readers, account IDs in public URLs and cleanup tied to the sign-out button each let one reader's data reach another.",
         "mechanismOrProperty": "The shared article stays cacheable because it holds nothing account-specific; personalization is fetched separately with private or non-storable headers, and any client cache is keyed by account.",
         "scenarioApplication": "A reader signs out and another signs in on the same browser: the article comes from the shared cache, while the personalization panel is cleared and refetched under the new account."
       },
@@ -1022,12 +1022,12 @@
         {
           "kind": "wrong_value",
           "targetId": "public_representation|mixed_personalization",
-          "text": "A shared cache could serve one user’s personalized data to another."
+          "text": "Splitting the page into fragments helps only if the panel fragment is not shared; keyed by URL, one reader's panel is served to another."
         },
         {
           "kind": "wrong_value",
           "targetId": "public_representation|session_copy",
-          "text": "A short cache lifetime still lets one reader's response be served to another during that window, so the personalized fields remain exposed."
+          "text": "Hydration data is part of the cached response, so another reader receives the first reader's name and saved items inside the script tag."
         },
         {
           "kind": "omitted_dimension",
@@ -1076,15 +1076,15 @@
           "values": [
             {
               "valueId": "article_only",
-              "text": "Cache article content without account-specific fields."
+              "text": "Cache the article HTML with an empty panel that the client fills in later."
             },
             {
               "valueId": "mixed_personalization",
-              "text": "Put article and account personalization in one cacheable response."
+              "text": "Cache the article and the panel as separate CDN fragments, both keyed by URL."
             },
             {
               "valueId": "session_copy",
-              "text": "Embed the reader's display name in the article HTML and rely on short cache lifetimes."
+              "text": "Cache the article HTML with the panel's hydration data in a JSON script tag."
             }
           ],
           "acceptedValueIds": [
@@ -1397,7 +1397,7 @@
       "reason": "Keep the resume identifier with the curator's account on the server, authenticate with a current session, and require the service to authorize this actor for this upload.",
       "details": {
         "boundaryOrTradeoff": "A locator identifies resumable state, authentication establishes the current actor, and authorization grants the resume operation. These are independent requirements rather than a strict preparation order.",
-        "errorCorrection": "A reusable signed token in a link or a session ID in the URL lets whoever holds the link act, and trusting the upload ID or an old permission snapshot skips the check on who is resuming now.",
+        "errorCorrection": "An ID derived from file name and size or kept in one browser's storage does not reliably find the upload, and trusting the upload ID or an old permission snapshot skips the check on who is resuming now.",
         "mechanismOrProperty": "The upload ID only locates the paused state; the current session says who is resuming, and the service decides whether that actor may add chunks to that exact upload.",
         "scenarioApplication": "A curator signs in again from another device days later, picks the unfinished upload listed on the account, and the service accepts chunks only after confirming that this person may write to it."
       },
@@ -1405,17 +1405,17 @@
         {
           "kind": "wrong_value",
           "targetId": "resume_locator|bearer_url",
-          "text": "URLs can leak through browser history, logs, and referrer headers."
+          "text": "Name and size are shared by unrelated files and change when a file is renamed, so they do not identify one upload."
         },
         {
           "kind": "wrong_value",
           "targetId": "resume_locator|session_url",
-          "text": "A session ID in a URL can leak through browser history, logs and referrer headers, and anyone holding the link could act as the curator."
+          "text": "Browser sync does not carry IndexedDB data, so another device would not find the ID."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "resume_locator",
-          "text": "An ID stored with the account can be listed on whichever device the curator signs in from, without putting it in a link."
+          "text": "An ID stored with the account can be listed on whichever device the curator signs in from."
         },
         {
           "kind": "wrong_value",
@@ -1463,11 +1463,11 @@
             },
             {
               "valueId": "bearer_url",
-              "text": "Embed a reusable signed token in a shareable resume link."
+              "text": "Derive the upload ID again from the file's name and size on return."
             },
             {
               "valueId": "session_url",
-              "text": "Put the session ID in the upload URL."
+              "text": "Store the upload ID in IndexedDB and rely on browser sync to carry it over."
             }
           ],
           "acceptedValueIds": [
@@ -1476,11 +1476,11 @@
         },
         {
           "dimensionId": "current_authentication",
-          "label": "Current authentication",
+          "label": "Identity for resuming",
           "values": [
             {
               "valueId": "current_session",
-              "text": "Use or restore the curator’s current authenticated session."
+              "text": "Require a live sign-in on this device, restoring it if it has lapsed."
             },
             {
               "valueId": "cached_expired_token",
@@ -1617,7 +1617,7 @@
       "reason": "A Secure, HttpOnly cookie travels over HTTPS and stays out of reach of page scripts, while the browser still attaches it to same-origin requests. Price and discount remain server decisions: the service recomputes them at checkout whatever the browser displayed.",
       "details": {
         "boundaryOrTradeoff": "HttpOnly prevents page scripts from reading the cookie; the browser still sends a matching cookie. Secure limits it to HTTPS. The service independently validates the order and price.",
-        "errorCorrection": "A session ID in localStorage, a cookie that scripts can read, a total computed in the browser and a total hashed in the browser each give the browser authority over something it cannot be trusted with.",
+        "errorCorrection": "A cookie sent without Secure or readable by scripts exposes the session, while a discount kept from sign-in or computed from a tier sent by the browser gives the wrong price.",
         "mechanismOrProperty": "Secure keeps the cookie on HTTPS and HttpOnly hides it from page script, but neither says anything about price: the service computes the discount from the customer's tier and active promotions.",
         "scenarioApplication": "At checkout the browser shows 15% off for a gold-tier customer, but when the order is submitted the service recomputes the total from its own promotions and charges that amount."
       },
@@ -1625,12 +1625,12 @@
         {
           "kind": "wrong_option",
           "targetId": "script_read_token",
-          "text": "localStorage is readable by any script on the page, so an XSS bug exposes the session even though the price is computed correctly."
+          "text": "Tier and promotions can change after sign-in, so a discount kept from the start of the session may no longer apply at checkout."
         },
         {
           "kind": "wrong_option",
           "targetId": "client_price",
-          "text": "The cookie is protected, but the browser can change the total before sending it, so being signed in does not make that price authoritative."
+          "text": "Without Secure the browser may send the session cookie over plain HTTP, where it can be read on the network."
         },
         {
           "kind": "wrong_option",
@@ -1640,7 +1640,7 @@
         {
           "kind": "wrong_option",
           "targetId": "local_storage_cookie",
-          "text": "The browser can hash any total it likes, so a matching hash shows nothing about whether the price is right."
+          "text": "The tier is then whatever the request claims, so a changed request buys a larger discount; the service must read it from its own records."
         }
       ]
     },
@@ -1650,7 +1650,7 @@
       "options": [
         {
           "optionId": "script_read_token",
-          "text": "Store the session ID in localStorage, and compute the discounted price in the service."
+          "text": "Use a Secure, HttpOnly cookie, and reuse the discount computed when the session began."
         },
         {
           "optionId": "http_only_transport",
@@ -1658,7 +1658,7 @@
         },
         {
           "optionId": "client_price",
-          "text": "Set Secure and HttpOnly on the cookie, and charge the discounted total the browser computed."
+          "text": "Set HttpOnly but leave out Secure, and compute the discounted price in the service."
         },
         {
           "optionId": "same_site_is_authz",
@@ -1666,7 +1666,7 @@
         },
         {
           "optionId": "local_storage_cookie",
-          "text": "Keep the cookie Secure and HttpOnly, and accept a total whose browser-made hash matches."
+          "text": "Use a Secure, HttpOnly cookie, and compute the discount from the tier the browser sends."
         }
       ]
     },
@@ -1705,7 +1705,7 @@
       "reason": "Keep credentials in the authentication boundary, allowlist shareable URL filters, keep row selection feature-scoped, and have the service authorize the export.",
       "details": {
         "boundaryOrTradeoff": "Credentials, navigable filters, and selected rows have different lifetimes and trust boundaries; export authorization still belongs to the service.",
-        "errorCorrection": "A token that scripts can read, private terms in the URL even when Base64-encoded, row IDs in a link and rights checked when a row is ticked each move data or a decision outside its boundary.",
+        "errorCorrection": "A token that scripts can read, a denylist that lets private terms into the URL, filters that a shared link cannot reach, row IDs in a link and rights checked when a row is ticked each put data or a decision in the wrong place.",
         "mechanismOrProperty": "The URL, the token store and the feature state have different audiences, so each holds one kind of data; the export call carries the session cookie, and the service decides which selected rows this admin may export.",
         "scenarioApplication": "An admin pastes the filtered table link into a ticket: it carries the status and date filters only, while the selected rows stay in feature state and the service authorizes the export with the admin's session."
       },
@@ -1728,12 +1728,12 @@
         {
           "kind": "wrong_value",
           "targetId": "filter_state|all_query_state",
-          "text": "Whatever fields the table has today or gains later, including private search terms, would be copied into tickets and chat with the link."
+          "text": "A list of forbidden names misses a private search term or a field added later, and those would be copied with the link."
         },
         {
           "kind": "wrong_value",
           "targetId": "filter_state|credential_filter",
-          "text": "Base64 is an encoding anyone can reverse, so private search terms are still exposed to whoever sees the link."
+          "text": "sessionStorage belongs to one tab, so whoever opens the pasted link finds no filters under the key."
         },
         {
           "kind": "omitted_dimension",
@@ -1788,15 +1788,15 @@
           "values": [
             {
               "valueId": "filter_allowlist",
-              "text": "Encode the reviewed, shareable filter fields in the URL."
+              "text": "Encode in the URL the filter fields that an allowlist marks as non-sensitive."
             },
             {
               "valueId": "all_query_state",
-              "text": "Encode whichever filter fields the table currently has in the URL."
+              "text": "Encode each filter field in the URL except those named password or token."
             },
             {
               "valueId": "credential_filter",
-              "text": "Encode the filter fields as one Base64 string in the URL."
+              "text": "Keep the filters in sessionStorage and put only a lookup key in the URL."
             }
           ],
           "acceptedValueIds": [

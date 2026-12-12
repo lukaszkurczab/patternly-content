@@ -24,7 +24,7 @@
       "reason": "The article stays cacheable when reader identity and personalized controls stay outside its public representation and its telemetry.",
       "details": {
         "boundaryOrTradeoff": "A shared cache keys on the URL, so anything that differs per reader must stay out of the cached response instead of being varied inside it.",
-        "errorCorrection": "A reader's name in the cached header, a Vary: Cookie variant, hidden controls, an account ID in the URL, or a hashed identifier in telemetry each keep personal data in or beside the response that every reader and crawler can fetch.",
+        "errorCorrection": "A reader's name in the cached header, a Vary: Cookie variant, controls cached by path or assembled into the page, or a hashed identifier in telemetry each keep personal data in or beside the response that every reader and crawler can fetch.",
         "mechanismOrProperty": "Cache the public article representation on its own, serve personalization through an account-private request, and keep telemetry outside the public cache key.",
         "scenarioApplication": "A crawler fetches the article from the shared cache and gets text identical to what every reader sees, while a signed-in reader's controls arrive in a separate request and article views are counted without any reader identifier."
       },
@@ -47,12 +47,12 @@
         {
           "kind": "wrong_value",
           "targetId": "personalization|shared_cache",
-          "text": "The cached HTML would carry the controls to crawlers and anonymous readers, where they stay readable in the source even if they are not displayed."
+          "text": "A path is the same for every reader, so the first reader's controls would be served from the CDN to the next."
         },
         {
           "kind": "wrong_value",
           "targetId": "personalization|url_identity",
-          "text": "An account identifier in the URL ends up in history, server logs, and referrers, and it makes a public address identify a person."
+          "text": "What is assembled on a miss becomes the cached page, so one reader's controls are served to others until it expires."
         },
         {
           "kind": "omitted_dimension",
@@ -107,15 +107,15 @@
           "values": [
             {
               "valueId": "shared_cache",
-              "text": "Render the personalized controls into the cached HTML and hide them for anonymous readers with CSS."
+              "text": "Fetch the controls from a per-page endpoint that the CDN caches by its path."
             },
             {
               "valueId": "private_boundary",
-              "text": "Load personalized controls through a separate request scoped to the signed-in session."
+              "text": "Fetch the controls from an uncached endpoint that reads the session cookie."
             },
             {
               "valueId": "url_identity",
-              "text": "Add the account identifier to the URL query so each reader's controls are cached under their own address."
+              "text": "Have the edge assemble the controls into the article whenever the cache misses."
             }
           ],
           "acceptedValueIds": [
@@ -404,7 +404,7 @@
       "reason": "Status and an opaque reference support diagnosis without moving video content to analytics, while resume and completion stay with the upload service.",
       "details": {
         "boundaryOrTradeoff": "Telemetry is neither a copy of the upload nor a controller of recovery; the upload service owns resume and completion.",
-        "errorCorrection": "A file fingerprint, a signed chunk URL, a general monitoring agent, a shared request log or an analytics-driven resume each put video-derived data, an access credential, extra readers or the recovery decision where they do not belong.",
+        "errorCorrection": "A file fingerprint, a signed chunk URL, a general monitoring agent, a shared request log or a resume based on what the client believes it sent each put video-derived data, an access credential, extra readers or the recovery decision where they do not belong.",
         "mechanismOrProperty": "An opaque upload reference correlates transfer status without giving analytics the media, the approved collector receives the event, and recovery stays in the upload service.",
         "scenarioApplication": "A resumable upload fails at the thirty-fourth chunk; the analytics event shows the stage, the result and an opaque upload reference, and the upload service, not the dashboard, decides about the retry."
       },
@@ -442,17 +442,17 @@
         {
           "kind": "wrong_value",
           "targetId": "recovery|telemetry_retry",
-          "text": "Analytics events are observations and may be delayed or duplicated, so using one to drive a resume can restart an upload the service has already finished."
+          "text": "Bytes that the page handed to the network may not have reached the service, so resuming from that count can leave a gap."
         },
         {
           "kind": "wrong_value",
           "targetId": "recovery|hide_failure",
-          "text": "The dashboard sees only aggregated events and not the upload's own state, so it cannot know whether the service can still resume the transfer."
+          "text": "A sent request may still fail or be rejected; only the service knows whether it holds the chunk and the upload is complete."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "recovery",
-          "text": "The upload service tracks each upload's state, which analytics events only report after the fact."
+          "text": "The upload service tracks the state of each upload, so recovery starts from what it has actually received."
         }
       ]
     },
@@ -491,7 +491,7 @@
             },
             {
               "valueId": "approved_collector",
-              "text": "Send the bounded event to the approved diagnostic collector."
+              "text": "Send the event to the diagnostic collector that the analytics team reads."
             },
             {
               "valueId": "public_log",
@@ -508,15 +508,15 @@
           "values": [
             {
               "valueId": "telemetry_retry",
-              "text": "Trigger the resume from the analytics event once the failure is recorded."
+              "text": "Resume from the byte count the page last reported as sent to the server."
             },
             {
               "valueId": "resume_separately",
-              "text": "Keep upload recovery with the upload service, separate from telemetry."
+              "text": "Ask the upload service which chunks it holds and resume from there."
             },
             {
               "valueId": "hide_failure",
-              "text": "Let the analytics dashboard decide when to give up on an upload after repeated failures."
+              "text": "Treat the upload as complete once the final chunk request has been sent."
             }
           ],
           "acceptedValueIds": [
@@ -711,7 +711,7 @@
       "reason": "Allowlist only safe URL filters, keep automatic capture from collecting disallowed values, and emit only approved diagnostics.",
       "details": {
         "boundaryOrTradeoff": "Controls that clean data after it is collected are weaker than controls that keep it from being collected.",
-        "errorCorrection": "URL shareability, automatic telemetry capture, and diagnostic event content are separate controls with no required order. The default is to prevent sensitive values from entering the URL or the collector at all, since scrubbing, vendor defaults, and stop lists operate after collection or only partly.",
+        "errorCorrection": "URL shareability, automatic telemetry capture, and diagnostic event content are separate controls with no required order. The default is to prevent sensitive values from entering the URL or the collector at all, since scrubbing, late URL rewrites and stop lists operate after collection or only partly.",
         "mechanismOrProperty": "Treat URL shareability, automatic capture, and event content as separate controls, each defaulting to leaving sensitive terms out.",
         "scenarioApplication": "An admin filters tickets by status and a customer's surname, then pastes the link into a chat; only the status and date range travel in the URL, the SDK sends no search text, and a failure event carries just a code."
       },
@@ -734,12 +734,12 @@
         {
           "kind": "wrong_value",
           "targetId": "automatic_capture|capture_full_url",
-          "text": "Vendor defaults do not know which parameters this product treats as sensitive, so terms can reach the vendor before anything is removed."
+          "text": "The first event already carries the full URL, and later filter changes write the terms back into the address."
         },
         {
           "kind": "wrong_value",
           "targetId": "automatic_capture|redact_downstream",
-          "text": "The sensitive terms have already been collected and stored for a week, so redaction after collection is too late to meet the default."
+          "text": "Referrer-Policy limits the Referer header; a script in the page still reads the current address from location.href."
         },
         {
           "kind": "omitted_dimension",
@@ -794,15 +794,15 @@
           "values": [
             {
               "valueId": "suppress_or_redact",
-              "text": "Disable full URL capture, or redact disallowed parameters before collection."
+              "text": "Redact listed query parameters in the SDK's hook before events leave."
             },
             {
               "valueId": "capture_full_url",
-              "text": "Keep full URL capture and rely on the vendor's default privacy filters to remove sensitive terms."
+              "text": "Clear the query string with replaceState once the first page view has been sent."
             },
             {
               "valueId": "redact_downstream",
-              "text": "Capture the full URL and delete sensitive parameters from stored events after a week."
+              "text": "Set a no-referrer policy so the SDK does not receive the page's address."
             }
           ],
           "acceptedValueIds": [
@@ -866,8 +866,8 @@
       "type": "decision_matrix",
       "reason": "The diagnostic need is the failure category, so URL capture and event retention need explicit controls that keep the search text out.",
       "details": {
-        "boundaryOrTradeoff": "Removing raw terms downstream is later than the product's stated policy.",
-        "errorCorrection": "Suppress sensitive query parameters at collection, emit an approved error code with release context, and apply the product's stated retention and reader policy. Hashing, block lists and truncation still keep data the failure code makes unnecessary, and wider access or extra copies escape the policy.",
+        "boundaryOrTradeoff": "Removing a term downstream happens after it has been sent and stored; suppressing it at collection avoids that.",
+        "errorCorrection": "Suppress sensitive query parameters at collection, emit an approved error code with release context, and apply the product's stated retention and reader policy. Hashing, block lists and truncation still keep data the failure code makes unnecessary, and sign-in alone or view masking leave access wider than triage needs.",
         "mechanismOrProperty": "Suppress query capture at collection, emit the bounded failure code, and constrain retention and access under the product policy.",
         "scenarioApplication": "A shopper searches for a sensitive item and the results call fails; the event records an error code and the release, a support analyst finds it, and after ninety days it is deleted without the search text ever having been stored."
       },
@@ -905,12 +905,12 @@
         {
           "kind": "wrong_value",
           "targetId": "retention_access|indefinite_all",
-          "text": "The retention period is met, but opening searchable events to every analyst ignores the need to limit reading to roles that use them."
+          "text": "Single sign-on shows who is signed in, not which roles need these events, so anyone with an account can still search them."
         },
         {
           "kind": "wrong_value",
           "targetId": "retention_access|vendor_default",
-          "text": "The exported copy has its own retention and readers, so the ninety-day limit and role limits no longer cover the data."
+          "text": "Masking in one view leaves the stored values readable through search, export and the API to anyone with access."
         },
         {
           "kind": "omitted_dimension",
@@ -971,15 +971,15 @@
           "values": [
             {
               "valueId": "indefinite_all",
-              "text": "Keep events for ninety days and let all support and product analysts search them."
+              "text": "Keep events for ninety days and put the dashboard behind single sign-on."
             },
             {
               "valueId": "policy_scoped",
-              "text": "Keep events for the ninety-day period and limit reading to the roles that need them."
+              "text": "Keep events ninety days and grant read access by role to those who triage."
             },
             {
               "valueId": "vendor_default",
-              "text": "Keep events ninety days in the dashboard and export a full copy to the data warehouse."
+              "text": "Keep events for ninety days and mask the event fields in the dashboard view."
             }
           ],
           "acceptedValueIds": [
@@ -1248,7 +1248,7 @@
       "reason": "A field category and a validation code identify the failure without logging the attendee's localized name or the form contents.",
       "details": {
         "boundaryOrTradeoff": "Do not send typed values to analytics or expose the form to scripts and channels outside the approved destination.",
-        "errorCorrection": "Measure validation through stable field keys and bounded error codes, and send the approved event only to its restricted analytics destination. Initials, hashes, library messages, snapshots, tag-manager routing and broad logs each carry typed input or expose the event to recipients the purpose does not need.",
+        "errorCorrection": "Measure validation through stable field keys and bounded error codes, and send the approved event only to its restricted analytics destination. Initials, hashes, library messages, snapshots, tag-manager routing and session replay each carry typed input or expose the event to recipients the purpose does not need.",
         "mechanismOrProperty": "A field key says where the failure happened and a bounded code says why; neither contains what the attendee typed, so the localized name never leaves the form.",
         "scenarioApplication": "A registration form rejects a localized surname; the event records the field key and a code such as too_long, so analysts compare locales without ever seeing the name that was typed."
       },
@@ -1291,7 +1291,7 @@
         {
           "kind": "wrong_value",
           "targetId": "audience|public_debug",
-          "text": "A shared application log is readable by many teams that the analytics purpose does not cover."
+          "text": "A session-replay tool records the page itself, possibly including what was typed, and has its own readers, far beyond one validation event."
         },
         {
           "kind": "omitted_dimension",
@@ -1352,15 +1352,15 @@
           "values": [
             {
               "valueId": "all_scripts",
-              "text": "Send events to the page's tag manager and let its rules route them to destinations."
+              "text": "Push the event to the page's tag manager and let its rules choose targets."
             },
             {
               "valueId": "restricted_analytics",
-              "text": "Send only the approved event to its restricted analytics destination."
+              "text": "Post the event to the analytics endpoint from the form's own code."
             },
             {
               "valueId": "public_debug",
-              "text": "Send events to the shared application log that all backend teams can search."
+              "text": "Send the event to the session-replay tool that already runs on the page."
             }
           ],
           "acceptedValueIds": [
@@ -1565,11 +1565,11 @@
           "values": [
             {
               "valueId": "exclude_precise",
-              "text": "Leave out precise location unless a separate approved purpose needs it."
+              "text": "Build render events with no position or viewport coordinate fields."
             },
             {
               "valueId": "include_all",
-              "text": "Include coordinates rounded to two decimals, which place a device in a neighborhood."
+              "text": "Attach the map centre, rounded to two decimals, to each render event."
             },
             {
               "valueId": "obfuscate_track",
@@ -1779,15 +1779,15 @@
           "values": [
             {
               "valueId": "required_audit",
-              "text": "Treat the queued interaction events as security logs, because they record user actions on the board."
+              "text": "Classify the queued events as security audit records of user actions."
             },
             {
               "valueId": "optional_analytics",
-              "text": "Treat the queued interaction events as usage analytics, which the consent choice governs."
+              "text": "Classify the queued events as usage analytics about product features."
             },
             {
               "valueId": "essential_operation",
-              "text": "Treat the queued interaction events as essential operational data, because they come from the sync-enabled board."
+              "text": "Classify the queued events as operational data needed to run board sync."
             }
           ],
           "acceptedValueIds": [

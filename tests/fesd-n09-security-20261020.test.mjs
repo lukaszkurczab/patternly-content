@@ -106,9 +106,12 @@ test("every B06 and B08 interaction scores its full answer and exposes scenario-
           assert.equal(scoreQuestion(presented, wrong).earnedPoints, full.maxPoints - 1, `${q.questionId}/${dimension.dimensionId}/${value.valueId}`);
           const message = feedback(q, "wrong_value", `${dimension.dimensionId}|${value.valueId}`);
           assert.ok(message, `${q.questionId}/${value.valueId}`);
-          assert.match(message.text, /does not satisfy the scenario because/, `${q.questionId}/${value.valueId}`);
+          assert.ok(message.text.length >= 40, `${q.questionId}/${value.valueId}: corrective explanation`);
+          assert.doesNotMatch(message.text, /does not satisfy the scenario because/, `${q.questionId}/${value.valueId}: template phrase`);
         }
-        assert.match(feedback(q, "omitted_dimension", dimension.dimensionId).text, /dimension is required because/, `${q.questionId}/${dimension.dimensionId}: omission explanation`);
+        const omission = feedback(q, "omitted_dimension", dimension.dimensionId).text;
+        assert.ok(omission.length >= 40, `${q.questionId}/${dimension.dimensionId}: omission explanation`);
+        assert.doesNotMatch(omission, /dimension is required because|needs a stated/, `${q.questionId}/${dimension.dimensionId}: template phrase`);
         const invalid = structuredClone(q.answer);
         invalid.selectedValueIdsByDimension[dimension.dimensionId] = ["unknown-value"];
         assert.equal(scoreQuestion(q, invalid).invalidResponse, true, `${q.questionId}/${dimension.dimensionId}: invalid ID`);

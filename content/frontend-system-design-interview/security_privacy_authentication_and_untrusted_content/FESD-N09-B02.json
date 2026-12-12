@@ -12,12 +12,12 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The cookie is sent automatically, so it proves which session is active but not that the user asked for this save. A CSRF token tied to the session is a value the sibling site cannot read, so its presence shows the request came from the real app, and authorization then decides whether the user may change this itinerary.",
-      "details": "Origin suffix checks, SameSite and Referer all reason about where a request came from, and a sibling host under the same registrable domain looks acceptable to each of them. A session-bound token proves the page that sent the request could read a value only the real app receives, which is the property needed for request intent.",
+      "details": "Origin suffix checks, SameSite, an unsigned cookie-to-field comparison and a header allowed for company subdomains all treat the sibling host as acceptable or let it supply the value itself. A session-bound token requires the request to carry a value that only the real app received for that session, which is the property needed for request intent.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b02-i101_idempotency_only",
-          "text": "The untrusted sibling host also sits under the registered domain, so its requests pass a suffix check and the save is still accepted on its behalf."
+          "text": "A sibling host can set a cookie for the parent domain, so it can plant a value it knows and post the same value in the field."
         },
         {
           "kind": "wrong_option",
@@ -27,7 +27,7 @@
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b02-i101_cors_only",
-          "text": "Browsers and attackers can omit the Referer header, so accepting saves without it lets a forged request pass the check unchallenged."
+          "text": "The untrusted sibling is one of the company subdomains, so the policy lets its script add the header and send the request with the cookie."
         }
       ]
     },
@@ -37,7 +37,7 @@
       "options": [
         {
           "optionId": "fesd-n09-b02-i101_idempotency_only",
-          "text": "Check that the Origin header ends with the company's registered domain before saving."
+          "text": "Match a CSRF cookie against a form field carrying the same value, then save the change."
         },
         {
           "optionId": "fesd-n09-b02-i101_correct_decision",
@@ -49,7 +49,7 @@
         },
         {
           "optionId": "fesd-n09-b02-i101_cors_only",
-          "text": "Compare the Referer with the board's own URL and accept saves that send no Referer."
+          "text": "Require a custom header, and let CORS allow credentialed requests from company subdomains."
         }
       ]
     },
@@ -69,24 +69,24 @@
       "optionId": "fesd-n09-b02-i102_correct_decision"
     },
     "constraints": [
-      "Camera access is granted through a browser prompt and applies to local media capture on the device.",
-      "A hostile page can submit forms to the account endpoint while the user is signed in."
+      "A hostile page can submit forms to the account endpoint while the user is signed in.",
+      "The account endpoint accepts form-encoded POST requests."
     ],
     "difficulty": "foundational_boundary",
     "feedback": {
       "type": "choice_single",
-      "reason": "The account mutation is protected by checking request intent on the server: a CSRF token bound to the session is something a hostile page cannot obtain. Camera permission controls local media capture in the browser and has no bearing on whether an account request is genuine.",
-      "details": "Browser permissions, session expiry and UI dialogs each answer a different question. Only a token that the server issued to the real page and verifies on the endpoint shows that the request originated there, which is what blocks a forged cross-site submission.",
+      "reason": "A hostile page can make the browser send the session cookie, so the server must check request intent: a CSRF token bound to the session is something that page cannot obtain.",
+      "details": "A content-type rule, a Lax cookie with a GET mutation and a dialog in the page's own code each leave a request that a hostile page can still make. Only a token that the server issued to the real page and verifies on the endpoint shows where the request originated, which is what blocks a forged cross-site submission.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b02-i102_samesite_only",
-          "text": "The server never sees a browser permission prompt, and a forged request arrives with the same session cookie whether or not camera access was granted."
+          "text": "An HTML form on a hostile page sends exactly that content type, so the check passes for a forged submission."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b02-i102_cors_only",
-          "text": "A forged request rides on a live session, so an expiry check passes for it; it shows the session is valid, not that the user asked for this change."
+          "text": "Lax cookies are still sent on top-level GET navigations, so a link or redirect on a hostile page can trigger the change."
         },
         {
           "kind": "wrong_option",
@@ -101,15 +101,15 @@
       "options": [
         {
           "optionId": "fesd-n09-b02-i102_correct_decision",
-          "text": "Validate a session-bound CSRF token on the account endpoint, separate from camera permission."
+          "text": "Validate a session-bound CSRF token on the server for each account change."
         },
         {
           "optionId": "fesd-n09-b02-i102_samesite_only",
-          "text": "Accept account changes from sessions that previously granted camera permission in the browser."
+          "text": "Accept account changes whose Content-Type header says form-encoded."
         },
         {
           "optionId": "fesd-n09-b02-i102_cors_only",
-          "text": "Re-check the session cookie's expiry on the server before applying the account change."
+          "text": "Move account changes to GET and protect the session cookie with SameSite=Lax."
         },
         {
           "optionId": "fesd-n09-b02-i102_idempotency_only",
@@ -119,7 +119,7 @@
     },
     "mentalUnitId": "FESD-N09-B02",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A video-call page uses a session cookie for account changes and also asks the browser for camera permission. Which control protects an account mutation that a hostile page might submit?",
+    "prompt": "A video-call service uses a session cookie for account changes. Which control protects an account mutation that a hostile page might submit?",
     "questionId": "fesd-n09-b02-i102",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html",
@@ -139,18 +139,18 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "Both input paths end in the same cookie-authenticated request, and an attacker can send that request without using either path. The check therefore belongs at the endpoint: one server-side CSRF token validation that every upload-initiation request must pass, however the user triggered it.",
-      "details": "Controls placed in client event handlers protect only requests that pass through them. Request intent has to be enforced where the state changes, on the server, so that keyboard, touch and forged cross-site submissions are all subject to the same token check.",
+      "reason": "Both input paths end in the same cookie-authenticated request, and an attacker can send it without using either. The check therefore belongs on the server: each upload-initiation request must present a CSRF token bound to the session that sends it.",
+      "details": "Request intent has to be enforced where state changes. A token requirement that depends on a client-supplied label, a token accepted from any session and a rate limit each let a forged request through, while a session-bound check covers keyboard, touch and forged cross-site submissions alike.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b02-i103_samesite_only",
-          "text": "Handler code runs only in the real page, and a forged request from another origin never executes it, so the endpoint would accept it unchecked."
+          "text": "The sender controls the label, so a forged request simply leaves it off and reaches the endpoint without any token."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b02-i103_cors_only",
-          "text": "Touch events exist only inside the real page, so a forged request does not need one, and the touch route would reach the endpoint with no token."
+          "text": "A token that is not tied to the victim's session can be one the attacker obtained for their own account and placed in the forged request."
         },
         {
           "kind": "wrong_option",
@@ -165,11 +165,11 @@
       "options": [
         {
           "optionId": "fesd-n09-b02-i103_samesite_only",
-          "text": "Validate the CSRF token in the client handler for each input path before calling the API."
+          "text": "Have the server demand a CSRF token from requests the client labels as keyboard uploads."
         },
         {
           "optionId": "fesd-n09-b02-i103_cors_only",
-          "text": "Protect the keyboard path with a CSRF token and rely on touch events proving a real user."
+          "text": "Check on the server that each request carries a CSRF token the service has issued before."
         },
         {
           "optionId": "fesd-n09-b02-i103_idempotency_only",
@@ -177,7 +177,7 @@
         },
         {
           "optionId": "fesd-n09-b02-i103_correct_decision",
-          "text": "Run one server-side CSRF token check on the upload-initiation endpoint for both inputs."
+          "text": "Check a session-bound CSRF token on the server for each upload-initiation request."
         }
       ]
     },
@@ -267,23 +267,23 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "type": "choice_single",
-      "reason": "Queued intent is not current authorization. When the request finally reaches the server, the session may be gone and the token expired, so the server checks the session and a current CSRF token, then authorizes the action as of now, and rejects requests that no longer pass.",
-      "details": "Offline replay separates the moment of intent from the moment of execution. Anything captured earlier, such as a token or a client-side sign-in check, can be stale, so the server evaluates the session, a fresh token and the user's permission at arrival time and rejects what no longer qualifies.",
+      "reason": "Queued intent is not current authorization. When the request reaches the server, the session may be gone and the token expired, so it is treated like any live mutation: current session, a current CSRF token and permission as of now.",
+      "details": "Offline replay separates the moment of intent from the moment of execution. Rights as of the queue time, a token that was once valid and an idempotency key with a client-written user ID all rely on data that can be stale or forged, so the server evaluates the request when it arrives and rejects what no longer qualifies.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b02-i105_idempotency_only",
-          "text": "A stored token may have expired or belong to a session that ended, so it proves nothing about the user's current intent or authorization."
+          "text": "The queue time comes from the client, and the user may have signed out or lost access since, so past rights do not authorize a change made now."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b02-i105_samesite_only",
-          "text": "An idempotency key prevents duplicates; it does not show that a signed-in user currently intends the change, so a forged queued request would be accepted."
+          "text": "A token that has since expired or belonged to an ended session says nothing about the current request, and the client supplies the claimed time."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b02-i105_cors_only",
-          "text": "The client's view of the session can be out of date, and the server still needs its own current session, token and authorization checks."
+          "text": "The key prevents duplicates and the user ID is a value the client wrote, so neither shows that a signed-in user currently intends the change."
         }
       ]
     },
@@ -293,19 +293,19 @@
       "options": [
         {
           "optionId": "fesd-n09-b02-i105_idempotency_only",
-          "text": "Store the CSRF token with each queued request and send the stored token when it replays."
+          "text": "Authorize it against the user's session and permissions as of the time it was queued."
         },
         {
           "optionId": "fesd-n09-b02-i105_correct_decision",
-          "text": "On replay, validate the current session and a fresh CSRF token, authorize, and reject stale requests."
+          "text": "Apply the same session, token and permission checks as for a live request made now."
         },
         {
           "optionId": "fesd-n09-b02-i105_samesite_only",
-          "text": "Accept queued requests whose idempotency key has not been seen before by the server."
+          "text": "Accept it if the token stored with it was valid when the user made the change offline."
         },
         {
           "optionId": "fesd-n09-b02-i105_cors_only",
-          "text": "Check on the client that the user is still signed in, then replay the queued requests directly."
+          "text": "Apply it when its idempotency key is new and the queued user ID owns the inspection."
         }
       ]
     },
@@ -411,7 +411,7 @@
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b02-i107_cors_only",
-          "text": "The cached page cannot carry a per-reader hidden value, and a cookie-only comparison can be planted by a sibling host, so it would not bind the request to the session."
+          "text": "The page is public, so an attacker can fetch it, read the current token and place it in a forged request; rotation only changes which value is copied."
         }
       ]
     },
@@ -429,7 +429,7 @@
         },
         {
           "optionId": "fesd-n09-b02-i107_cors_only",
-          "text": "Issue a random value in a cookie on the first visit and require the same value in a hidden field."
+          "text": "Embed one random token in the cached HTML and rotate it each time the cache refreshes."
         },
         {
           "optionId": "fesd-n09-b02-i107_correct_decision",
@@ -590,17 +590,17 @@
     "feedback": {
       "type": "choice_single",
       "reason": "Hiding a button changes the UI, not the endpoints. Each mutation endpoint must confirm request intent with a CSRF token, and then the server must check that this user has permission for that specific action, because saving a draft and publishing need different rights.",
-      "details": "Request intent and authorization are separate checks. The token blocks forged cross-site submissions on every mutation, and a per-action permission check blocks users who lack the right, regardless of what the UI shows. Client-side role checks and token-as-permission both leave one of these gaps.",
+      "details": "Request intent and authorization are separate checks. The token blocks forged cross-site submissions on every mutation, and a per-action permission check at the time of the request blocks users who lack the right, regardless of what the UI shows. A rights check made at token issue, a view-permission check and a token treated as permission each leave one of these gaps.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b02-i110_samesite_only",
-          "text": "A forged draft save can overwrite the author's work, and an unprotected route lets an attacker prepare content that a later publish carries out."
+          "text": "Rights can be withdrawn after the token is issued, so a publish sent with an earlier token would still go through."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b02-i110_cors_only",
-          "text": "Client code runs only in the real page, so a forged request skips it, and the server would accept a publish from a user without publishing rights."
+          "text": "Viewing a document does not grant the right to edit or publish it, so a reader could still change or release content."
         },
         {
           "kind": "wrong_option",
@@ -619,15 +619,15 @@
         },
         {
           "optionId": "fesd-n09-b02-i110_samesite_only",
-          "text": "Check the CSRF token on publish and let draft saves through, as drafts stay private to the author."
+          "text": "Check publish rights when issuing the CSRF token, then verify just the token on both endpoints."
         },
         {
           "optionId": "fesd-n09-b02-i110_cors_only",
-          "text": "Check in the client that the user's role allows publishing before the Publish request is sent."
+          "text": "Verify a CSRF token on both, then require that the editor may view the document being changed."
         },
         {
           "optionId": "fesd-n09-b02-i110_idempotency_only",
-          "text": "Require a CSRF token on both endpoints and treat a valid token as permission to publish."
+          "text": "Require a token on both endpoints and treat a valid one as permission to save or publish."
         }
       ]
     },
@@ -654,7 +654,7 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The forgeable step is the cookie-authenticated initiation, so that is where the CSRF check belongs. The resume identifier only points at an upload, and later resume requests should check that the upload belongs to the current user rather than treat the identifier as proof of anything.",
-      "details": "Place the intent check at the request that creates or changes state with an ambient cookie. Identifiers that appear afterwards locate resources and need ownership checks, but they cannot prove that the initial request was intended, and IP binding is a weak substitute for either control.",
+      "details": "Place the intent check at the request that creates or changes state with an ambient cookie. Identifiers that appear afterwards locate resources and need ownership checks, but they cannot prove that the initial request was intended.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -911,17 +911,17 @@
     "feedback": {
       "type": "choice_single",
       "reason": "Cancelling stale reads only decides which search response the page shows. It has no effect on requests that another site causes the browser to send. The saved-search action changes account state, so the server must still require a CSRF token tied to the session.",
-      "details": "Request cancellation is a client concurrency tool. It orders the page's own reads and has no part in cross-site forgery, which concerns requests the page never made. The save still needs a server-verified intent check, and moving it to GET only widens the exposure.",
+      "details": "Request cancellation is a client concurrency tool. It orders the page's own reads and has no part in cross-site forgery, which concerns requests the page never made. The save still needs a server-verified intent check, and idempotency keys, user IDs in the body and CORS do not provide one.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b02-i115_csrf_get",
-          "text": "Aborting a fetch is a client-side action on the page's own requests, and a forged request from another site never goes through the page's cancellation code."
+          "text": "An idempotency key stops one operation from running twice; a hostile page creates a fresh key, so its forged save is accepted."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b02-i115_cancel_is_csrf",
-          "text": "A state-changing GET can be triggered from any page by a link or image, so it makes the forged save easier, not safer."
+          "text": "A user ID is not a secret and says nothing about who built the request, so a forged save can include the victim's ID."
         },
         {
           "kind": "wrong_option",
@@ -936,11 +936,11 @@
       "options": [
         {
           "optionId": "fesd-n09-b02-i115_csrf_get",
-          "text": "Cancellation also covers forged requests, so the save needs no further server check."
+          "text": "Aborting keeps results in order, and an idempotency key on each save rejects forged requests."
         },
         {
           "optionId": "fesd-n09-b02-i115_cancel_is_csrf",
-          "text": "Aborting keeps reads in order, and switching the saved-search action to GET keeps it shareable."
+          "text": "It drops outdated responses, and requiring the signed-in user's ID in the body guards the save."
         },
         {
           "optionId": "fesd-n09-b02-i115_same_site_only",
@@ -976,12 +976,12 @@
     "feedback": {
       "type": "choice_single",
       "reason": "A forged write and a concurrent edit are different problems. The CSRF token tells the server the user's app sent the comment, and the revision check, or a merge strategy, decides how the comment applies when another user changed the document at the same time.",
-      "details": "Intent is established by a token the server can verify, and concurrency by comparing revisions or merging operations. Authenticated connections and public revision numbers are not secrets, and blocking writes during collaboration removes the feature instead of handling the conflict.",
+      "details": "Intent is established by a token the server can verify, and concurrency by comparing revisions or merging operations. An authenticated connection does not show that the user chose this comment, arrival order does not protect the other author's edit, and a token's age says nothing about the document's version.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b02-i116_cors_only",
-          "text": "Overwriting with a local copy would discard the collaborator's edit; the CSRF token proves intent but does not resolve the revision conflict."
+          "text": "Arrival order says nothing about what each author saw, so a later write can silently discard the collaborator's edit."
         },
         {
           "kind": "wrong_option",
@@ -991,7 +991,7 @@
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b02-i116_samesite_only",
-          "text": "A session cookie identifies the signed-in user, not the document state, so it cannot detect that another collaborator changed the document in the meantime."
+          "text": "A CSRF token ties the request to a session, not to a document version, so its age cannot show whether someone else changed the content."
         }
       ]
     },
@@ -1001,7 +1001,7 @@
       "options": [
         {
           "optionId": "fesd-n09-b02-i116_cors_only",
-          "text": "Validate the CSRF token and overwrite the document with the comment author's latest local copy."
+          "text": "Validate the CSRF token, then let the write that arrives last replace the earlier one."
         },
         {
           "optionId": "fesd-n09-b02-i116_idempotency_only",
@@ -1013,7 +1013,7 @@
         },
         {
           "optionId": "fesd-n09-b02-i116_samesite_only",
-          "text": "Treat the session cookie as the check for concurrent edits, after validating the CSRF token."
+          "text": "Check the CSRF token and reject the write if it was issued before the latest edit."
         }
       ]
     },
@@ -1040,7 +1040,7 @@
     "feedback": {
       "type": "choice_single",
       "reason": "Signing needs two guarantees: the request came from the user's own session, which the CSRF token provides, and the signature covers exactly the revision the user reviewed and is allowed to sign. The server records that revision in the signature rather than picking whatever is current.",
-      "details": "A signature is meaningful only for specific content. The token proves the real page asked, while the explicit revision binding, checked against what the user may sign, keeps later edits out of the signed text. Password prompts and idempotency keys cover neither guarantee.",
+      "details": "A signature is meaningful only for specific content. The token proves the real page asked, while the explicit revision binding, checked against what the user may sign, keeps later edits out of the signed text. A re-entered password confirms the person but does not tie the signature to the reviewed revision, and an idempotency key provides neither guarantee.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -1104,17 +1104,17 @@
     "feedback": {
       "type": "choice_single",
       "reason": "Camera permission lets the page capture images on the device, the server never sees it, and it cannot authorize anything. The upload is a cookie-authenticated state change, so the server must require a session-bound CSRF token before accepting it.",
-      "details": "Transport security, device metadata and browser identity are properties of the connection or file, not of who initiated the request. The CSRF token is a server-issued value the real page can present, which separates a genuine upload from one forged by another site.",
+      "details": "Transport security, content type and CORS settings are properties of the request or connection that a forged submission can also satisfy, or that do not stop it from being sent. The CSRF token is a server-issued value the real page can present, which separates a genuine upload from one forged by another site.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b02-i118_samesite_only",
-          "text": "EXIF fields are written by the sender and can be edited or copied, so a forged upload can carry metadata that looks like a genuine capture."
+          "text": "A form on another site can also send multipart/form-data, so a forged upload passes this check."
         },
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b02-i118_cors_only",
-          "text": "The User-Agent header is sent by the user's own browser even for a forged cross-site request, so a hostile page does not change it and the check passes."
+          "text": "CORS controls whether another origin may read responses or send non-simple requests; a plain form post is still sent without a preflight."
         },
         {
           "kind": "wrong_option",
@@ -1129,15 +1129,15 @@
       "options": [
         {
           "optionId": "fesd-n09-b02-i118_correct_decision",
-          "text": "Validate a session-bound CSRF token on the upload endpoint, apart from camera permission."
+          "text": "Validate a session-bound CSRF token on the upload endpoint before accepting the image."
         },
         {
           "optionId": "fesd-n09-b02-i118_samesite_only",
-          "text": "Accept uploads whose EXIF metadata shows a capture from the device's own camera."
+          "text": "Require a multipart Content-Type on uploads, matching what the scanner page sends."
         },
         {
           "optionId": "fesd-n09-b02-i118_cors_only",
-          "text": "Check the user agent string for a mobile browser before accepting the image upload."
+          "text": "Disable credentialed CORS on the endpoint so other sites have no way to send the cookie."
         },
         {
           "optionId": "fesd-n09-b02-i118_idempotency_only",
@@ -1168,12 +1168,12 @@
     "feedback": {
       "type": "choice_single",
       "reason": "An expired token cannot authorize the mutation, so the server rejects it. The client keeps the user's input, obtains a new token from the current session, and lets the user submit again, so the new request carries fresh intent and passes normal authorization.",
-      "details": "Expiry exists to limit how long a token can be misused. The correct handling rejects the old value, preserves the user's work so nothing is lost, and obtains a fresh token before an explicit resubmission, rather than reviving expired credentials or silently repeating the request.",
+      "details": "Expiry exists to limit how long a token can be misused. The correct handling rejects the old value, preserves the user's work so nothing is lost, and obtains a fresh token before an explicit resubmission, rather than reviving expired credentials or applying a held request.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b02-i119_reuse_expired_token",
-          "text": "An automatic resend makes the user's submission look intended again without their confirmation, so a request that was rejected is turned into an accepted one."
+          "text": "The held request never carries the new token, so a forged cross-origin submission would be applied as soon as the real page fetched one."
         },
         {
           "kind": "wrong_option",
@@ -1193,7 +1193,7 @@
       "options": [
         {
           "optionId": "fesd-n09-b02-i119_reuse_expired_token",
-          "text": "Refresh the token in the background and automatically resend the rejected request with the new token attached."
+          "text": "Have the server hold the rejected request and apply it once the page fetches a new token."
         },
         {
           "optionId": "fesd-n09-b02-i119_silent_success",
@@ -1226,7 +1226,7 @@
     },
     "constraints": [
       "An untrusted origin can forge the request, and telemetry volume changes as the cohort grows.",
-      "Some older clients may not send the new token yet."
+      "Some older clients do not send the new token yet, so some rejected requests are expected."
     ],
     "difficulty": "foundational_boundary",
     "feedback": {
@@ -1247,7 +1247,7 @@
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b02-i120_disable_for_telemetry",
-          "text": "Enforcing everywhere at once removes the staged comparison and exposes every user to breakage from clients that do not send the token yet."
+          "text": "Enforcing everywhere at once removes the staged comparison and breaks older clients for all users before anyone has found which ones fail."
         }
       ]
     },
@@ -1269,7 +1269,7 @@
         },
         {
           "optionId": "fesd-n09-b02-i120_disable_for_telemetry",
-          "text": "Enforce tokens for the whole user base at once so cohort telemetry no longer varies."
+          "text": "Enforce tokens for the whole user base at once, so that older clients get updated sooner."
         }
       ]
     },
@@ -1296,12 +1296,12 @@
     "feedback": {
       "type": "choice_single",
       "reason": "SameSite rules compare registrable domains, so a hostile sibling host still gets the cookie attached to its requests. Request intent has to come from something the sibling cannot obtain: a token tied to the user's session and checked by the server.",
-      "details": "Same-site is a broader notion than same-origin. Cookie attributes, Fetch Metadata values and rate limits all treat the sibling as acceptable or leave it unaffected, whereas a session-bound token is a secret the sibling cannot read and therefore cannot attach to its forged requests.",
+      "details": "Same-site is a broader notion than same-origin. A parent-domain cookie comparison, the Domain attribute, a content-type rule and rate limits all leave the sibling able to send a request the server accepts, whereas a session-bound token is a secret the sibling cannot read and therefore cannot attach to its forged requests.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b02-i121_idempotency_only",
-          "text": "Requests from the sibling host report same-site too, so this check lets the hostile sibling through while treating it as trusted."
+          "text": "A sibling host can write a cookie for the parent domain, so it can choose the value and submit the same value in its forged body."
         },
         {
           "kind": "wrong_option",
@@ -1311,7 +1311,7 @@
         {
           "kind": "wrong_option",
           "targetId": "fesd-n09-b02-i121_cors_only",
-          "text": "Throttling limits volume but a single forged request still succeeds, and it gives no evidence that the signed-in user chose the action."
+          "text": "A plain HTML form on the sibling host sends a form-encoded body, so the forged request satisfies the rule."
         }
       ]
     },
@@ -1321,7 +1321,7 @@
       "options": [
         {
           "optionId": "fesd-n09-b02-i121_idempotency_only",
-          "text": "Add a Fetch Metadata check that accepts requests whose Sec-Fetch-Site is same-site."
+          "text": "Match a CSRF cookie set for the parent domain against the same value in the request body."
         },
         {
           "optionId": "fesd-n09-b02-i121_correct_decision",
@@ -1333,7 +1333,7 @@
         },
         {
           "optionId": "fesd-n09-b02-i121_cors_only",
-          "text": "Throttle state-changing requests per session to slow down forged submissions."
+          "text": "Require a form-encoded Content-Type and reject requests that arrive as JSON or text."
         }
       ]
     },

@@ -111,7 +111,7 @@ test("the P1 corrections make the decisive facts explicit and preserve negative 
   assert.equal(option(contractor, "B").text, "A cloud-only member user created in the Contoso tenant");
   assert.doesNotMatch(["A", "C", "D"].map((id) => option(contractor, id).text).join(" "), /;|that delegates|that introduces|rather than people/i);
   assert.match(contractor.feedback.reason, /created and owned in the Contoso directory/i);
-  assert.match(contractor.feedback.details.boundaryOrTradeoff, /who authenticates them/i);
+  assert.match(contractor.feedback.details.boundaryOrTradeoff, /relationship to the tenant/i);
   assert.match(contractor.feedback.details.errorCorrection, /home organization should remain the authority/i);
 
   const provider = question(governance, "AZ104-N02-B02.json", "003");

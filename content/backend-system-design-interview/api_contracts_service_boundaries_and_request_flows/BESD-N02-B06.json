@@ -587,7 +587,7 @@
       "options": [
         {
           "optionId": "audit_actor_versioned_evidence",
-          "text": "Require authenticated actor IDs for new writes; reject ambiguous legacy events without fabricating history."
+          "text": "Require authenticated actor IDs for new writes; keep unprovable legacy records as unknown actor."
         },
         {
           "optionId": "backfill_default_actor",
@@ -636,7 +636,7 @@
         {
           "kind": "wrong_option",
           "targetId": "default_revision_zero",
-          "text": "Assigning revision zero is unsafe, and accepting the event can overwrite current state; quarantine it instead."
+          "text": "A made-up revision of zero is not ordering evidence: the event is either dropped as stale or wrongly applied."
         },
         {
           "kind": "wrong_option",
@@ -660,19 +660,19 @@
         },
         {
           "optionId": "require_before_producers",
-          "text": "This rejects legacy traffic without first preserving it in a quarantine/replay path; it can lose updates during the overlap."
+          "text": "Reject revisionless events at once with a validation error, so that old producers have to upgrade."
         },
         {
           "optionId": "default_revision_zero",
-          "text": "Assigning revision zero is unsafe, and accepting the event can overwrite current state; quarantine it instead."
+          "text": "Give revisionless events a default revision of zero and apply them through the normal revision check."
         },
         {
           "optionId": "arrival_order_migration",
-          "text": "Arrival time is not source order, so a delayed old update can overwrite the latest shipment state."
+          "text": "Apply revisionless events in arrival order, treating the latest delivery received as the newest state."
         },
         {
           "optionId": "dedup_only",
-          "text": "Deduplication suppresses a repeated event ID but provides no ordering proof for a distinct revisionless event."
+          "text": "Deduplicate revisionless events by event ID and apply each distinct one to the current shipment state."
         }
       ]
     },
@@ -716,7 +716,7 @@
         {
           "kind": "wrong_option",
           "targetId": "operation_id_optional_unbound",
-          "text": "An unbound or changed operationId cannot identify the original billable intent; persist and compare request parameters before replay."
+          "text": "An ID generated at retry time cannot identify the original billable intent, so the provider may charge twice."
         }
       ]
     },
@@ -730,19 +730,19 @@
         },
         {
           "optionId": "new_id_each_legacy_retry",
-          "text": "A new job ID makes an ambiguous retry look like a new intent and can cause a second provider charge."
+          "text": "Create a new job ID for each legacy retry and call the provider again, as v1 callers expect."
         },
         {
           "optionId": "guess_intent_from_file",
-          "text": "File equality does not identify the requested operation; deduplicating by content can suppress a legitimate new extraction and still cannot resolve an unknown prior charge."
+          "text": "Match the retry to an earlier job by hashing the uploaded file, and call the provider if unmatched."
         },
         {
           "optionId": "require_v2_immediate",
-          "text": "An immediate global cutoff is not a measured migration; preserve non-billable status access and move callers to stable operation IDs on a bounded schedule."
+          "text": "Reject all v1 traffic at once, including status reads, until every single caller has moved to sending an operationId."
         },
         {
           "optionId": "operation_id_optional_unbound",
-          "text": "An unbound or changed operationId cannot identify the original billable intent; persist and compare request parameters before replay."
+          "text": "Assign each legacy retry a fresh server-generated operationId, then make the billable call under it."
         }
       ]
     },
@@ -923,7 +923,7 @@
         {
           "kind": "wrong_option",
           "targetId": "optional_no_default",
-          "text": "Without a documented absent-field default, a new reader cannot safely interpret old responses during rollout."
+          "text": "New readers would reject valid responses from old servers during rollout; an absent status must map to the old result."
         }
       ]
     },
@@ -937,19 +937,19 @@
         },
         {
           "optionId": "empty_means_all",
-          "text": "A shared empty response erases the existing difference between 404 confirmed absence and 503 temporary failure, and still hides projection staleness."
+          "text": "Return one shared empty response for missing, unavailable and stale assets to simplify clients."
         },
         {
           "optionId": "replace_with_new_enum",
-          "text": "Replacing established responses immediately can break old readers and changes the known 404/503 wire meanings."
+          "text": "Replace the 404 and 503 responses at once with one 200 response that carries a new status enum."
         },
         {
           "optionId": "stale_as_missing",
-          "text": "Treating stale projection as confirmed absence misleads clients and changes the meaning of the existing 404."
+          "text": "Return 404 whenever the projection is stale, and keep 503 for a source that is unavailable."
         },
         {
           "optionId": "optional_no_default",
-          "text": "Without a documented absent-field default, a new reader cannot safely interpret old responses during rollout."
+          "text": "Add stale and as-of fields to successful results and make new readers reject records without them."
         }
       ]
     },

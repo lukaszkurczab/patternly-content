@@ -26,30 +26,30 @@
         {
           "optionId": "A",
           "approachId": "scan-word-ranges-from-end",
-          "text": "Allocate a character buffer with n slots. Scan the original from right to left, skipping spaces and locating each word’s start and end. Copy each discovered word left to right into the next buffer positions, adding one space between words. Copy the used buffer prefix to the returned string.",
+          "text": "Scan the original from right to left, skipping spaces to find each word’s ends; copy each word left to right into an n-slot buffer, one space between words, and return the used prefix as a string.",
           "grade": "correct",
           "feedback": "Words are discovered in reverse order but their characters are copied forward. Skipping separators and adding one output separator normalizes spacing."
         },
         {
           "optionId": "B",
           "approachId": "copy-then-scan-ranges",
-          "text": "Copy announcement into a helper character array, then use the same right-to-left word-range scan to fill a separate n-slot buffer and copy its used prefix to the returned string.",
+          "text": "Copy announcement into a helper character array, scan that copy right to left to write the words with single spaces into a separate n-slot buffer, then return its used prefix.",
           "grade": "partial",
-          "feedback": "This preserves all words and spacing rules, but the entire input copy is unnecessary because the original supports indexed reads."
+          "feedback": "The output is correct, but the original already supports indexed reads, so duplicating all n characters first adds storage with no benefit."
         },
         {
           "optionId": "C",
           "approachId": "reverse-all-characters",
-          "text": "Reverse all input characters and remove extra spaces, leaving the reversed characters within each word unchanged.",
+          "text": "Copy the input into an n-slot character buffer, reverse that whole buffer, then reverse each run of letters in place, and return the buffer’s contents as a string.",
           "grade": "incorrect",
-          "feedback": "The order of characters inside words must stay intact. \"open now\" would become \"won nepo\", not \"now open\"."
+          "feedback": "Two reversals restore the letter order but keep the space runs, merely mirrored. For \" a  b\" the buffer ends as \"b  a \" instead of \"b a\"."
         },
         {
           "optionId": "D",
           "approachId": "keep-original-word-order",
-          "text": "Scan from left to right, outputting each word and one space between consecutive words.",
+          "text": "Scan from right to left; on reaching a space after a run of letters, copy that word forward into an n-slot buffer, one space between words, then return the used prefix.",
           "grade": "incorrect",
-          "feedback": "This normalizes spacing but fails to reverse words. \"doors close\" must become \"close doors\", not \"doors close\"."
+          "feedback": "A word starting at index 0 has no space before it, so it is never copied. For \"doors close now\" the result is \"now close\", losing \"doors\"."
         }
       ]
     },
@@ -61,11 +61,11 @@
       "reason": "Move backward to find the next word, but copy that word's characters forward.",
       "details": [
         "Use a sized buffer. Move backward over spaces and then over each word to locate its boundaries. Copy that word forward into the buffer, separating output words with one space. Copy the occupied prefix into the returned flat string.",
-        "Move backward to find the next word, but copy that word's characters forward. Reversing the entire character stream would reverse letters inside words too. Separator normalization happens while writing, and an all-space input still requires scanning and the specified buffer allocation.",
-        "“Allocate a character buffer with n slots. Scan the original from right to left, skipping spaces and locating each word’s start and end. Copy each discovered word left to right into the next buffer positions, adding one space between words. Copy the used buffer prefix to the returned string.”: Words are discovered in reverse order but their characters are copied forward. Skipping separators and adding one output separator normalizes spacing.",
-        "“Copy announcement into a helper character array, then use the same right-to-left word-range scan to fill a separate n-slot buffer and copy its used prefix to the returned string.”: This preserves all words and spacing rules, but the entire input copy is unnecessary because the original supports indexed reads.",
-        "“Reverse all input characters and remove extra spaces, leaving the reversed characters within each word unchanged.”: The order of characters inside words must stay intact. \"open now\" would become \"won nepo\", not \"now open\".",
-        "“Scan from left to right, outputting each word and one space between consecutive words.”: This normalizes spacing but fails to reverse words. \"doors close\" must become \"close doors\", not \"doors close\"."
+        "Move backward to find the next word, but copy that word's characters forward. A word beginning at index 0 is bounded by the string edge rather than a space and must be emitted too. Separator normalization happens while writing, and an all-space input still requires scanning and the specified buffer allocation.",
+        "“Scan the original from right to left, skipping spaces to find each word’s ends; copy each word left to right into an n-slot buffer, one space between words, and return the used prefix as a string.”: Words are discovered in reverse order but their characters are copied forward. Skipping separators and adding one output separator normalizes spacing.",
+        "“Copy announcement into a helper character array, scan that copy right to left to write the words with single spaces into a separate n-slot buffer, then return its used prefix.”: The output is correct, but the original already supports indexed reads, so duplicating all n characters first adds storage with no benefit.",
+        "“Copy the input into an n-slot character buffer, reverse that whole buffer, then reverse each run of letters in place, and return the buffer’s contents as a string.”: Two reversals restore the letter order but keep the space runs, merely mirrored. For \" a  b\" the buffer ends as \"b  a \" instead of \"b a\".",
+        "“Scan from right to left; on reaching a space after a run of letters, copy that word forward into an n-slot buffer, one space between words, then return the used prefix.”: A word starting at index 0 has no space before it, so it is never copied. For \"doors close now\" the result is \"now close\", losing \"doors\"."
       ]
     }
   },
@@ -90,7 +90,7 @@
         },
         {
           "optionId": "B",
-          "text": "O(n + 1) time, O(1) auxiliary space."
+          "text": "O(n + 1) time, O(L + 1) auxiliary space."
         },
         {
           "optionId": "C",
@@ -98,7 +98,7 @@
         },
         {
           "optionId": "D",
-          "text": "O(1) time, O(1) auxiliary space."
+          "text": "O((n + 1) log (n + 1)) time, O(n + 1) auxiliary space."
         }
       ]
     },
@@ -112,9 +112,9 @@
       "details": [
         "Backward boundary discovery visits each original character at most once, and forward copying visits each output character once. Allocating n slots and copying the occupied prefix remain linear. The separate n-slot construction buffer is auxiliary storage.",
         "The option “O(n + 1) time, O(n + 1) auxiliary space.”: The two directions have linear total work and one separate buffer.",
-        "The option “O(n + 1) time, O(1) auxiliary space.”: Excluding the returned string does not exclude its copied construction buffer.",
+        "The option “O(n + 1) time, O(L + 1) auxiliary space.”: The construction buffer has n slots even when the output is much shorter.",
         "The option “O((n + 1)²) time, O(n + 1) auxiliary space.”: Locating and copying disjoint words does not repeatedly rebuild previous output.",
-        "The option “O(1) time, O(1) auxiliary space.”: Even an all-space input must be scanned and the specified buffer allocated."
+        "The option “O((n + 1) log (n + 1)) time, O(n + 1) auxiliary space.”: Reversing the word order needs no sorting or repeated halving, so the work stays linear."
       ]
     }
   },

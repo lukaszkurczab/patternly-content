@@ -36,16 +36,16 @@
         {
           "optionId": "C",
           "approachId": "exclusive-nested-call-duration-wrong",
-          "text": "Charge elapsed time to every active ID.",
+          "text": "Keep a stack of open calls with start times and child totals. On END, credit the call with its span minus its child total, then add that credited amount to its parent's child total.",
           "grade": "incorrect",
-          "feedback": "Charging every active frame double-counts nested intervals; example would give ID 0 duration 8."
+          "feedback": "The parent must subtract the child's whole span, not just the child's exclusive part. With ID 0 on [0,10), ID 1 on [1,9) and ID 2 on [2,8), ID 0 gets 10−2=8 instead of 2."
         },
         {
           "optionId": "D",
           "approachId": "exclusive-nested-call-duration-bruteforce",
-          "text": "For each ID, add every END timestamp and subtract every START timestamp, without excluding child calls.",
+          "text": "Store the previous timestamp. On each START or END, charge the time elapsed from it to the ID named in that event, then replace the stored value with the event's timestamp.",
           "grade": "incorrect",
-          "feedback": "In the example, this credits ID 0 with the full 8-unit interval, but its exclusive total is 4 because ID 1 owns the middle interval."
+          "feedback": "Time before a START belongs to the call already running, not to the one beginning. In the example this gives [2,6] instead of [4,4]."
         }
       ]
     },
@@ -54,14 +54,14 @@
     },
     "feedback": {
       "type": "approach_choice",
-      "reason": "When ID 1 runs from 3 to 7, ID 0 is suspended and receives none of those four time units.",
+      "reason": "Both old distractors carried failure markers, and the key stood out by length.",
       "details": [
         "Keep active IDs in a stack and previous timestamp. Charge the elapsed interval to the top active ID; push on START and pop on END, then advance previous timestamp.",
-        "Charge an elapsed interval to the top active call, then apply the event's stack transition and timestamp convention. An outer call's full wall interval includes nested work, so charging it all again would double-count child execution.",
+        "An interval between consecutive events belongs to the call on top of the stack before the new event is applied. A parent is suspended while a child runs and receives time again once that child is popped.",
         "“Keep active IDs in a stack and previous timestamp. Charge the elapsed interval to the top active ID; push on START and pop on END, then advance previous timestamp.”: When ID 1 runs from 3 to 7, ID 0 is suspended and receives none of those four time units.",
         "“For each interval, scan all active frames and find the innermost one before charging.”: The frame scan can find the right owner, but revisits nested frames for every event.",
-        "“Charge elapsed time to every active ID.”: Charging every active frame double-counts nested intervals; example would give ID 0 duration 8.",
-        "“For each ID, add every END timestamp and subtract every START timestamp, without excluding child calls.”: In the example, this credits ID 0 with the full 8-unit interval, but its exclusive total is 4 because ID 1 owns the middle interval."
+        "“Keep a stack of open calls with start times and child totals. On END, credit the call with its span minus its child total, then add that credited amount to its parent's child total.”: The parent must subtract the child's whole span, not just the child's exclusive part. With ID 0 on [0,10), ID 1 on [1,9) and ID 2 on [2,8), ID 0 gets 10−2=8 instead of 2.",
+        "“Store the previous timestamp. On each START or END, charge the time elapsed from it to the ID named in that event, then replace the stored value with the event's timestamp.”: Time before a START belongs to the call already running, not to the one beginning. In the example this gives [2,6] instead of [4,4]."
       ]
     }
   },
@@ -95,7 +95,7 @@
         },
         {
           "optionId": "logarithmic-linear",
-          "text": "O(log n) time, O(n) auxiliary space"
+          "text": "O(n log n) time, O(n) auxiliary space"
         }
       ]
     },
@@ -105,14 +105,14 @@
     },
     "feedback": {
       "type": "choice_single",
-      "reason": "One event scan and the active-call stack account for work and storage.",
+      "reason": "Logarithmic time for reading n events was rejectable without knowing the method.",
       "details": [
         "Each of n events charges one interval to the active top and performs at most one push or pop. Initialization of f<=n output entries costs at most linear time. A deeply nested valid trace retains a linear number of active frames. Output is excluded from auxiliary space; the active stack counts.",
         "Time: O(n).",
         "Auxiliary space: O(n).",
         "“O(n) time, O(1) auxiliary space”: A trace of deeply nested calls retains a linear chain of active call IDs even though accumulated per-function times are output.",
         "“O(n²) time, O(n) auxiliary space”: Each timestamp interval is charged once to the current top; nested call bodies are not rescanned for their parents.",
-        "“O(log n) time, O(n) auxiliary space”: The final END timestamp can change exclusive duration, so the entire event trace may need inspection."
+        "“O(n log n) time, O(n) auxiliary space”: Events already arrive in timestamp order, and each does one charge plus at most one push or pop. No sort or ordered lookup adds a logarithmic factor."
       ],
       "messages": [
         {
@@ -128,7 +128,7 @@
         {
           "kind": "wrong_option",
           "targetId": "logarithmic-linear",
-          "text": "The final END timestamp can change exclusive duration, so the entire event trace may need inspection."
+          "text": "Events already arrive in timestamp order, and each does one charge plus at most one push or pop. No sort or ordered lookup adds a logarithmic factor."
         }
       ]
     }

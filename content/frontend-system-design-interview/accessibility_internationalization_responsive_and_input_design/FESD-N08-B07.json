@@ -18,12 +18,12 @@
     "difficulty": "foundational",
     "feedback": {
       "type": "decision_matrix",
-      "reason": "An amount has to be shown with the locale's number and currency conventions while keeping what the provider quoted, and a carrier name of unknown direction needs its own isolation. Using each provider country's conventions, converting the amount or setting one direction on the whole region leaves either the price or the route data misread.",
+      "reason": "An amount has to be shown with the locale's number and currency conventions while keeping what the provider quoted, and a carrier name of unknown direction needs its own isolation. Choosing the number locale from the currency, labeling amounts with the locale's currency or setting one direction on the whole region leaves either the price or the route data misread.",
       "details": {
         "mechanismOrProperty": "Currency placement and separators vary by locale, and a per-name isolate keeps mixed-script text from reordering the neighboring route data.",
         "scenarioApplication": "The traveler sees one quote in euros and another in dollars, each formatted for the locale, next to a carrier name in Arabic that does not disturb the route labels.",
         "boundaryOrTradeoff": "Formatting changes only presentation, so the provider's numeric amount and currency stay as quoted, and the isolate stays local to the carrier name.",
-        "errorCorrection": "Provider-country formatting ignores the traveler's locale, a conversion has no rate to use, and one direction for the region, or the first name's direction, does not contain a name of unknown direction.",
+        "errorCorrection": "A locale picked from the currency ignores the traveler's locale, the locale's default currency mislabels other quotes, and one direction for the region, or the first name's direction, does not contain a name of unknown direction.",
         "transfer": "If a provider quotes in a currency other than the traveler's locale default, keep the quote currency and format the amount unambiguously."
       },
       "messages": [
@@ -35,7 +35,7 @@
         {
           "kind": "wrong_value",
           "targetId": "price_format|translated_digits_only",
-          "text": "With no exchange rate in the results, converted figures would not be the amounts that the providers offered."
+          "text": "The locale's default currency is not the quote's currency, so without a conversion the amount would carry the wrong symbol."
         },
         {
           "kind": "omitted_dimension",
@@ -72,7 +72,7 @@
           "values": [
             {
               "valueId": "fixed_symbol",
-              "text": "Format each amount with the provider's home-country number conventions and the quote's currency."
+              "text": "Pick the number locale from each quote's currency, such as de-DE for euros."
             },
             {
               "valueId": "locale_currency",
@@ -80,7 +80,7 @@
             },
             {
               "valueId": "translated_digits_only",
-              "text": "Localize the digits and separators, then convert quotes into the traveler's currency to compare them."
+              "text": "Format each amount with the locale's conventions and the locale's default currency."
             }
           ]
         },
@@ -687,19 +687,19 @@
         "mechanismOrProperty": "Keep the position in media ticks, apply locale number patterns and a localized unit at render time, and isolate the title so its direction cannot reorder the time or controls.",
         "scenarioApplication": "The producer saves a marker, switches the interface to Arabic, and sees the duration in local digits and unit while the marker sits at the same tick.",
         "boundaryOrTradeoff": "Changing locale may change digits, separators and the unit form, but never the canonical coordinate, and the title direction stays separate from the duration and controls.",
-        "errorCorrection": "Rounded seconds move the marker, and a localized timecode string is display text that may not read back under another locale.",
+        "errorCorrection": "Float seconds and display frames cannot hold every tick value, so either can move the marker.",
         "transfer": "If the producer switches the title language for the same marker, keep the canonical coordinate and re-render the duration and title boundaries for the new locale."
       },
       "messages": [
         {
           "kind": "wrong_value",
           "targetId": "duration_format|raw_seconds",
-          "text": "Rounding the position to seconds discards the tick precision, so the marker can move on the timeline after it is saved."
+          "text": "A 32-bit float in seconds cannot hold every tick of a long track exactly, so the marker can shift after it is saved."
         },
         {
           "kind": "wrong_value",
           "targetId": "duration_format|fixed_decimal",
-          "text": "A localized timecode is display text, so reading it back under another locale can give a different position or fail to parse."
+          "text": "A frame number at the display rate is much coarser than audio ticks, so saving snaps the marker to another position."
         },
         {
           "kind": "omitted_dimension",
@@ -736,7 +736,7 @@
           "values": [
             {
               "valueId": "raw_seconds",
-              "text": "Format the value and unit for display, and store the marker position as rounded seconds."
+              "text": "Format the value and unit for display, and store the position as seconds in a 32-bit float."
             },
             {
               "valueId": "locale_numbers",
@@ -744,7 +744,7 @@
             },
             {
               "valueId": "fixed_decimal",
-              "text": "Format the value and unit for display, and store the position as a localized timecode string."
+              "text": "Format the value and unit for display, and store the position as a frame number at the display rate."
             }
           ]
         },
@@ -1309,19 +1309,19 @@
         "mechanismOrProperty": "Revision and paragraph identifiers preserve the anchor, while localized counts and isolated reviewer names stay display-only values.",
         "scenarioApplication": "The reviewer comments in English, the editor switches to Arabic, and the comment still points at the same paragraph in the same revision with its counts reformatted.",
         "boundaryOrTradeoff": "The active revision and comment anchors have to remain attributable even when the visible text is translated.",
-        "errorCorrection": "Quoted text and per-translation IDs do not survive a locale change, and a direction set on the whole comment does not isolate the name.",
+        "errorCorrection": "Character offsets do not survive a change of text, a forced left-to-right name has the wrong direction for Arabic, and a direction set on the whole comment does not isolate the name.",
         "transfer": "If the paragraph is translated, map the comment through the same revision anchor and re-render the isolated name and count."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "text_anchor",
-          "text": "The quoted wording exists in one language, so after a locale change the quote no longer matches the paragraph that is shown."
+          "text": "Offsets count characters of one text, so after editing or translation they land on different words or past the paragraph's end."
         },
         {
           "kind": "wrong_option",
           "targetId": "count_identity",
-          "text": "A separate set of IDs for each translation gives the same comment a different target in every locale."
+          "text": "Forcing left to right gives an Arabic name the wrong base direction, so its punctuation can be misplaced; isolate it with automatic direction."
         },
         {
           "kind": "wrong_option",
@@ -1336,7 +1336,7 @@
       "options": [
         {
           "optionId": "text_anchor",
-          "text": "Anchor comments to a revision ID and the quoted paragraph text, and isolate reviewer names."
+          "text": "Anchor comments to a revision ID and character offsets, and isolate reviewer names."
         },
         {
           "optionId": "stable_anchor_isolated_name",
@@ -1344,7 +1344,7 @@
         },
         {
           "optionId": "count_identity",
-          "text": "Give each translation its own revision and paragraph IDs as anchors, and isolate names."
+          "text": "Anchor comments to revision and paragraph IDs, and force each reviewer name left to right."
         },
         {
           "optionId": "whole_editor_dir",
@@ -1636,24 +1636,24 @@
     "difficulty": "foundational_boundary",
     "feedback": {
       "type": "choice_single",
-      "reason": "The audit trail depends on identifiers that do not change with translation, so events and rollback refer to stable experiment and cohort IDs while labels and counts are rendered per locale. Joining by names, locale-dependent IDs or release IDs breaks the correlation.",
+      "reason": "The audit trail depends on identifiers that do not change with translation, so events and rollback refer to stable experiment and cohort IDs while labels and counts are rendered per locale. Joining by timestamps, session IDs or release IDs breaks the correlation.",
       "details": {
         "mechanismOrProperty": "Stable experiment and cohort IDs correlate assignment, exposure and rollback, and locale formatting changes only console labels and counts.",
         "scenarioApplication": "The console moves to Arabic during a rollout; the labels and counts reformat while events for the same cohort keep linking to the same IDs.",
         "boundaryOrTradeoff": "Assignment, exposure, rollback and telemetry must stay correlated across the locale change, because the labels are display text.",
-        "errorCorrection": "A name is not a stable identifier, a locale does not belong in a cohort ID, and a deployment ID does not say which experiment was rolled back.",
+        "errorCorrection": "Timestamps and session IDs do not say which experiment and variant an event belongs to, and a deployment ID does not say which experiment was rolled back.",
         "transfer": "If the console locale changes during rollout, preserve cohort and exposure IDs and update only labels and count formatting."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "localized_ids",
-          "text": "A name can be renamed or translated and variant names repeat across experiments, so events may join to the wrong cohort."
+          "text": "Several experiments can change at similar times, so joining by timestamp guesses which experiment and cohort an event belongs to."
         },
         {
           "kind": "wrong_option",
           "targetId": "locale_cohort",
-          "text": "A locale inside the cohort ID gives one cohort a new identity after the switch, so earlier and later events no longer match."
+          "text": "A session ID says who saw something, not which experiment and variant it was, and one user gets new session IDs mid-rollout."
         },
         {
           "kind": "wrong_option",
@@ -1668,7 +1668,7 @@
       "options": [
         {
           "optionId": "localized_ids",
-          "text": "Key assignment, exposure and rollback by experiment name and variant, and localize console labels and counts."
+          "text": "Keep experiment IDs for assignment, match exposure and rollback to them by timestamp, and localize labels."
         },
         {
           "optionId": "stable_experiment_identity",
@@ -1676,7 +1676,7 @@
         },
         {
           "optionId": "locale_cohort",
-          "text": "Keep stable experiment IDs, and add the console locale to each cohort ID for audit."
+          "text": "Keep stable experiment IDs for assignment, key exposure by session ID, and localize labels and counts."
         },
         {
           "optionId": "label_only",

@@ -151,7 +151,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "report_stream_single_value",
-      "feedbackNeedle": "The requested result is one bounded response and no subscription is required; a long-lived stream adds lifecycle without useful interaction semantics."
+      "feedbackNeedle": "The caller needs one bounded final value; four partial messages leave the client to add them and to handle a stream that ends early."
     },
     {
       "optionId": "telemetry_unary_per_event",
@@ -299,7 +299,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "timestamp_only_jobs",
-      "feedbackNeedle": "Timestamp ties can skip jobs or cause the same job to recur on later pages."
+      "feedbackNeedle": "Several jobs can share a timestamp, so a cursor holding just the time skips some of them or repeats them on the next page."
     },
     {
       "optionId": "latest_policy_each_page",
@@ -369,7 +369,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "reinterpret_old_bytes",
-      "feedbackNeedle": "Old readers would misread units, and the archived v1 artifact would no longer preserve its original meaning."
+      "feedbackNeedle": "A units field does not restore the original row grouping, and v1 readers that receive v2 output under an old ID would misread the export."
     },
     {
       "optionId": "reuse_total_field",

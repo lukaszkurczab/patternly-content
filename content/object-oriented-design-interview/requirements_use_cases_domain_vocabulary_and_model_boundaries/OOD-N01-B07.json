@@ -16,7 +16,7 @@
       "options": [
         {
           "optionId": "controller_scans_seats",
-          "text": "Have TicketController scan records and choose seats before calling the use case."
+          "text": "Ask the venue SeatMap for adjacent seats that fit the party size."
         },
         {
           "optionId": "query_seat_inventory",
@@ -24,11 +24,11 @@
         },
         {
           "optionId": "buyer_supplies_ids",
-          "text": "Ask the buyer for internal seat IDs without showing current availability."
+          "text": "Ask SeatInventory for its full seat records and work out which are free."
         },
         {
           "optionId": "repository_reserves",
-          "text": "Let the repository choose seats during the initial request load."
+          "text": "Report a pending hold to TicketController, then look for matching seats in SeatInventory."
         }
       ]
     },
@@ -42,7 +42,7 @@
       "details": {
         "mechanismOrProperty": "A sequence trace distinguishes the request's known inputs from the next unresolved value and follows the responsibility assigned to that value's participant.",
         "scenarioApplication": "The use case sends section and party size to SeatInventory and receives candidate seat IDs for the next step.",
-        "errorCorrection": "The closest competing response is ‘Have TicketController scan records and choose seats before calling the use case.’ because it uses a real participant in the trace; The controller has only section and party size in this trace; SeatInventory owns the current candidate set.",
+        "errorCorrection": "Pulling all seat records into the use case uses the right participant in the wrong way: SeatInventory owns the availability facts, so it should answer with the candidates.",
         "boundaryOrTradeoff": "This selection follows only the stated participant contract; it does not infer an unstated consistency, atomicity, timing, or delivery guarantee. If the controller already held an authoritative current inventory snapshot, a separate lookup could be unnecessary.",
         "transfer": "When a request has selection criteria but not current availability, send those criteria to the inventory source before choosing or reserving."
       },
@@ -50,17 +50,17 @@
         {
           "kind": "wrong_option",
           "targetId": "controller_scans_seats",
-          "text": "The controller has only section and party size in this trace; SeatInventory owns the current candidate set."
+          "text": "A seat map knows the layout, not what is free now. The trace gives current availability to SeatInventory."
         },
         {
           "kind": "wrong_option",
           "targetId": "buyer_supplies_ids",
-          "text": "The buyer cannot select internal seat IDs that the inventory query has not returned."
+          "text": "SeatInventory holds the availability facts and can answer the query. Pulling its records out moves that knowledge into the use case."
         },
         {
           "kind": "wrong_option",
           "targetId": "repository_reserves",
-          "text": "A request load is not a seat search or a reservation decision; the use case still needs candidates."
+          "text": "Nothing is held yet. Reporting a hold before any seat is found can promise the buyer something that does not exist."
         }
       ]
     }
@@ -86,7 +86,7 @@
         },
         {
           "optionId": "loan_policy_calculates",
-          "text": "Ask LoanPolicy to calculate a window because it was already called."
+          "text": "Ask LoanPolicy to derive a window from the loan result it just returned."
         },
         {
           "optionId": "calendar_windows",
@@ -152,11 +152,11 @@
         },
         {
           "optionId": "technician_decides",
-          "text": "Send the serial to a technician and ask them to decide warranty coverage."
+          "text": "Ask WarrantyLedger for the purchase record and judge coverage in RepairIntakeUseCase."
         },
         {
           "optionId": "schedule_first",
-          "text": "Reserve the first technician slot and check coverage after booking."
+          "text": "Check a fault catalogue for whether this type of fault is under warranty."
         },
         {
           "optionId": "check_coverage",
@@ -187,12 +187,12 @@
         {
           "kind": "wrong_option",
           "targetId": "technician_decides",
-          "text": "The service contract requires coverage before scheduling; a technician is not the stated coverage authority."
+          "text": "WarrantyLedger owns coverage, so it should answer the question. Judging it in the use case copies coverage rules out of their owner."
         },
         {
           "kind": "wrong_option",
           "targetId": "schedule_first",
-          "text": "This violates the explicit contract that coverage is shown before any appointment is offered."
+          "text": "Standard terms say which kinds of fault can be covered, not whether this purchase still is. The serial has to be checked with the ledger."
         }
       ]
     }
@@ -218,15 +218,15 @@
         },
         {
           "optionId": "booking_repository_selects",
-          "text": "Have BookingRepository select a room because it loaded the booking."
+          "text": "Ask BookingRepository for a room that suits the booking it has just loaded."
         },
         {
           "optionId": "guest_names_room",
-          "text": "Ask the guest to name a room before showing ready rooms."
+          "text": "Ask the Booking object to pick a room of its own type from the hotel’s room list."
         },
         {
           "optionId": "housekeeping_reloads_booking",
-          "text": "Ask housekeeping to reload the booking and decide the match."
+          "text": "Ask RoomAssignment for the next ready room, then change the booked type to fit it."
         }
       ]
     },
@@ -240,7 +240,7 @@
       "details": {
         "mechanismOrProperty": "A message order should reflect data dependencies: load the booking, discover a candidate, then continue with the resulting value.",
         "scenarioApplication": "The loaded reservation's room type becomes input to RoomAssignment; the guest sees only its returned ready candidates.",
-        "errorCorrection": "The closest competing response is ‘Have BookingRepository select a room because it loaded the booking.’ because it uses a real participant in the trace; BookingRepository already returned the reservation; the prompt assigns room readiness/matching to RoomAssignment.",
+        "errorCorrection": "The closest competing response asks BookingRepository for a room because it already holds the booking, but it has done its part by returning the reservation; room readiness and matching belong to RoomAssignment.",
         "boundaryOrTradeoff": "This selection follows only the stated participant contract; it does not infer an unstated consistency, atomicity, timing, or delivery guarantee. If the booking already contained a prevalidated room assignment, another candidate lookup would be redundant.",
         "transfer": "Avoid repeating a completed booking lookup; pass its relevant room-type output to the participant that owns readiness."
       },
@@ -248,17 +248,17 @@
         {
           "kind": "wrong_option",
           "targetId": "booking_repository_selects",
-          "text": "BookingRepository already returned the reservation; the prompt assigns room readiness/matching to RoomAssignment."
+          "text": "The repository has done its job by returning the booking. Readiness and matching belong to RoomAssignment."
         },
         {
           "kind": "wrong_option",
           "targetId": "guest_names_room",
-          "text": "The guest cannot choose a ready room before the system has produced matching candidates."
+          "text": "The booking knows the room type it needs, not which rooms are ready now."
         },
         {
           "kind": "wrong_option",
           "targetId": "housekeeping_reloads_booking",
-          "text": "Housekeeping supplies readiness; it is not the booking lookup or room-match participant in this trace."
+          "text": "The booked type is the criterion for the search. Rewriting it to suit whichever room is ready changes what the guest reserved."
         }
       ]
     }
@@ -280,7 +280,7 @@
       "options": [
         {
           "optionId": "raw_layout_to_renderer",
-          "text": "Pass the original unfiltered layout to MapRenderer and ask it to infer accessibility rules."
+          "text": "Send MapRenderer the original layout with a list of the items to hide while drawing."
         },
         {
           "optionId": "filtered_layout_to_renderer",
@@ -288,11 +288,11 @@
         },
         {
           "optionId": "rules_to_renderer",
-          "text": "Pass the rule definitions to MapRenderer and skip the filtered layout result."
+          "text": "Send the filtered layout to AccessibilityRules again so it can confirm it before drawing."
         },
         {
           "optionId": "layout_to_repository",
-          "text": "Pass the filtered layout back to the layout repository and ask it to render the image."
+          "text": "Send MapRenderer a reference to AccessibilityRules so it can fetch the layout it needs."
         }
       ]
     },
@@ -306,25 +306,25 @@
       "details": {
         "mechanismOrProperty": "In a sequence trace, pass a collaborator output to the next participant that consumes that output; do not repeat a completed policy step.",
         "scenarioApplication": "The use case forwards AccessibilityRules' filtered layout to MapRenderer, which turns that output into the image.",
-        "errorCorrection": "The closest competing response is ‘Pass the original unfiltered layout to MapRenderer and ask it to infer accessibility rules.’ because it uses a real participant in the trace; This drops the filtered result already returned by AccessibilityRules and asks the renderer to invent policy.",
-        "boundaryOrTradeoff": "This selection follows only the stated participant contract; it does not infer an unstated consistency, atomicity, timing, or delivery guarantee. If MapRenderer were explicitly the accessibility policy owner, it could return the filtered layout itself.",
+        "errorCorrection": "Handing the renderer the original layout plus what to remove would split one accessibility decision across two participants.",
+        "boundaryOrTradeoff": "If MapRenderer were explicitly the accessibility policy owner, it could produce the filtered layout itself.",
         "transfer": "Route each collaborator's output to the next consumer that needs that specific form; do not ask rendering to redo policy."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "raw_layout_to_renderer",
-          "text": "This drops the filtered result already returned by AccessibilityRules and asks the renderer to invent policy."
+          "text": "That makes MapRenderer reapply the accessibility decision from a list, although AccessibilityRules has already returned the finished layout."
         },
         {
           "kind": "wrong_option",
           "targetId": "rules_to_renderer",
-          "text": "The renderer consumes a selected layout, not the rule definitions; AccessibilityRules already applied them."
+          "text": "The filtered layout is AccessibilityRules' own answer; asking it to confirm the same value adds a call that decides nothing."
         },
         {
           "kind": "wrong_option",
           "targetId": "layout_to_repository",
-          "text": "The repository stores layout data; MapRenderer owns image creation from the filtered result."
+          "text": "MapRenderer converts a layout it is given. Having it call back for one couples rendering to the rules participant."
         }
       ]
     }
@@ -346,11 +346,11 @@
       "options": [
         {
           "optionId": "gateway_sets_amount",
-          "text": "Let PaymentGateway choose the amount while charging."
+          "text": "Tell the loaded plan to renew and charge itself."
         },
         {
           "optionId": "receipt_prices",
-          "text": "Ask ReceiptWriter to calculate the amount it will record."
+          "text": "Send the plan and billing method to PaymentGateway."
         },
         {
           "optionId": "calculate_renewal",
@@ -358,7 +358,7 @@
         },
         {
           "optionId": "screen_submits_price",
-          "text": "Use the plan price displayed in the screen as the charge amount."
+          "text": "Charge the plan's list price through PaymentGateway."
         }
       ]
     },
@@ -372,25 +372,25 @@
       "details": {
         "mechanismOrProperty": "The participant that defines a calculation supplies its result before the external effect uses that amount.",
         "scenarioApplication": "RenewalPolicy returns a plan-specific amount; the use case supplies that amount to PaymentGateway before recording a receipt.",
-        "errorCorrection": "The closest competing response is ‘Let PaymentGateway choose the amount while charging.’ because it uses a real participant in the trace; PaymentGateway performs the charge for a supplied amount; the prompt gives pricing to RenewalPolicy.",
-        "boundaryOrTradeoff": "This selection follows only the stated participant contract; it does not infer an unstated consistency, atomicity, timing, or delivery guarantee. If the gateway contract supplied the authoritative tariff quote, that quote could become the next input.",
+        "errorCorrection": "Reading a price off the loaded plan can look sufficient, but the trace assigns the amount to RenewalPolicy, which may apply more than the list price.",
+        "boundaryOrTradeoff": "If the gateway contract supplied the authoritative tariff quote, that quote could become the next input instead.",
         "transfer": "A side effect that needs a calculated value follows the policy call and uses its returned amount."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "gateway_sets_amount",
-          "text": "PaymentGateway performs the charge for a supplied amount; the prompt gives pricing to RenewalPolicy."
+          "text": "RenewalUseCase is the coordinator here. Having the plan run the charge hides the workflow inside a data object."
         },
         {
           "kind": "wrong_option",
           "targetId": "receipt_prices",
-          "text": "ReceiptWriter records the charge result and does not calculate a plan's renewal amount."
+          "text": "The gateway charges a given amount; no amount has been computed yet, so it has nothing to charge."
         },
         {
           "kind": "wrong_option",
           "targetId": "screen_submits_price",
-          "text": "A displayed plan value is not the versioned policy result assigned to RenewalPolicy."
+          "text": "The list price may be an input to the policy; it is not the computed renewal amount."
         }
       ]
     }
@@ -416,7 +416,7 @@
         },
         {
           "optionId": "consent_selects",
-          "text": "Ask the consent record to choose a clinic because it was loaded first."
+          "text": "Ask the consent result to select a destination clinic for the referral draft."
         },
         {
           "optionId": "navigator_guesses",
@@ -482,15 +482,15 @@
         },
         {
           "optionId": "catalog_merges",
-          "text": "Have AssetCatalog merge the records while resolving their IDs."
+          "text": "Send the two metadata IDs to DuplicateMatcher to compare."
         },
         {
           "optionId": "preview_decides",
-          "text": "Let MergePreview decide whether they match while formatting its screen."
+          "text": "Send both records to MergePreview, which calls DuplicateMatcher."
         },
         {
           "optionId": "curator_uses_ids",
-          "text": "Ask the curator to decide from the two opaque record IDs."
+          "text": "Build the merge preview first, then send it to DuplicateMatcher."
         }
       ]
     },
@@ -504,25 +504,25 @@
       "details": {
         "mechanismOrProperty": "Resolve identities before comparison; a presentation component consumes the comparison result rather than deciding it.",
         "scenarioApplication": "DuplicateMatcher returns the comparison result for two resolved records; MergePreview receives the proposal, not raw IDs.",
-        "errorCorrection": "The closest competing response is ‘Have AssetCatalog merge the records while resolving their IDs.’ because it uses a real participant in the trace; AssetCatalog resolved the IDs; it does not own the descriptive comparison or merge proposal.",
-        "boundaryOrTradeoff": "This selection follows only the stated participant contract; it does not infer an unstated consistency, atomicity, timing, or delivery guarantee. If AssetCatalog itself implemented the comparison contract, a separate matcher call would add no value.",
+        "errorCorrection": "Routing the records through MergePreview would also reach the matcher, but it makes a screen-facing component responsible for starting the comparison.",
+        "boundaryOrTradeoff": "If the matcher's contract accepted IDs and loaded records itself, sending IDs would be reasonable; nothing here gives it that job.",
         "transfer": "Resolve opaque identities before passing records to a comparison collaborator; send proposals to presentation only after the comparison."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "catalog_merges",
-          "text": "AssetCatalog resolved the IDs; it does not own the descriptive comparison or merge proposal."
+          "text": "The records are already resolved. Passing IDs would make the matcher load them again before it could compare any field."
         },
         {
           "kind": "wrong_option",
           "targetId": "preview_decides",
-          "text": "MergePreview presents the result; DuplicateMatcher performs the comparison specified here."
+          "text": "That puts a presentation component in charge of starting a domain comparison; the preview should receive the result."
         },
         {
           "kind": "wrong_option",
           "targetId": "curator_uses_ids",
-          "text": "The resolved record descriptions are available; opaque IDs alone omit the comparison data."
+          "text": "A preview presents proposed changes that follow from a match, so it cannot be the input that establishes one."
         }
       ]
     }
@@ -544,7 +544,7 @@
       "options": [
         {
           "optionId": "adapter_decides_fee",
-          "text": "Let PaymentAdapter choose and collect any fee it considers appropriate."
+          "text": "Ask PaymentAdapter to quote the fee for this item and return date."
         },
         {
           "optionId": "compute_fee",
@@ -552,11 +552,11 @@
         },
         {
           "optionId": "repository_updates_balance",
-          "text": "Ask BorrowerRepository to update the balance directly."
+          "text": "Ask BorrowerRepository for the outstanding balance to collect."
         },
         {
           "optionId": "screen_hardcodes_fee",
-          "text": "Read the overdue amount from the UI label and submit it."
+          "text": "Have the borrower confirm the payment first, then ask FeeSchedule for the amount to charge."
         }
       ]
     },
@@ -570,7 +570,7 @@
       "details": {
         "mechanismOrProperty": "Compute the domain amount before requesting an external collection effect.",
         "scenarioApplication": "FeeSchedule returns the amount for this item/date before ReturnDeskUseCase considers the collection call.",
-        "errorCorrection": "The closest competing response is ‘Let PaymentAdapter choose and collect any fee it considers appropriate.’ because it uses a real participant in the trace; PaymentAdapter collects an amount but does not set the business fee under this flow.",
+        "errorCorrection": "The closest competing response asks PaymentAdapter to quote the fee, but FeeSchedule is the stated calculator; the use case needs its result before deciding on collection.",
         "boundaryOrTradeoff": "This selection follows only the stated participant contract; it does not infer an unstated consistency, atomicity, timing, or delivery guarantee. If PaymentAdapter returned the legally authoritative fee quote, that result could be the amount source.",
         "transfer": "Obtain the domain amount before deciding on external collection; the prompt does not state return-status ordering."
       },
@@ -578,17 +578,17 @@
         {
           "kind": "wrong_option",
           "targetId": "adapter_decides_fee",
-          "text": "PaymentAdapter collects an amount but does not set the business fee under this flow."
+          "text": "PaymentAdapter collects an amount that is already confirmed. It is not the participant that prices a return."
         },
         {
           "kind": "wrong_option",
           "targetId": "repository_updates_balance",
-          "text": "A balance write does not calculate the return fee or perform the collection action."
+          "text": "An outstanding balance is account history. It need not include this return or reflect the fee rules for this item."
         },
         {
           "kind": "wrong_option",
           "targetId": "screen_hardcodes_fee",
-          "text": "A UI label is not the FeeSchedule result for this item and return date."
+          "text": "A confirmation given before the amount exists confirms nothing, and there may turn out to be no fee to collect."
         }
       ]
     }
@@ -614,7 +614,7 @@
         },
         {
           "optionId": "directory_authorizes",
-          "text": "Ask PlotDirectory to authorize the steward because it found the destination plot."
+          "text": "Ask PlotDirectory to authorize the steward for the destination plot it supplied."
         },
         {
           "optionId": "apply_reservation_transfer",
@@ -676,15 +676,15 @@
       "options": [
         {
           "optionId": "journal_infers_score",
-          "text": "Write the raw answer to ProgressJournal and ask it to infer a score later."
+          "text": "Open the attempt in ProgressJournal and add the score afterwards."
         },
         {
           "optionId": "screen_scores",
-          "text": "Have the screen calculate the score and pass only a number to the journal."
+          "text": "Send the answer to AttemptScorer and let it pick the current version."
         },
         {
           "optionId": "scorer_writes_journal",
-          "text": "Have AttemptScorer update ProgressJournal directly as it computes."
+          "text": "Have AttemptScorer save to ProgressJournal itself once it has scored."
         },
         {
           "optionId": "score_attempt",
@@ -702,25 +702,25 @@
       "details": {
         "mechanismOrProperty": "The scoring participant must return a result before the journal can store a completed attempt.",
         "scenarioApplication": "AttemptScorer receives answer and exercise version, then ProgressJournal receives its scored result.",
-        "errorCorrection": "The closest competing response is ‘Write the raw answer to ProgressJournal and ask it to infer a score later.’ because it uses a real participant in the trace; ProgressJournal stores a completed attempt; it does not apply the exercise-version scoring policy.",
-        "boundaryOrTradeoff": "This selection follows only the stated participant contract; it does not infer an unstated consistency, atomicity, timing, or delivery guarantee. If ProgressJournal itself owned the version policy, the separate scorer message could be removed.",
+        "errorCorrection": "Letting the scorer save the attempt keeps the same order but merges two responsibilities: applying a policy and storing progress.",
+        "boundaryOrTradeoff": "If ProgressJournal itself owned the version policy, the separate scorer message could be removed.",
         "transfer": "Pass a completed calculation result to persistence; do not move scoring policy into a screen or journal."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "journal_infers_score",
-          "text": "ProgressJournal stores a completed attempt; it does not apply the exercise-version scoring policy."
+          "text": "The journal records a completed attempt; an entry opened before scoring is not one, and the trace gives the journal no partial state."
         },
         {
           "kind": "wrong_option",
           "targetId": "screen_scores",
-          "text": "A transient screen does not own the versioned scoring policy assigned to AttemptScorer."
+          "text": "The submission already names the version it answered. Scoring against whatever is current could apply a different policy."
         },
         {
           "kind": "wrong_option",
           "targetId": "scorer_writes_journal",
-          "text": "The prompt separates score calculation and progress persistence; the submission flow passes the returned result between them."
+          "text": "That makes the scorer responsible for persistence. The submission flow receives the score and decides what to record."
         }
       ]
     }
@@ -746,15 +746,15 @@
         },
         {
           "optionId": "formatter_queries",
-          "text": "Have QuoteFormatter look up item IDs while generating the document."
+          "text": "Have QuoteFormatter ask Catalog for each item as it renders that line."
         },
         {
           "optionId": "form_prices",
-          "text": "Use prices copied from the user's form as the quote values."
+          "text": "Let each item ID fetch its own description and price."
         },
         {
           "optionId": "repository_formats",
-          "text": "Have the item repository write the final quote while reading records."
+          "text": "Have Catalog stream each resolved item straight into QuoteFormatter."
         }
       ]
     },
@@ -768,25 +768,25 @@
       "details": {
         "mechanismOrProperty": "A formatter consumes resolved data; it does not become the source of current business values.",
         "scenarioApplication": "Catalog resolves the IDs to current item details and prices; QuoteFormatter gets the assembled quote data next.",
-        "errorCorrection": "The closest competing response is ‘Have QuoteFormatter look up item IDs while generating the document.’ because it uses a real participant in the trace; QuoteFormatter consumes resolved data and should not perform Catalog lookup while rendering.",
-        "boundaryOrTradeoff": "This selection follows only the stated participant contract; it does not infer an unstated consistency, atomicity, timing, or delivery guarantee. If the request carried a verified immutable price snapshot, catalog resolution could be skipped.",
+        "errorCorrection": "Letting QuoteFormatter call Catalog would also obtain the data, but it hands a rendering component the job of assembling the quote.",
+        "boundaryOrTradeoff": "If the request carried a verified immutable price snapshot, catalog resolution could be skipped.",
         "transfer": "Resolve authoritative business values from their source before asking a formatter to produce output."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "formatter_queries",
-          "text": "QuoteFormatter consumes resolved data and should not perform Catalog lookup while rendering."
+          "text": "Rendering starts from a completed quote. Looking items up line by line turns the formatter into a coordinator of catalog access."
         },
         {
           "kind": "wrong_option",
           "targetId": "form_prices",
-          "text": "The request form does not provide the current catalog values required by the prompt."
+          "text": "An identifier names an item. Giving it lookup behaviour hides a remote dependency inside a value."
         },
         {
           "kind": "wrong_option",
           "targetId": "repository_formats",
-          "text": "The repository retrieves data; QuoteFormatter owns document formatting."
+          "text": "That couples Catalog to how quotes are displayed; it should return the resolved data to the use case, which assembles the quote."
         }
       ]
     }
@@ -808,7 +808,7 @@
       "options": [
         {
           "optionId": "writer_checks_capacity",
-          "text": "Have ScheduleWriter infer capacity while persisting the schedule."
+          "text": "Let ScheduleWriter call CapacityPolicy and reject the move itself."
         },
         {
           "optionId": "evaluate_capacity",
@@ -816,11 +816,11 @@
         },
         {
           "optionId": "rehearsal_reads_room",
-          "text": "Ask Rehearsal to derive attendee count from room capacity."
+          "text": "Ask the destination studio whether it is free, and treat that as a fit."
         },
         {
           "optionId": "write_then_check",
-          "text": "Persist first and ask the policy to check afterward."
+          "text": "Compare attendee count with capacity inline in the use case."
         }
       ]
     },
@@ -834,25 +834,25 @@
       "details": {
         "mechanismOrProperty": "A dependent write follows its required policy result in the interaction trace.",
         "scenarioApplication": "CapacityPolicy returns the destination decision using rehearsal attendance and room facts before ScheduleWriter is called.",
-        "errorCorrection": "The closest competing response is ‘Have ScheduleWriter infer capacity while persisting the schedule.’ because it uses a real participant in the trace; ScheduleWriter persists the confirmed move; CapacityPolicy supplies the cross-object decision.",
-        "boundaryOrTradeoff": "This selection follows only the stated participant contract; it does not infer an unstated consistency, atomicity, timing, or delivery guarantee. If the destination were already prevalidated for this exact rehearsal, another capacity check might not be needed.",
+        "errorCorrection": "Checking inside ScheduleWriter would still run before the data is stored, but it ties a business rule to persistence and gives the use case no decision to act on.",
+        "boundaryOrTradeoff": "If the destination were already prevalidated for this exact rehearsal, another capacity check might not be needed.",
         "transfer": "A write that depends on a policy result must follow the evaluation; the trace alone says nothing about concurrent moves."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "writer_checks_capacity",
-          "text": "ScheduleWriter persists the confirmed move; CapacityPolicy supplies the cross-object decision."
+          "text": "The writer persists a move that is already confirmed; deciding there hides a business rule inside the persistence step."
         },
         {
           "kind": "wrong_option",
           "targetId": "rehearsal_reads_room",
-          "text": "Attendee count belongs to the rehearsal, while room capacity belongs to the destination/policy inputs."
+          "text": "Being free and being large enough are different facts. The stated check compares capacity with attendee count."
         },
         {
           "kind": "wrong_option",
           "targetId": "write_then_check",
-          "text": "This persists before obtaining the required policy result, reversing the dependency in the trace."
+          "text": "That copies the comparison into the coordinator although CapacityPolicy owns it, giving two places that can drift apart."
         }
       ]
     }
@@ -874,11 +874,11 @@
       "options": [
         {
           "optionId": "builder_queries_db",
-          "text": "Have SnapshotBuilder query the database and construct its own input."
+          "text": "Pass the ID to SnapshotBuilder to load and view."
         },
         {
           "optionId": "writer_loads_session",
-          "text": "Ask ArchiveWriter to retrieve the session before writing."
+          "text": "Ask ArchiveWriter to reserve a file for this session ID."
         },
         {
           "optionId": "load_session",
@@ -886,7 +886,7 @@
         },
         {
           "optionId": "controller_builds",
-          "text": "Have ExportController build a snapshot directly from the raw ID."
+          "text": "Create an empty session object from the ID and pass it to SnapshotBuilder."
         }
       ]
     },
@@ -900,25 +900,25 @@
       "details": {
         "mechanismOrProperty": "Retrieval, snapshot creation, and storage are separate collaborations with ordered inputs.",
         "scenarioApplication": "SessionRepository returns the session; SnapshotBuilder then creates the view that ArchiveWriter stores.",
-        "errorCorrection": "The closest competing response is ‘Have SnapshotBuilder query the database and construct its own input.’ because it uses a real participant in the trace; SnapshotBuilder consumes loaded session data; SessionRepository owns retrieval in the given trace.",
-        "boundaryOrTradeoff": "This selection follows only the stated participant contract; it does not infer an unstated consistency, atomicity, timing, or delivery guarantee. If the request already contained a complete immutable session snapshot, loading from the repository could be omitted.",
+        "errorCorrection": "Passing the ID to SnapshotBuilder can still end in a snapshot, but it folds retrieval into the builder.",
+        "boundaryOrTradeoff": "If the request already contained a complete immutable session snapshot, loading from the repository could be omitted.",
         "transfer": "Load the domain data before building a snapshot, then pass the completed snapshot to its storage collaborator."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "builder_queries_db",
-          "text": "SnapshotBuilder consumes loaded session data; SessionRepository owns retrieval in the given trace."
+          "text": "SnapshotBuilder turns a loaded session into a view. Giving it the ID adds retrieval to its job and a storage dependency to it."
         },
         {
           "kind": "wrong_option",
           "targetId": "writer_loads_session",
-          "text": "ArchiveWriter stores a completed snapshot and should not absorb session retrieval."
+          "text": "Nothing exists to store yet. Reserving a file first creates an effect that must be cleaned up if loading fails."
         },
         {
           "kind": "wrong_option",
           "targetId": "controller_builds",
-          "text": "The controller has an ID, not the session data required to build the snapshot."
+          "text": "An ID wrapped in an empty object holds none of the session's state, so the builder would have nothing to copy."
         }
       ]
     }
@@ -940,15 +940,15 @@
       "options": [
         {
           "optionId": "presenter_filters",
-          "text": "Have CsvPresenter filter all badges while formatting the CSV."
+          "text": "Let BadgeQuery return the tenant's badges and have CsvPresenter drop the revoked ones."
         },
         {
           "optionId": "controller_reads_table",
-          "text": "Let the controller load storage rows and remove revoked badges."
+          "text": "Pass BadgeQuery the tenant ID typed into the report form and ask for active badges."
         },
         {
           "optionId": "admin_uploads_rows",
-          "text": "Ask the admin to supply the badge rows for the report."
+          "text": "Have CsvPresenter pull its rows from BadgeQuery."
         },
         {
           "optionId": "query_badges",
@@ -966,25 +966,25 @@
       "details": {
         "mechanismOrProperty": "Data selection supplies a row set; output formatting consumes that set.",
         "scenarioApplication": "BadgeQuery returns the tenant-filtered active rows, which CsvPresenter formats without redoing the selection.",
-        "errorCorrection": "The closest competing response is ‘Have CsvPresenter filter all badges while formatting the CSV.’ because it uses a real participant in the trace; CsvPresenter formats the row set; BadgeQuery owns the tenant/status selection.",
-        "boundaryOrTradeoff": "This selection follows only the stated participant contract; it does not infer an unstated consistency, atomicity, timing, or delivery guarantee. If CsvPresenter were intentionally a combined query-and-render boundary, the separate query call could be absent.",
+        "errorCorrection": "Fetching each tenant badge and letting the presenter drop the revoked ones splits one selection rule across two participants.",
+        "boundaryOrTradeoff": "If CsvPresenter were intentionally a combined query-and-render boundary, the separate query call could be absent.",
         "transfer": "Send only the selected result to the formatter; keep filters and output shaping in their distinct collaborators."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "presenter_filters",
-          "text": "CsvPresenter formats the row set; BadgeQuery owns the tenant/status selection."
+          "text": "Revocation is part of BadgeQuery's selection. Splitting it off sends revoked rows to a formatter that then has to know the rule."
         },
         {
           "kind": "wrong_option",
           "targetId": "controller_reads_table",
-          "text": "This moves the stated query out of BadgeQuery into a protocol caller."
+          "text": "The tenant comes from authentication. A typed value would let one admin name another tenant."
         },
         {
           "kind": "wrong_option",
           "targetId": "admin_uploads_rows",
-          "text": "The report is derived from stored badge records, not rows supplied by the requester."
+          "text": "That makes formatting depend on the query; the use case should obtain the rows and hand them to the presenter."
         }
       ]
     }
@@ -1014,11 +1014,11 @@
         },
         {
           "optionId": "id_is_summary",
-          "text": "Return the deployment ID as the requested summary."
+          "text": "Ask DeploymentHistory for the most recent event recorded for this deployment."
         },
         {
           "optionId": "usecase_infers_history",
-          "text": "Infer the timeline from the deployment's current status."
+          "text": "Read the rollout plan for this deployment and pass its steps to SummaryComposer."
         }
       ]
     },
@@ -1028,13 +1028,13 @@
     },
     "feedback": {
       "type": "choice_single",
-      "reason": "The summary needs event history; a current status or identifier cannot supply the missing sequence.",
+      "reason": "The summary needs the recorded event history; a single event or a planned sequence cannot supply what actually happened, in order.",
       "details": {
         "mechanismOrProperty": "A narrative based on events needs the history before the composer can construct it.",
         "scenarioApplication": "DeploymentHistory returns ordered events to SummaryComposer, which constructs the rollout narrative.",
         "errorCorrection": "The closest competing response is ‘Have SummaryComposer query event storage as it writes the summary.’ because it uses a real participant in the trace; SummaryComposer needs the event list; DeploymentHistory is the stated source of those events.",
         "boundaryOrTradeoff": "This selection follows only the stated participant contract; it does not infer an unstated consistency, atomicity, timing, or delivery guarantee. If the user asked only for current status, an event-history lookup might not be needed.",
-        "transfer": "A summary of changes needs the ordered events, not merely the current state or subject ID."
+        "transfer": "A summary of changes needs the ordered events as recorded, not one of them or the intended steps."
       },
       "messages": [
         {
@@ -1045,12 +1045,12 @@
         {
           "kind": "wrong_option",
           "targetId": "id_is_summary",
-          "text": "A deployment ID identifies the subject but is not the history used to form the summary."
+          "text": "One event shows where the rollout ended up, not how it got there. The narrative is built from the ordered events."
         },
         {
           "kind": "wrong_option",
           "targetId": "usecase_infers_history",
-          "text": "Current status cannot reconstruct the ordered events the requested summary needs."
+          "text": "A plan says what was meant to happen. The summary needs what did happen, which DeploymentHistory records."
         }
       ]
     }
@@ -1080,7 +1080,7 @@
         },
         {
           "optionId": "classifier_approves",
-          "text": "Have ConditionClassifier approve the refund because it classified the item."
+          "text": "Have ConditionClassifier approve the refund from the condition class it assigned."
         },
         {
           "optionId": "usecase_maps_label",

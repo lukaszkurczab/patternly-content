@@ -15,11 +15,11 @@
         },
         {
           "optionId": "b02_i018_b",
-          "text": "Apply four mappings and queue the unmatched annotation for manual follow-up, reporting the new recording active with a warning."
+          "text": "Report the four matching annotations as applied and the fifth as failed; keep the current recording active."
         },
         {
           "optionId": "b02_i018_c",
-          "text": "Activate the new recording and attach the unmatched annotation to the nearest timestamp, treating proximity as a substitute for segment identity."
+          "text": "Reject the replacement and detach the unmatched annotation for later re-entry; keep the current recording active."
         }
       ]
     },
@@ -32,8 +32,8 @@
       "reason": "A rejected result preserves the all-or-nothing observable promise while naming the actionable conflict; the producer can correct the mapping and resubmit.",
       "details": {
         "mechanismOrProperty": "An alternate-path decision is complete only when the caller can distinguish what the command actually accepted from what it rejected or left unresolved. Here, the unmatched annotation must remain intact and can be repaired before retry.",
-        "scenarioApplication": "An episode editor replaces a recording by stable segment IDs. Four annotations still match; one annotation points to a segment removed from the replacement. No annotation may silently disappear, and the producer can repair the unmatched one. In this case, returns a rejected replacement with the unmatched segment ID; the caller can follow the stated recovery or follow-up path.",
-        "errorCorrection": "Partial application loses one annotation despite the explicit no-loss promise. Timestamp proximity is not a stated identity rule and can silently attach a note to the wrong segment.",
+        "scenarioApplication": "One annotation has no segment in the replacement, so the whole replacement is rejected with that segment ID and the current recording stays active.",
+        "errorCorrection": "Reporting four annotations as applied would describe a revision that was never created, and detaching the fifth would let a rejected command change the state it was meant to leave alone.",
         "boundaryOrTradeoff": "If the product later permits partial replacements, that must be an explicit result with each unmatched annotation retained for resolution, not an implicit success.",
         "transfer": "For a multi-part change, make the returned outcome distinguish complete acceptance from unresolved elements whenever callers must act on the remainder."
       },
@@ -41,12 +41,12 @@
         {
           "kind": "wrong_option",
           "targetId": "b02_i018_b",
-          "text": "Queueing the unmatched annotation preserves it but still exposes a partial revision as active, contrary to the complete-revision rule."
+          "text": "Nothing was applied, because the replacement as a whole did not happen. Calling four annotations applied tells the producer that part of the new revision exists."
         },
         {
           "kind": "wrong_option",
           "targetId": "b02_i018_c",
-          "text": "Timestamp proximity is not a stated identity rule and can silently attach a note to the wrong segment."
+          "text": "A rejected command should leave the current revision as it was. Detaching the note changes that state and lets a retry succeed with the annotation gone from the recording."
         }
       ]
     },
@@ -67,7 +67,7 @@
       "options": [
         {
           "optionId": "b02_i019_b",
-          "text": "Grant the role because the two approvals were present when the user submitted the request."
+          "text": "Grant the role from the approval snapshot that was taken when the request was submitted."
         },
         {
           "optionId": "b02_i019_a",
@@ -75,7 +75,7 @@
         },
         {
           "optionId": "b02_i019_c",
-          "text": "Create the role for a short period and ask an operator to reconcile the revocation later."
+          "text": "Reject with an invalid-request outcome asking for corrected record IDs; do not create the role."
         }
       ]
     },
@@ -88,8 +88,8 @@
       "reason": "The command must evaluate the supplied approval records at processing; a revoked prerequisite means the requested grant was not accepted.",
       "details": {
         "mechanismOrProperty": "An alternate-path decision is complete only when the caller can distinguish what the command actually accepted from what it rejected or left unresolved. Here, revocation precedes command processing.",
-        "scenarioApplication": "A temporary review role is granted only after approval by two named reviewers. The second reviewer revoked consent before the grant command is processed. The request includes the approval record IDs. In this case, reject with an approval-revoked outcome naming the second record; the caller can follow the stated recovery or follow-up path.",
-        "errorCorrection": "Submission time does not override the stated fact that consent was revoked before processing. A shorter unauthorized grant still creates the very access the revocation forbids.",
+        "scenarioApplication": "The second approval was revoked before processing, so the command returns an approval-revoked outcome naming that record and creates no role.",
+        "errorCorrection": "Submission time does not override a revocation that precedes processing, and calling the request invalid would send the caller to fix record IDs that are already correct.",
         "boundaryOrTradeoff": "If revocation arrives after a completed grant, the system needs a separately defined revoke flow; it is not the same outcome as this pre-acceptance rejection.",
         "transfer": "When a prerequisite can change before processing, expose a rejected outcome tied to that prerequisite rather than pretending the earlier request snapshot remains valid."
       },
@@ -97,12 +97,12 @@
         {
           "kind": "wrong_option",
           "targetId": "b02_i019_b",
-          "text": "Submission time does not override the stated fact that consent was revoked before processing."
+          "text": "A submission-time snapshot is stale here: consent was withdrawn before the command ran, so the second approval no longer supports the grant."
         },
         {
           "kind": "wrong_option",
           "targetId": "b02_i019_c",
-          "text": "A shorter unauthorized grant still creates the very access the revocation forbids."
+          "text": "The record IDs are well formed and identify real approvals. Asking for corrected IDs hides that a reviewer withdrew consent, which is what the caller has to act on."
         }
       ]
     },
@@ -123,11 +123,11 @@
       "options": [
         {
           "optionId": "b02_i020_b",
-          "text": "Return signing-failed and retry with a fresh request ID, treating the timeout as proof the signer never accepted the first request."
+          "text": "Return signing-failed and keep the request ID, so the notary can resubmit the revision under it."
         },
         {
           "optionId": "b02_i020_c",
-          "text": "Return signed once the request reaches the signer endpoint, assuming delivery to the endpoint means the signer accepted it."
+          "text": "Return signed under the existing request ID, and let a later status query correct the result."
         },
         {
           "optionId": "b02_i020_a",
@@ -144,8 +144,8 @@
       "reason": "The timeout leaves acceptance unknown; the queryable request ID gives the caller a safe way to resolve that uncertainty without creating another seal.",
       "details": {
         "mechanismOrProperty": "An alternate-path decision is complete only when the caller can distinguish what the command actually accepted from what it rejected or left unresolved. Here, timeout may follow acceptance and the same request is queryable.",
-        "scenarioApplication": "A notary submits an immutable document revision to an external signer. The signer may have accepted the request before the connection timed out, and the same request ID can be queried. The notary must not create a second seal. In this case, returns an unknown/pending signing outcome with the request ID; the caller can follow the stated recovery or follow-up path.",
-        "errorCorrection": "The signer may have accepted, so failure is not established and a new ID risks duplication. Reaching an endpoint does not prove the signer accepted or completed the seal.",
+        "scenarioApplication": "The signer may have accepted the request, so the service reports an unknown signing status under the request ID and queries that request before retrying.",
+        "errorCorrection": "Neither failure nor success is established by a timeout; resubmitting on an assumed failure risks a second seal, and reporting success claims one that may not exist.",
         "boundaryOrTradeoff": "Only a signer response or query result can resolve the pending state; elapsed time alone does not turn an unknown outcome into success or failure.",
         "transfer": "Represent uncertainty as a distinct outcome when an external participant may have acted but acknowledgement is missing."
       },
@@ -153,12 +153,12 @@
         {
           "kind": "wrong_option",
           "targetId": "b02_i020_b",
-          "text": "The signer may have accepted, so failure is not established and a new ID risks duplication."
+          "text": "A timeout does not show that the signer refused the request. Reporting failure invites a resubmission while the first attempt may already have sealed the revision."
         },
         {
           "kind": "wrong_option",
           "targetId": "b02_i020_c",
-          "text": "Reaching an endpoint does not prove the signer accepted or completed the seal."
+          "text": "The service has no confirmation of a seal. Reporting signed now asserts an outcome that a later query may contradict."
         }
       ]
     },
@@ -183,11 +183,11 @@
         },
         {
           "optionId": "b02_i021_b",
-          "text": "Create another payout because this request is a new HTTP call."
+          "text": "Return a key-conflict failure that asks the caller to resubmit the payout under a new key."
         },
         {
           "optionId": "b02_i021_c",
-          "text": "Return generic success without indicating whether a new or prior payout occurred."
+          "text": "Return the order’s current ledger balance for the caller to compare; make no second entry."
         }
       ]
     },
@@ -200,8 +200,8 @@
       "reason": "The stable key ties the retry to the recorded effect; an explicit already-applied result answers the caller without duplicating funds.",
       "details": {
         "mechanismOrProperty": "An alternate-path decision is complete only when the caller can distinguish what the command actually accepted from what it rejected or left unresolved. Here, the stable payout key already has a paid ledger record.",
-        "scenarioApplication": "A payout request refers to a settled order and has a stable payout key. A retry arrives after the ledger records that key as paid. The caller needs to know whether more money moved. In this case, returns already-applied with the original payout reference and make no second ledger entry; the caller can follow the stated recovery or follow-up path.",
-        "errorCorrection": "A new transport request does not change the identity of the already-recorded payout. Generic success hides whether the caller should reconcile or expect a new transfer.",
+        "scenarioApplication": "The ledger already records the key as paid, so the command returns already-applied with the original payout reference and adds no ledger entry.",
+        "errorCorrection": "A retry is not a key conflict, so asking for a new key risks a second transfer, and a balance leaves the caller to infer what this command did.",
         "boundaryOrTradeoff": "If the same key is reused with a different amount, that is a key-conflict error; this scenario says the original payout is the same request.",
         "transfer": "Make retry outcomes explicit enough for a caller to distinguish a new effect from recognition of an existing one."
       },
@@ -209,12 +209,12 @@
         {
           "kind": "wrong_option",
           "targetId": "b02_i021_b",
-          "text": "A new transport request does not change the identity of the already-recorded payout."
+          "text": "The key matches the payout already recorded, which makes this a retry rather than a conflict. A new key would present the same payout as a different one and could move the money again."
         },
         {
           "kind": "wrong_option",
           "targetId": "b02_i021_c",
-          "text": "Generic success hides whether the caller should reconcile or expect a new transfer."
+          "text": "A balance leaves the caller to guess: it can change for other reasons and does not say what this command did. The outcome should state that the payout was already applied."
         }
       ]
     },
@@ -235,7 +235,7 @@
       "options": [
         {
           "optionId": "b02_i022_b",
-          "text": "Overwrite the accepted platform because this request has the later timestamp, making its platform the one passengers should follow."
+          "text": "Apply the proposal as a controller override, keeping the replaced platform in the board history."
         },
         {
           "optionId": "b02_i022_a",
@@ -243,7 +243,7 @@
         },
         {
           "optionId": "b02_i022_c",
-          "text": "Publish both platform changes as competing instructions and let passengers choose which platform to use."
+          "text": "Return already-applied for the 10:20 change; keep the board unchanged."
         }
       ]
     },
@@ -256,8 +256,8 @@
       "reason": "The collision means the new proposal is not yet a legal published update; a conflict result preserves the existing board and gives the controller both values to resolve.",
       "details": {
         "mechanismOrProperty": "An alternate-path decision is complete only when the caller can distinguish what the command actually accepted from what it rejected or left unresolved. Here, only one accepted platform may be effective at 10:20.",
-        "scenarioApplication": "A transit controller proposes a platform change for 10:20. The disruption board already contains an accepted 10:20 change with a different platform, and effective changes cannot be reordered after publication. The controller must review the conflict. In this case, returns a schedule-conflict outcome with both platform proposals and leave the published board unchanged; the caller can follow the stated recovery or follow-up path.",
-        "errorCorrection": "Arrival order of commands is not stated as authority to supersede an already accepted effective change. Two conflicting platform instructions violate the single effective instruction premise.",
+        "scenarioApplication": "The accepted 10:20 change names a different platform, so the command returns a schedule conflict with both proposals and leaves the published board as it was.",
+        "errorCorrection": "The proposal neither replaces the accepted change on its own authority nor repeats it, so applying it as an override and reporting it as already applied both misstate what happened.",
         "boundaryOrTradeoff": "A controller may resolve the conflict with an explicit replacement operation; ordinary proposal submission must not silently perform that resolution.",
         "transfer": "When two valid-looking requests conflict on one exclusive slot, return the conflict and the competing facts for an explicit resolution."
       },
@@ -265,12 +265,12 @@
         {
           "kind": "wrong_option",
           "targetId": "b02_i022_b",
-          "text": "Arrival order of commands is not stated as authority to supersede an already accepted effective change."
+          "text": "Submitting a proposal is not the reviewed replacement. An override applies one side of the conflict before the controller has resolved it, and changes what was already published."
         },
         {
           "kind": "wrong_option",
           "targetId": "b02_i022_c",
-          "text": "Two conflicting platform instructions violate the single effective instruction premise."
+          "text": "Already-applied fits a repeat of the same change. This proposal names a different platform, so the controller would wrongly believe that it is on the board."
         }
       ]
     },
@@ -291,11 +291,11 @@
       "options": [
         {
           "optionId": "b02_i023_b",
-          "text": "Silently move the requested window to the next available interval and commit that different time for the operator."
+          "text": "Commit the free part of the requested interval and return the overlapping part as rejected."
         },
         {
           "optionId": "b02_i023_c",
-          "text": "Keep both reservations active and flag the overlap for later balancing, even though a meter permits only one."
+          "text": "Return reservation-failed as a retryable service error; create no reservation."
         },
         {
           "optionId": "b02_i023_a",
@@ -312,8 +312,8 @@
       "reason": "A conflict result leaves the operator in control of a changed proposal and preserves the no-overlap rule.",
       "details": {
         "mechanismOrProperty": "An alternate-path decision is complete only when the caller can distinguish what the command actually accepted from what it rejected or left unresolved. Here, alternative windows require operator review and consent.",
-        "scenarioApplication": "A meter reservation request overlaps an existing committed discharge window. The service is allowed to consider another window only after the operator reviews a new proposal; it must never move a reservation without consent. In this case, reject as window-conflict and include the occupied interval; the caller can follow the stated recovery or follow-up path.",
-        "errorCorrection": "Automatic shifting changes the operator’s requested schedule without consent. Keeping both violates the exclusive meter interval premise.",
+        "scenarioApplication": "The requested window overlaps a committed one, so the command returns window-conflict with the occupied interval and creates no reservation.",
+        "errorCorrection": "Committing a trimmed window changes the requested schedule without consent, and a retryable error presents a rule conflict as a passing fault.",
         "boundaryOrTradeoff": "The service may return suggested free intervals as information, but they are not an accepted reservation until the operator confirms one.",
         "transfer": "Do not convert a rejected request into a materially different accepted request unless the caller explicitly authorizes that transformation."
       },
@@ -321,12 +321,12 @@
         {
           "kind": "wrong_option",
           "targetId": "b02_i023_b",
-          "text": "Automatic shifting changes the operator’s requested schedule without consent."
+          "text": "A trimmed window is not what the operator asked for. Committing it changes the request without the operator’s review or consent."
         },
         {
           "kind": "wrong_option",
           "targetId": "b02_i023_c",
-          "text": "Keeping both violates the exclusive meter interval premise."
+          "text": "The overlap is a rule outcome, not a passing fault. Repeating the same request collides again, and the operator learns nothing about the occupied interval."
         }
       ]
     },
@@ -351,11 +351,11 @@
         },
         {
           "optionId": "b02_i024_b",
-          "text": "Return pending and retry later, treating the explicit rejection as if acknowledgement were missing."
+          "text": "Return outcome-unknown under the request ID and query the signer before the notary changes anything."
         },
         {
           "optionId": "b02_i024_c",
-          "text": "Mark the revision sealed because the request reached the signer, despite its definitive rejection."
+          "text": "Void the revision and require a new document for the next attempt."
         }
       ]
     },
@@ -369,7 +369,7 @@
       "details": {
         "mechanismOrProperty": "A definitive rejection resolves the external attempt as unsuccessful; unlike a timeout, it does not leave acceptance unknown.",
         "scenarioApplication": "Here the signer has confirmed a rejection and no seal, giving the notary a concrete policy reason to correct before creating another attempt.",
-        "errorCorrection": "Calling this pending would misrepresent an explicit response; marking the revision sealed would contradict the signer’s confirmation.",
+        "errorCorrection": "Calling the outcome unknown would misrepresent an explicit response, and voiding the revision would turn the rejection of one attempt into a state change on the document.",
         "boundaryOrTradeoff": "If the signer gave no response, preserve an unknown state and query the same attempt; this case has a definitive rejection.",
         "transfer": "Separate explicit negative outcomes from missing acknowledgements so the caller chooses repair or reconciliation appropriately."
       },
@@ -377,12 +377,12 @@
         {
           "kind": "wrong_option",
           "targetId": "b02_i024_b",
-          "text": "Pending describes missing acknowledgement; the signer explicitly confirmed rejection and no seal."
+          "text": "Nothing is unknown: the signer answered, rejected the request and confirmed that no seal exists. Querying again delays the correction."
         },
         {
           "kind": "wrong_option",
           "targetId": "b02_i024_c",
-          "text": "Reaching the signer does not override its rejection or establish a seal."
+          "text": "The rejection settles this attempt, not the fate of the document. The revision stays unchanged and unsealed, and the notary may correct the request and submit it again."
         }
       ]
     },
@@ -403,7 +403,7 @@
       "options": [
         {
           "optionId": "b02_i025_b",
-          "text": "Apply the available half and release the other assignment for later repair."
+          "text": "Substitute the next free assignment for the occupied one and report the adjusted swap as done."
         },
         {
           "optionId": "b02_i025_a",
@@ -411,7 +411,7 @@
         },
         {
           "optionId": "b02_i025_c",
-          "text": "Accept the swap based on the earlier availability check and reconcile conflicts after the shift."
+          "text": "Commit the swap on the review-time check and report the occupied assignment as a warning."
         }
       ]
     },
@@ -424,8 +424,8 @@
       "reason": "The changed premise invalidates the whole exchange; an explicit stale-conflict result avoids a half-applied assignment state.",
       "details": {
         "mechanismOrProperty": "An alternate-path decision is complete only when the caller can distinguish what the command actually accepted from what it rejected or left unresolved. Here, an assignment changed before commit and half-swap is forbidden.",
-        "scenarioApplication": "A volunteer swap exchanges two assignments. Both volunteers were available at review time, but one assignment became occupied before the swap was committed. Neither person may be left with half of the swap. In this case, reject the swap as stale and return the now-occupied assignment; the caller can follow the stated recovery or follow-up path.",
-        "errorCorrection": "Partial exchange violates the explicit no-half-swap requirement. The earlier check no longer describes the assignment at commit time.",
+        "scenarioApplication": "One assignment became occupied before commit, so the whole swap is rejected as stale, the occupied assignment is reported, and both assignments stay as they were.",
+        "errorCorrection": "The earlier check no longer describes the assignment at commit time, and substituting another assignment would commit a swap that nobody reviewed.",
         "boundaryOrTradeoff": "The manager can review and submit a new complete swap after checking the occupied slot.",
         "transfer": "When the caller requests one indivisible exchange, report changed preconditions as a whole-command rejection rather than partial success."
       },
@@ -433,12 +433,12 @@
         {
           "kind": "wrong_option",
           "targetId": "b02_i025_b",
-          "text": "Partial exchange violates the explicit no-half-swap requirement."
+          "text": "The volunteers agreed to exchange two specific assignments. Putting in another one commits a change that nobody reviewed."
         },
         {
           "kind": "wrong_option",
           "targetId": "b02_i025_c",
-          "text": "The earlier check no longer describes the assignment at commit time."
+          "text": "The review-time check is out of date at commit. Committing on it books an assignment that is now occupied, and a warning does not undo that."
         }
       ]
     },
@@ -459,11 +459,11 @@
       "options": [
         {
           "optionId": "b02_i026_b",
-          "text": "Use the later device timestamp to choose a winner and discard the other edit, assuming device clocks define conflict priority."
+          "text": "Report a clean merge and keep both branches on file."
         },
         {
           "optionId": "b02_i026_c",
-          "text": "Join the disputed endpoint to the nearest surviving segment and mark the merge complete, preserving only the resulting geometry."
+          "text": "Merge both edits and restore the deleted segment under the new endpoint, keeping both branches."
         },
         {
           "optionId": "b02_i026_a",
@@ -480,8 +480,8 @@
       "reason": "The explicit collision involves incompatible topology and the service is required to preserve both branches for review.",
       "details": {
         "mechanismOrProperty": "An alternate-path decision is complete only when the caller can distinguish what the command actually accepted from what it rejected or left unresolved. Here, the endpoint conflicts with a deletion and both branches must remain available.",
-        "scenarioApplication": "Two cartographers edit the same route offline. Their edits change different segments, but one new segment endpoint touches a segment that the other edit deleted. The service must preserve both submitted branches for human review. In this case, returns a merge-conflict outcome containing both branches and the affected endpoint; the caller can follow the stated recovery or follow-up path.",
-        "errorCorrection": "Device clocks do not establish an accepted winner under the stated facts. Nearest-neighbor geometry is not a declared equivalence rule and could alter route intent.",
+        "scenarioApplication": "The new endpoint touches a segment that the other edit deleted, so the service returns a merge conflict with both branches and the affected endpoint.",
+        "errorCorrection": "Edits to different segments can still conflict through shared geometry, and restoring the deleted segment would decide in favor of one branch before anyone reviews it.",
         "boundaryOrTradeoff": "A user-selected resolution can create a new merged revision; conflict detection itself should not modify either branch.",
         "transfer": "Where concurrent edits carry distinct intent, make conflict a first-class result until a domain-specific resolution is chosen."
       },
@@ -489,12 +489,12 @@
         {
           "kind": "wrong_option",
           "targetId": "b02_i026_b",
-          "text": "Device clocks do not establish an accepted winner under the stated facts."
+          "text": "Changing different segments does not make the edits independent. The new endpoint relies on a segment that the other branch removed, so the two are in conflict."
         },
         {
           "kind": "wrong_option",
           "targetId": "b02_i026_c",
-          "text": "Nearest-neighbor geometry is not a declared equivalence rule and could alter route intent."
+          "text": "Restoring the segment overrules the cartographer who deleted it. Keeping the branches does not make that choice a reviewed one."
         }
       ]
     },
@@ -519,11 +519,11 @@
         },
         {
           "optionId": "b02_i027_b",
-          "text": "Issue the reward and mark the quest complete as part of the claim, even though this command cannot change quest state."
+          "text": "Return not-eligible and mark this one-time reward as claimed, so a repeat cannot pay twice."
         },
         {
           "optionId": "b02_i027_c",
-          "text": "Return success with zero reward so the client can continue."
+          "text": "Return already-claimed and make no reward change."
         }
       ]
     },
@@ -537,7 +537,7 @@
       "details": {
         "mechanismOrProperty": "A claim checks current eligibility but does not perform the separate quest-completion action; an unmet precondition returns a specific non-acceptance.",
         "scenarioApplication": "The quest is recorded incomplete, so the host can complete it through the authorized quest action before retrying the claim.",
-        "errorCorrection": "The command cannot manufacture the prerequisite by completing the quest; generic success with zero reward would hide the rejected claim.",
+        "errorCorrection": "The reward has not been issued, so it is neither claimed already nor used up by this attempt; the outcome names the unmet quest instead.",
         "boundaryOrTradeoff": "The host may complete the quest through its own action and then retry the claim.",
         "transfer": "Return a meaningful prerequisite outcome when a command is valid in form but not eligible in current domain state."
       },
@@ -545,12 +545,12 @@
         {
           "kind": "wrong_option",
           "targetId": "b02_i027_b",
-          "text": "The reward command is not authorized to turn an incomplete quest into a qualifying one."
+          "text": "Nothing was issued, so the claim has not been used. Marking it claimed would block the character from collecting the reward after finishing the quest."
         },
         {
           "kind": "wrong_option",
           "targetId": "b02_i027_c",
-          "text": "Success with zero reward hides that the claim was rejected and gives no repair path."
+          "text": "The one-claim rule applies to a reward that has been issued. None was, so this names the wrong reason and hides the incomplete quest."
         }
       ]
     },
@@ -571,7 +571,7 @@
       "options": [
         {
           "optionId": "b02_i028_b",
-          "text": "Return reassignment-pending and await this carrier’s acknowledgement; keep current custody."
+          "text": "Return a retryable failure so dispatch sends this carrier the same offer again; keep current custody."
         },
         {
           "optionId": "b02_i028_a",
@@ -579,7 +579,7 @@
         },
         {
           "optionId": "b02_i028_c",
-          "text": "Return reassignment-accepted with a decline warning; keep current custody assigned."
+          "text": "Return partial success: temperature check passed; keep current custody."
         }
       ]
     },
@@ -592,8 +592,8 @@
       "reason": "Acceptance requires both compatibility and acknowledgement; declining custody means no replacement has taken responsibility.",
       "details": {
         "mechanismOrProperty": "An alternate-path decision is complete only when the caller can distinguish what the command actually accepted from what it rejected or left unresolved. Here, new carrier declines custody and old custody must remain.",
-        "scenarioApplication": "A shipment reassignment is allowed only when the proposed carrier meets the shipment’s temperature band and acknowledges custody. The carrier meets the band but declines custody. Dispatch must retain the current carrier until another carrier accepts. In this case, returns carrier-declined with the acknowledgement status; the caller can follow the stated recovery or follow-up path.",
-        "errorCorrection": "A decline is not a pending acknowledgement, and a warning does not turn a rejected reassignment into an accepted one. Return the rejection and its reason while custody stays where it is.",
+        "scenarioApplication": "The carrier meets the band but declines custody, so the command returns carrier-declined with the acknowledgement status and the current carrier stays assigned.",
+        "errorCorrection": "A decline is a decision, not a fault to retry, and passing the temperature check does not make the reassignment partly successful. Return the rejection and its reason while custody stays where it is.",
         "boundaryOrTradeoff": "A separate cancellation can release current custody after a controlled handoff; this request is only a reassignment.",
         "transfer": "For a handoff, report which prerequisite failed and preserve the existing responsible party until a new one accepts."
       },
@@ -601,12 +601,12 @@
         {
           "kind": "wrong_option",
           "targetId": "b02_i028_b",
-          "text": "A decline is a final answer, not a missing one. Reporting pending tells the caller to wait when another carrier has to be chosen."
+          "text": "The carrier answered and declined, which is not a delivery fault. Sending the same offer again does not find another carrier."
         },
         {
           "kind": "wrong_option",
           "targetId": "b02_i028_c",
-          "text": "The command did not accept a new carrier. Reporting success with a warning hides that the reassignment was rejected."
+          "text": "Both conditions are required together. Meeting the band accepts no part of the reassignment, so there is no success to report."
         }
       ]
     },
@@ -627,11 +627,11 @@
       "options": [
         {
           "optionId": "b02_i029_b",
-          "text": "Apply the 120-unit debt payment and automatically post the remaining 20 as a credit, without the separate credit command."
+          "text": "Return success with zero applied, leaving the ledger as it was."
         },
         {
           "optionId": "b02_i029_c",
-          "text": "Post all 140 units to the debt and expose a negative balance until a future transaction repairs it."
+          "text": "Keep the command pending until the caller confirms 120 units."
         },
         {
           "optionId": "b02_i029_a",
@@ -657,12 +657,12 @@
         {
           "kind": "wrong_option",
           "targetId": "b02_i029_b",
-          "text": "The operation is not authorized to choose a second financial action on the caller’s behalf."
+          "text": "A success result tells the caller the repayment was taken. Nothing was applied, so the caller needs a rejection with the reason."
         },
         {
           "kind": "wrong_option",
           "targetId": "b02_i029_c",
-          "text": "A negative outstanding balance violates the stated ledger rule."
+          "text": "The command carries 140 units. A different amount is a new command, and a parked request adds a state the rule does not have."
         }
       ]
     },
@@ -687,11 +687,11 @@
         },
         {
           "optionId": "b02_i030_b",
-          "text": "Return forfeit-applied and rebuild the advanced bracket from the newer command."
+          "text": "Overwrite the match result with the forfeit and keep the advanced bracket."
         },
         {
           "optionId": "b02_i030_c",
-          "text": "Return success and the recorded result, treating the forfeit as a duplicate."
+          "text": "Append the forfeit as a second match result and return both for the bracket to reconcile."
         }
       ]
     },
@@ -704,8 +704,8 @@
       "reason": "The command targets a terminal match and lacks correction authority; reporting the recorded result avoids rewriting or repeating downstream progression.",
       "details": {
         "mechanismOrProperty": "An alternate-path decision is complete only when the caller can distinguish what the command actually accepted from what it rejected or left unresolved. Here, the match is terminal and the command has no correction authority.",
-        "scenarioApplication": "A match official submits a forfeit for a match that has already been finalized as completed. The bracket has advanced from that final result. No correction authority is included in the forfeit command. In this case, returns match-already-final with the recorded result; the caller can follow the stated recovery or follow-up path.",
-        "errorCorrection": "Arrival time does not grant correction authority, and a conflicting command is not a harmless duplicate. The caller has to learn that the match is already final.",
+        "scenarioApplication": "The match is already final and the command carries no correction authority, so the service returns match-already-final with the recorded result.",
+        "errorCorrection": "Arrival time does not grant correction authority, so the forfeit can neither replace the result nor sit beside it as a second one. The caller has to learn that the match is already final.",
         "boundaryOrTradeoff": "A formal result-correction process can amend a terminal match with its own audit and downstream reconciliation.",
         "transfer": "Distinguish a duplicate/late command from an authorized correction, particularly when a result already drove subsequent work."
       },
@@ -713,12 +713,12 @@
         {
           "kind": "wrong_option",
           "targetId": "b02_i030_b",
-          "text": "Arriving later gives a command no authority to overwrite a final result or recompute what was derived from it."
+          "text": "The command has no correction authority, and changing the result while the bracket keeps the old one leaves the two records contradicting each other."
         },
         {
           "kind": "wrong_option",
           "targetId": "b02_i030_c",
-          "text": "A forfeit is a different outcome, not a repeat of the completion. Reporting success would tell the official it was accepted."
+          "text": "A finalized match has one authoritative result. Adding a second one pushes a decision that this command cannot make onto a bracket that has already advanced."
         }
       ]
     },
@@ -739,7 +739,7 @@
       "options": [
         {
           "optionId": "b02_i031_b",
-          "text": "Reject the inspection request, because refund eligibility is not known yet when the damage is classified."
+          "text": "Return inspection-pending, and record the damage category once the review has decided the refund."
         },
         {
           "optionId": "b02_i031_a",
@@ -747,7 +747,7 @@
         },
         {
           "optionId": "b02_i031_c",
-          "text": "Return refund-approved at once, because damage of this kind usually qualifies the item for a refund under the policy."
+          "text": "Return classification-recorded with the damage category, and mark the refund declined until a review."
         }
       ]
     },
@@ -760,8 +760,8 @@
       "reason": "The inspection action has a complete result of its own; treating it as a refund command would cross the stated decision boundary.",
       "details": {
         "mechanismOrProperty": "An alternate-path decision is complete only when the caller can distinguish what the command actually accepted from what it rejected or left unresolved. Here, inspection classification is complete without deciding refund eligibility.",
-        "scenarioApplication": "A returns inspector classifies a returned item as damaged. Refund eligibility is decided later by a separate policy review, and no refund decision is part of this inspection request. In this case, returns classification-recorded with the damage category and leave refund status undecided; the caller can follow the stated recovery or follow-up path.",
-        "errorCorrection": "Refund review is downstream and does not prevent recording the observed classification. “Usually” cannot establish eligibility when a separate policy review owns it.",
+        "scenarioApplication": "The inspector observed damage, so the operation returns classification-recorded with that category and leaves the refund status undecided.",
+        "errorCorrection": "Refund review is downstream and does not delay recording the observed classification, and an undecided refund is not the same as a declined one.",
         "boundaryOrTradeoff": "A later refund decision may use the classification, but must report its own outcome.",
         "transfer": "Represent the outcome of the command actually requested and do not collapse it with a later decision merely because one feeds the other."
       },
@@ -769,12 +769,12 @@
         {
           "kind": "wrong_option",
           "targetId": "b02_i031_b",
-          "text": "Refund review is downstream and does not prevent recording the observed classification."
+          "text": "The classification is complete on its own. Holding it back until the refund review makes the inspection depend on a decision it does not make."
         },
         {
           "kind": "wrong_option",
           "targetId": "b02_i031_c",
-          "text": "“Usually” cannot establish eligibility when a separate policy review owns it."
+          "text": "Declined is itself a refund decision. Until the policy review runs, the status is undecided rather than negative."
         }
       ]
     },
@@ -795,11 +795,11 @@
       "options": [
         {
           "optionId": "b02_i032_b",
-          "text": "Publish using the latest available code version, assuming it is the version that produced this result."
+          "text": "Publish the snapshot now and fill in the code version later."
         },
         {
           "optionId": "b02_i032_c",
-          "text": "Publish the output with a blank code-version field and let a future reader infer provenance from the dataset."
+          "text": "Add the cited code version to the experiment record as a new entry, then publish the snapshot."
         },
         {
           "optionId": "b02_i032_a",
@@ -816,8 +816,8 @@
       "reason": "The snapshot’s reproducibility depends on an explicit code version; the missing reference makes publication incomplete.",
       "details": {
         "mechanismOrProperty": "An alternate-path decision is complete only when the caller can distinguish what the command actually accepted from what it rejected or left unresolved. Here, the referenced code version is absent and publication requires it.",
-        "scenarioApplication": "A research snapshot pins an immutable input dataset and code version. The requested publication refers to a code version that is not present in the experiment record. The owner can repair the provenance reference and retry. In this case, reject as provenance-incomplete and identify the missing code-version reference; the caller can follow the stated recovery or follow-up path.",
-        "errorCorrection": "Latest-available is not necessarily the version that produced this result. A blank provenance field violates the stated snapshot contract.",
+        "scenarioApplication": "The cited code version is absent from the experiment record, so publishing is rejected with that reference identified and nothing is published.",
+        "errorCorrection": "Publishing first and filling the reference later breaks immutability, and creating an entry to match the citation manufactures provenance instead of recording it.",
         "boundaryOrTradeoff": "Once the owner repairs the reference, the same output can be reviewed for publication.",
         "transfer": "Make missing provenance an actionable rejection when the command promises a reproducible immutable result."
       },
@@ -825,12 +825,12 @@
         {
           "kind": "wrong_option",
           "targetId": "b02_i032_b",
-          "text": "Latest-available is not necessarily the version that produced this result."
+          "text": "A published snapshot is immutable and has to pin its code version when it is published. Filling the field later changes what readers were already given."
         },
         {
           "kind": "wrong_option",
           "targetId": "b02_i032_c",
-          "text": "A blank provenance field violates the stated snapshot contract."
+          "text": "An entry created from the citation has no record of the code that ran. It makes the reference resolve without establishing any provenance."
         }
       ]
     },
@@ -855,11 +855,11 @@
         },
         {
           "optionId": "b02_i033_b",
-          "text": "Roll back the accepted comment, because the notification to the author could not be sent by email at that time."
+          "text": "Return a failed result because the notification errored, and attach the ID of the stored comment."
         },
         {
           "optionId": "b02_i033_c",
-          "text": "Return a fully-notified success, although no notification was actually sent by the separate worker."
+          "text": "Return comment-accepted and notification-sent as soon as a retry job is queued for the worker."
         }
       ]
     },
@@ -872,8 +872,8 @@
       "reason": "The core comment acceptance completed while a recoverable side effect remains pending; report both facts rather than undoing or overstating either.",
       "details": {
         "mechanismOrProperty": "An alternate-path decision is complete only when the caller can distinguish what the command actually accepted from what it rejected or left unresolved. Here, comment persisted, notification failed, and retry is handled separately.",
-        "scenarioApplication": "A comment is accepted with its author and document revision stored. Notifying the assigned author then fails, but notification can be retried by a separate worker. The comment must not be lost because email is unavailable. In this case, returns comment-accepted and notification-pending, with the comment ID for status lookup; the caller can follow the stated recovery or follow-up path.",
-        "errorCorrection": "The premise says the comment is accepted and must not be lost due to notification availability. Claiming delivery when it failed gives the caller a false status.",
+        "scenarioApplication": "The comment is stored while its notification has failed, so the API returns comment-accepted and notification-pending with the comment ID for status lookup.",
+        "errorCorrection": "A notification error does not turn a stored comment into a failed command, and queuing a retry does not deliver the message.",
         "boundaryOrTradeoff": "A later notification result may update delivery status without changing comment authorship or revision.",
         "transfer": "Expose independently completed work and pending recoverable side effects as separate outcome dimensions."
       },
@@ -881,12 +881,12 @@
         {
           "kind": "wrong_option",
           "targetId": "b02_i033_b",
-          "text": "The premise says the comment is accepted and must not be lost due to notification availability."
+          "text": "The comment was stored, so the command did not fail. A failed result invites the client to submit the same comment again."
         },
         {
           "kind": "wrong_option",
           "targetId": "b02_i033_c",
-          "text": "Claiming delivery when it failed gives the caller a false status."
+          "text": "A queued retry has not delivered anything. Until the worker succeeds, the notification is still pending."
         }
       ]
     },
@@ -907,7 +907,7 @@
       "options": [
         {
           "optionId": "b02_i034_b",
-          "text": "Roll back the three persisted sections because the final section failed validation, then resend the entire inspection."
+          "text": "Show a single failed status with the invalid serial, holding back section results until all four pass."
         },
         {
           "optionId": "b02_i034_a",
@@ -915,7 +915,7 @@
         },
         {
           "optionId": "b02_i034_c",
-          "text": "Mark the inspection complete because most sections synced, and leave the invalid serial for later correction."
+          "text": "Close a three-section inspection with the accepted IDs, and open a follow-up one for the serial."
         }
       ]
     },
@@ -929,20 +929,20 @@
       "details": {
         "mechanismOrProperty": "Partial progress and business completion are separate statuses here: accepted section IDs remain saved while the inspection stays incomplete.",
         "scenarioApplication": "The device can identify which three sections are safe and which serial needs correction, then sync only the repaired section.",
-        "errorCorrection": "Rolling back accepted independent sections wastes valid work; declaring completion would conceal the invalid required section.",
-        "boundaryOrTradeoff": "If the sections were committed as one indivisible record, rollback might be appropriate; this service explicitly persists them independently.",
+        "errorCorrection": "A single failed status hides the progress already made, and closing the inspection with three sections would conceal that a required one is still invalid.",
+        "boundaryOrTradeoff": "If the sections were committed as one indivisible record, a single failed status might be accurate; this service explicitly persists them independently.",
         "transfer": "Expose partial completion accurately when components persist independently, while retaining the aggregate’s own completion condition."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "b02_i034_b",
-          "text": "Those sections are already persisted independently and can remain available while the invalid section is repaired."
+          "text": "Three sections are already accepted. Hiding that behind one failed status leaves the device unable to tell which sections it can skip."
         },
         {
           "kind": "wrong_option",
           "targetId": "b02_i034_c",
-          "text": "Three accepted sections do not satisfy the stated four-section completion condition."
+          "text": "Completion requires all four sections of this inspection. Moving the fourth elsewhere declares it done by changing what it consists of."
         }
       ]
     },

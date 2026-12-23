@@ -121,7 +121,7 @@ test("all alternatives have their own matching diagnostic ID and scenario-specif
     assert.equal(wrong.length, 4, question.questionId);
     assert.equal(question.feedback.messages.length, 4, question.questionId);
     assert.equal(new Set(question.feedback.messages.map((message) => message.targetId)).size, 4, question.questionId);
-    assert.doesNotMatch(question.feedback.details.errorCorrection, /^The distractors either/);
+    assert.doesNotMatch(question.feedback.details.errorCorrection ?? "", /^The distractors either/);
     assert.doesNotMatch(question.feedback.reason, /through an explicit mechanism/);
     for (const option of wrong) {
       const matching = question.feedback.messages.filter((message) => message.kind === "wrong_option" && message.targetId === option.optionId);

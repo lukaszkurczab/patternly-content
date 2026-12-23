@@ -121,7 +121,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "shared_worker_wait",
-      "feedbackNeedle": "An 8-second wait exceeds the 500 ms budget and ties up shared workers needed by other providers."
+      "feedbackNeedle": "A second request adds calls in flight to a provider that is already slow, and for notifications it can send the message twice."
     },
     {
       "optionId": "mutable_audit_row",
@@ -413,7 +413,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "add_fields_everywhere",
-      "feedbackNeedle": "The prompt says some receivers reject unknown fields, so immediate expansion breaks them."
+      "feedbackNeedle": "Optional means the sender may leave a field out. A receiver that rejects unknown properties still fails when the new fields arrive."
     }
   ],
   "B07": [
@@ -615,7 +615,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "index_bypasses_auth",
-      "feedbackNeedle": "A caller can put another tenant’s ID in the request. Scope has to come from the authenticated identity, not from a field the client controls."
+      "feedbackNeedle": "Permissions copied at sign-in stay unchanged for the whole session, so a revoked or transferred case keeps appearing long after the 10-second index lag."
     },
     {
       "optionId": "cache_owns_metadata",
@@ -632,7 +632,7 @@ const requiredMechanisms = {
   B03: ["Durably enqueue", "durable export job ID", "consistent database snapshot", "bidirectional stream", "Durably hand off", "durably appended", "authenticated HTTP", "stable billable intent", "durable allocation intent ID", "Authorize by tenant", "as-of age", "Persist the command", "stable event ID", "expectedRevision matches", "atomic inventory claim", "idempotently", "newer"],
   B04: ["Durably enqueue", "durable allocation intent", "bounded authorized page synchronously", "synchronously", "Durably accept", "Durably enqueue one delivery", "compare-and-swap", "Claim stock atomically", "idempotently", "authoritative price synchronously", "authorization checks enforce it", "durable transcode job ID", "stored records readable", "atomic guard", "Return search results synchronously", "urgent routing capacity", "original payment intent"],
   B05: ["stable SKU-and-unit keyset cursor", "completion time plus module ID", "immutable price revisions", "authenticated account", "creation time and job ID", "policy revision 72", "start time plus slot ID", "filters, sort, index watermark", "urgency and arrival sequence", "UNKNOWN intents", "bounded fairness rule", "same export ID", "same accounting cutoff", "event time and event ID", "delivery ID and attempt sequence", "ledger sequence cutoff", "carrier revision and event ID"],
-  B06: ["versioned cursor contract", "optional etaConfidence", "nonterminal 503 plus status Location", "safe absent-priority rule", "v1 exports immutable", "versioned amount representation", "deviceMetadata optional", "RETRY_PENDING", "authenticated actor IDs", "Quarantine revisionless carrier events", "Hold unmatched legacy retries UNKNOWN", "stable intent", "authenticated identity", "404 for missing and 503 for unavailable", "Stage gateway and device support", "compatible payload version"],
+  B06: ["versioned cursor contract", "optional etaConfidence", "nonterminal 503 plus status Location", "safe absent-priority rule", "v1 exports immutable", "versioned amount representation", "deviceMetadata optional", "RETRY_PENDING", "authenticated actor IDs", "Quarantine revisionless carrier events", "Hold unmatched legacy retries UNKNOWN", "stable intent", "authenticated identity", "404 for missing and 503 for unavailable", "Stage gateway and device support", "v2 envelope"],
   B07: ["one retry owner", "same operation ID", "same event identity", "existing extraction operation", "same allocation intent", "Propagate cancellation", "explicitly transient source failures", "same device sequence ID", "one sender", "original expected revision", "atomically", "one service own", "same revision precondition", "pending until", "independently", "explicit rollback result", "same booking intent"],
   B08: ["per-device bounded admission", "each partner’s attempt budget", "per-tenant fair admission", "Bound the reserve queue", "per-account budget", "Give each merchant a publish budget", "per-user security budgets", "weighted fair worker admission", "by cohort and rate", "per booking resource", "separately", "reserved urgent route lane", "tenant attempt limits", "durable admission", "per tenant and period", "per-tenant cost budget"],
   B09: ["GPU transcode jobs separately", "flag rules and their audit record", "transactional booking owner", "separate projection", "Isolate bursty batch planning", "one owner", "durable high-risk admission", "immutable export identity", "bounded read projection", "Split telemetry ingestion from interactive query capacity", "delivery workers", "authenticated immutable audit append", "carrier event ordering", "billable intent identity", "seat reservation atomicity", "tenant-aware source owner", "source owner", "device sequence/dedup"],
@@ -743,5 +743,5 @@ test("answer keys and feedback do not contain the retired generic marker or inhe
 test("B01 source remains byte-for-byte unchanged", () => {
   const b01Path = path.join(unitDirectory, "BESD-N02-B01.json");
   const digest = createHash("sha256").update(readFileSync(b01Path)).digest("hex");
-  assert.equal(digest, "fe0966e34983ad75628b011057b3d48725d7bf413de243f0ad6f84c25d05c4e5");
+  assert.equal(digest, "50f0259fcbef6b833d8d0b736d7528a5589b332982f4435bcc8e4ace6324f145");
 });

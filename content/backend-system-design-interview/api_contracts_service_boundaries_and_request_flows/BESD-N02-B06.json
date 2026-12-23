@@ -1042,27 +1042,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "A stable delivery identity is useful only when the receiver understands and durably enforces it. Because some v1 parsers reject unknown fields, introduce the envelope through a staged, explicit compatibility boundary.",
-      "details": "Negotiate receiver capability or use an explicit v2 envelope while preserving v1 bytes for old endpoints. Keep one deliveryId across retries and vary attempt metadata separately. Verify upgraded receivers persist dedup state before executing the side effect. Track receiver adoption and retire v1 through a defined policy; do not assume unknown fields are ignored.",
+      "details": "Negotiate receiver capability or use an explicit v2 envelope while preserving v1 bytes for old endpoints. Keep one deliveryId across retries and vary attempt metadata separately. Verify upgraded receivers commit the dedup record with the side effect, or track it as in progress until done. Track receiver adoption and retire v1 through a defined policy; do not assume unknown fields are ignored.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "add_fields_everywhere",
-          "text": "The prompt says some receivers reject unknown fields, so immediate expansion breaks them."
+          "text": "Optional means the sender may leave a field out. A receiver that rejects unknown properties still fails when the new fields arrive."
         },
         {
           "kind": "wrong_option",
           "targetId": "fresh_id_attempt",
-          "text": "Attempts for one logical event need the same identity; fresh IDs bypass deduplication."
+          "text": "A 200 for a v1 delivery shows that v1 works. It says nothing about whether the receiver parses v2 or stores the ID before its side effect."
         },
         {
           "kind": "wrong_option",
           "targetId": "receiver_dedup_assumed",
-          "text": "A parsed ID alone does not prevent duplicate processing unless the receiver enforces it durably."
+          "text": "Strict receivers reject deliveries from the switch until someone reports it, which is the breakage that staging is meant to prevent."
         },
         {
           "kind": "wrong_option",
           "targetId": "no_version_retire",
-          "text": "Permanent untracked variants leave senders unable to know which duplicate-safety contract a receiver supports."
+          "text": "The attempt number changes on each retry, so the same event hashes differently each time and is processed again."
         }
       ]
     },
@@ -1072,23 +1072,23 @@
       "options": [
         {
           "optionId": "webhook_delivery_id_stage",
-          "text": "Add deliveryId and attempt metadata through a compatible payload version; deduplicate by stable identity."
+          "text": "Send the new fields in a v2 envelope to receivers that opt in, keep v1 unchanged, and deduplicate by deliveryId."
         },
         {
           "optionId": "add_fields_everywhere",
-          "text": "Add deliveryId and attempt to every payload immediately and assume all v1 receivers ignore unknown properties."
+          "text": "Add both fields to the v1 payload as optional properties, which receivers without deduplication can ignore."
         },
         {
           "optionId": "fresh_id_attempt",
-          "text": "Generate a new deliveryId for each attempt so receivers can identify individual sends."
+          "text": "Switch a receiver to v2 once it returns 200 to v1 deliveries, then deduplicate retries by deliveryId."
         },
         {
           "optionId": "receiver_dedup_assumed",
-          "text": "Send the v2 field but do not verify that the receiver persists it before its side effect."
+          "text": "Publish v2 to all receivers after a notice period, and move those that report parse errors back to v1."
         },
         {
           "optionId": "no_version_retire",
-          "text": "Keep two subtly different payloads indefinitely with no receiver capability registry or retirement rule."
+          "text": "Offer v2 to receivers that ask, and deduplicate on a hash of the body together with the attempt number."
         }
       ]
     },

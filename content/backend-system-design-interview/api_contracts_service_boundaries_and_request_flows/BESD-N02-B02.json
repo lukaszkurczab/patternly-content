@@ -766,27 +766,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "A slow external provider must have its own bounded concurrency and queue plus a deadline that fits the caller budget. Bulkhead isolation contains its saturation so healthy providers keep their capacity.",
-      "details": "Apply an outbound deadline shorter than the gateway’s 500 ms budget, reserve a finite number of in-flight calls for this provider, and bound any queue. When those limits are reached, fail or defer that provider’s request explicitly instead of borrowing every shared worker. A provider-specific circuit breaker can stop repeated calls during a known outage, but it should not trip healthy providers. Retrying is bounded and owned by one layer; it does not replace the deadline or concurrency cap.",
+      "details": "Apply an outbound deadline shorter than the gateway’s 500 ms budget, reserve a finite number of in-flight calls for this provider, and bound any queue. When those limits are reached, fail or defer that provider’s request explicitly instead of borrowing every shared worker. A provider-specific circuit breaker can stop repeated calls during a known outage. Extra attempts or extra instances do not replace the deadline or the concurrency cap.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "shared_worker_wait",
-          "text": "An 8-second wait exceeds the 500 ms budget and ties up shared workers needed by other providers."
+          "text": "A second request adds calls in flight to a provider that is already slow, and for notifications it can send the message twice."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_async_queue",
-          "text": "An unbounded queue converts blocked threads into unbounded pending work and does not contain provider-specific resource use."
+          "text": "The caller stops waiting, but the worker stays busy for the full 8 seconds, and a success reply hides that the send may still fail."
         },
         {
           "kind": "wrong_option",
           "targetId": "unlimited_retries",
-          "text": "Immediate unlimited retries multiply load on the slow dependency and can keep all shared workers occupied."
+          "text": "New instances fill with the same 8-second calls. Scaling adds room without limiting how much of it this provider can take."
         },
         {
           "kind": "wrong_option",
           "targetId": "global_circuit_breaker",
-          "text": "A global breaker couples healthy providers to one dependency’s failure and turns a local slowdown into a broader outage."
+          "text": "A single breaker ties the providers together: slowness at one of them stops calls to the healthy ones too."
         }
       ]
     },
@@ -800,19 +800,19 @@
         },
         {
           "optionId": "shared_worker_wait",
-          "text": "Allow each request to wait for the provider’s full 8-second response in the common gateway worker pool."
+          "text": "Hedge each slow call with a second request to the same provider after 200 ms, and use the first reply."
         },
         {
           "optionId": "unbounded_async_queue",
-          "text": "Move calls to an asynchronous queue but allow its pending and in-flight work to grow without per-provider bounds."
+          "text": "Answer the caller with success at 500 ms and let the gateway worker finish the provider call afterwards."
         },
         {
           "optionId": "unlimited_retries",
-          "text": "Retry provider timeouts immediately in the same shared pool until a notification succeeds."
+          "text": "Autoscale the gateway on worker utilization, so that new instances absorb the calls that run slowly."
         },
         {
           "optionId": "global_circuit_breaker",
-          "text": "Use one circuit breaker shared by every provider, so repeated slowness at this provider blocks calls to healthy providers too."
+          "text": "Use one circuit breaker for all outbound calls, which opens when the share of slow responses gets high."
         }
       ]
     },

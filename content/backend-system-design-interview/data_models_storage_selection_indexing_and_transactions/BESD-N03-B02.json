@@ -572,7 +572,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "The chosen model follows this workload while preserving the stated business invariant: expensive recomputation must not starve urgent dispatch requests. Any secondary index or projection is optimized separately from the authority that enforces that invariant.",
-        "errorCorrection": "The nearest plausible alternative is “Place urgent dispatch and bulk recalculation in one unbounded FIFO queue”. A single FIFO queue lets older bulk recalculations run ahead of urgent routes, whatever their priority.",
+        "errorCorrection": "The nearest plausible alternative is “Keep a durable FIFO queue per priority level and serve each one in the order jobs were added”. Insertion order ignores readyAt, so a job that is not yet due can hold up a due job behind it.",
         "mechanismOrProperty": "Use a durable job store keyed by jobId and query urgent work by priority/readyAt.",
         "ownership": "The service that owns the authoritative record enforces the specified access and write contract; callers, caches, and projections do not grant additional authority.",
         "provenance": "Mechanism claim supported by primary documentation; scenario and answer choices are authored for this item.",
@@ -583,22 +583,22 @@
         {
           "kind": "wrong_option",
           "targetId": "i009_one_unbounded_queue",
-          "text": "A single FIFO queue lets older bulk recalculations run ahead of urgent routes, whatever their priority."
+          "text": "Serving in insertion order ignores readyAt: a job that is not yet due blocks the head of its queue while a later job that is already due waits behind it."
         },
         {
           "kind": "wrong_option",
           "targetId": "i009_memory_only_routes",
-          "text": "Requests kept only in process memory are lost on restart, although they were already acknowledged."
+          "text": "Reading oldest first gives no priority or readyAt access path, so urgent jobs wait behind older low-priority ones and lookups slow down as jobs accumulate."
         },
         {
           "kind": "wrong_option",
           "targetId": "i009_retry_hot_loop",
-          "text": "Immediate retries without worker limits let a failing dependency consume capacity that urgent routing needs."
+          "text": "A log is consumed in offset order, so an urgent job appended after bulk work in the same partition waits behind it, whatever its priority or readyAt."
         },
         {
           "kind": "wrong_option",
           "targetId": "i009_cache_priority",
-          "text": "A cache can evict entries, and with no durable job record an accepted route request simply disappears."
+          "text": "After a restart the durable records remain, but jobs accepted earlier are absent from the in-memory order and are not picked up again."
         }
       ],
       "reason": "With recalculation capacity already isolated, a durable jobId record and priority/time query let urgent work resume correctly after restart.",
@@ -612,19 +612,19 @@
         },
         {
           "optionId": "i009_one_unbounded_queue",
-          "text": "Place urgent dispatch and bulk recalculation in one unbounded FIFO queue"
+          "text": "Keep a durable FIFO queue per priority level and serve each one in the order jobs were added"
         },
         {
           "optionId": "i009_memory_only_routes",
-          "text": "Keep route requests only in process memory and acknowledge them before durable enqueue"
+          "text": "Use a durable job store keyed by jobId and find urgent work by reading jobs oldest first"
         },
         {
           "optionId": "i009_retry_hot_loop",
-          "text": "Immediately retry failed recalculations without delay or worker limits"
+          "text": "Append jobs to a durable log partitioned by jobId and dispatch each partition in offset order"
         },
         {
           "optionId": "i009_cache_priority",
-          "text": "Use a cache for queue order but store no durable job record"
+          "text": "Persist jobs by jobId and build the priority order in worker memory from new arrivals"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -652,7 +652,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "The chosen model follows this workload while preserving the stated business invariant: high-risk cases must not be silently dropped while low-value work is constrained. Any secondary index or projection is optimized separately from the authority that enforces that invariant.",
-        "errorCorrection": "The nearest plausible alternative is “Drop the oldest case from one shared queue regardless of risk tier”. Dropping the oldest case regardless of tier can silently discard a high-risk case that waits behind low-value work.",
+        "errorCorrection": "The nearest plausible alternative is “Use one durable queue in receivedAt order with a length limit, turning away new cases when full”. A full shared queue refuses a high-risk case as readily as a low-value one, so it is neither queued nor visibly pending.",
         "mechanismOrProperty": "Use a durable case store indexed by riskTier/receivedAt; defer low-priority work only.",
         "ownership": "The service that owns the authoritative record enforces the specified access and write contract; callers, caches, and projections do not grant additional authority.",
         "provenance": "Mechanism claim supported by primary documentation; scenario and answer choices are authored for this item.",
@@ -663,22 +663,22 @@
         {
           "kind": "wrong_option",
           "targetId": "i011_drop_oldest_all",
-          "text": "Dropping the oldest case regardless of tier can silently discard a high-risk case that waits behind low-value work."
+          "text": "When the shared queue is full, an arriving high-risk case is refused like any other, so it is neither queued nor visibly pending behind the low-value backlog."
         },
         {
           "kind": "wrong_option",
           "targetId": "i011_memory_priority_queue",
-          "text": "Ordering kept only in memory is lost on restart, so an acknowledged high-risk case can disappear."
+          "text": "Expiry applies to high-risk cases too: during a long backlog they vanish from the queue before anyone reviews them."
         },
         {
           "kind": "wrong_option",
           "targetId": "i011_global_scan",
-          "text": "Scanning the whole case table for every request makes the high-risk path slower as total cases grow."
+          "text": "If the reviewer's session fails after the fetch, the case is no longer queued and nothing shows it as pending, so a high-risk case can drop out of review."
         },
         {
           "kind": "wrong_option",
           "targetId": "i011_client_priority",
-          "text": "An unvalidated riskTier lets callers mark low-risk work as urgent and push it ahead of real high-risk cases."
+          "text": "Rejected high-risk cases are neither queued nor pending; a log line records the loss but does not get the case reviewed."
         }
       ],
       "reason": "Admission can defer low-value work, but accepted high-risk cases must remain durable and visible.",
@@ -692,19 +692,19 @@
         },
         {
           "optionId": "i011_drop_oldest_all",
-          "text": "Drop the oldest case from one shared queue regardless of risk tier"
+          "text": "Use one durable queue in receivedAt order with a length limit, turning away new cases when full"
         },
         {
           "optionId": "i011_memory_priority_queue",
-          "text": "Keep priority ordering only in memory and acknowledge case intake before durable storage"
+          "text": "Defer work through per-tier durable queues with a message time-to-live that expires overdue cases"
         },
         {
           "optionId": "i011_global_scan",
-          "text": "Scan the complete case table for every review request to derive priority"
+          "text": "Index cases by riskTier/receivedAt, but delete each one from the queue once a reviewer fetches it"
         },
         {
           "optionId": "i011_client_priority",
-          "text": "Trust a client-supplied riskTier without server validation and use it to bypass the queue"
+          "text": "Shed load evenly across risk tiers under pressure, logging each rejected caseId for later audit"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -893,7 +893,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "The chosen model follows this workload while preserving the stated business invariant: bursty producers must not make the query path unavailable. Any secondary index or projection is optimized separately from the authority that enforces that invariant.",
-        "errorCorrection": "The nearest plausible alternative is “Append every device to one unpartitioned hot table and run all range queries against it”. One unpartitioned hot table makes burst writes contend with every device and time range query.",
+        "errorCorrection": "The nearest plausible alternative is “Use time-series storage partitioned by a random reading ID to spread bursts evenly over nodes”. Writes spread well, but a device/time query must then visit all partitions, which couples the query path to the ingest load.",
         "mechanismOrProperty": "Use partitioned time-series storage keyed by device/time with bounded durable ingest.",
         "ownership": "The service that owns the authoritative record enforces the specified access and write contract; callers, caches, and projections do not grant additional authority.",
         "provenance": "Mechanism claim supported by primary documentation; scenario and answer choices are authored for this item.",
@@ -904,22 +904,22 @@
         {
           "kind": "wrong_option",
           "targetId": "i014_single_hot_table",
-          "text": "One unpartitioned hot table makes burst writes contend with every device and time range query."
+          "text": "Writes spread well, but one device's time range is then scattered across all partitions, so each interactive query fans out and competes with the ingest burst."
         },
         {
           "kind": "wrong_option",
           "targetId": "i014_unbounded_buffer",
-          "text": "An unlimited buffer grows without bound during bursts and can exhaust storage that the query service depends on."
+          "text": "Each burst lands on the tables that serve queries, and extra indexes raise the cost of each insert, so producers directly slow or stall the read path."
         },
         {
           "kind": "wrong_option",
           "targetId": "i014_drop_silently",
-          "text": "Discarding measurements without recording the loss makes missing readings look the same as a quiet device."
+          "text": "A shared pool lets an ingest burst take all the slots or connections, so interactive device/time queries wait behind producers even though the pool is bounded."
         },
         {
           "kind": "wrong_option",
           "targetId": "i014_cache_measurements",
-          "text": "A cache can lose entries, so measurements that were reported as accepted can silently disappear."
+          "text": "A log is read sequentially by offset and has no index for a device's time range, so interactive queries would scan large amounts of unrelated data."
         }
       ],
       "reason": "Device/time range reads and burst writes justify partitioned time-series storage plus bounded ingest.",
@@ -933,19 +933,19 @@
         },
         {
           "optionId": "i014_single_hot_table",
-          "text": "Append every device to one unpartitioned hot table and run all range queries against it"
+          "text": "Use time-series storage partitioned by a random reading ID to spread bursts evenly over nodes"
         },
         {
           "optionId": "i014_unbounded_buffer",
-          "text": "Buffer every measurement without a capacity or retention limit"
+          "text": "Insert readings synchronously into the query tables and add indexes for device/time reads"
         },
         {
           "optionId": "i014_drop_silently",
-          "text": "Discard measurements whenever the consumer falls behind without recording loss or watermark"
+          "text": "Use partitioned storage keyed by device/time and let ingest and queries share one bounded pool"
         },
         {
           "optionId": "i014_cache_measurements",
-          "text": "Keep incoming measurements only in a cache and treat cache acceptance as durable ingestion"
+          "text": "Buffer readings in a durable partitioned log and serve device/time queries by reading that log"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -973,7 +973,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "The chosen model follows this workload while preserving the stated business invariant: a slow provider must not consume all request capacity. Any secondary index or projection is optimized separately from the authority that enforces that invariant.",
-        "errorCorrection": "The nearest plausible alternative is “Hold the incoming request open while calling the slow notification provider”. Holding the request open during the provider call lets a slow provider occupy request capacity, even though preference reads are fast.",
+        "errorCorrection": "The nearest plausible alternative is “Call the provider within the incoming request, retrying with a generous timeout”. Each slow attempt keeps request capacity occupied, and retries lengthen the hold, even though preference reads are fast.",
         "mechanismOrProperty": "Store preferences by user/channel; bound provider calls in separate workers.",
         "ownership": "The service that owns the authoritative record enforces the specified access and write contract; callers, caches, and projections do not grant additional authority.",
         "provenance": "Mechanism claim supported by primary documentation; scenario and answer choices are authored for this item.",
@@ -984,22 +984,22 @@
         {
           "kind": "wrong_option",
           "targetId": "i015_provider_call_in_request",
-          "text": "Holding the request open during the provider call lets a slow provider occupy request capacity, even though preference reads are fast."
+          "text": "Each request stays occupied for the whole provider delay, multiplied by the retries, so a slowdown drains request capacity even though preference reads are fast."
         },
         {
           "kind": "wrong_option",
           "targetId": "i015_cache_only_preferences",
-          "text": "A cache can evict entries, so the user's authoritative notification preferences can be lost."
+          "text": "Faster preference reads do not shorten the provider call; request threads still wait on the provider and run out during a slowdown."
         },
         {
           "kind": "wrong_option",
           "targetId": "i015_global_preferences_scan",
-          "text": "Scanning every preference ignores the user and channel access path and makes each notification slower."
+          "text": "The breaker guards the dependency that is healthy; provider calls remain unbounded and can still take all the capacity."
         },
         {
           "kind": "wrong_option",
           "targetId": "i015_unbounded_provider_queue",
-          "text": "An unlimited queue without backpressure builds an unbounded backlog when the provider stays slow."
+          "text": "Workers blocked on the slow provider occupy the shared pool, so preference reads queue behind them and lose the availability they need."
         }
       ],
       "reason": "Preference lookup and notification delivery are separate workloads; a slow provider needs its own bound.",
@@ -1013,19 +1013,19 @@
         },
         {
           "optionId": "i015_provider_call_in_request",
-          "text": "Hold the incoming request open while calling the slow notification provider"
+          "text": "Call the provider within the incoming request, retrying with a generous timeout"
         },
         {
           "optionId": "i015_cache_only_preferences",
-          "text": "Store preferences only in a cache to speed lookup"
+          "text": "Cache preferences by user/channel and keep provider calls on the request threads"
         },
         {
           "optionId": "i015_global_preferences_scan",
-          "text": "Scan every user preference for each notification"
+          "text": "Store preferences by user/channel; put a circuit breaker around preference reads"
         },
         {
           "optionId": "i015_unbounded_provider_queue",
-          "text": "Move provider calls to an unlimited queue without capacity or backpressure"
+          "text": "Queue sends for workers that share one thread pool with the preference read handlers"
         }
       ],
       "scoringMethod": "exact_selected_set",

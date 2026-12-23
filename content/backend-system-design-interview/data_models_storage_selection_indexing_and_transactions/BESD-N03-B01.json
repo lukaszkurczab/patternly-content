@@ -507,17 +507,17 @@
         {
           "kind": "wrong_option",
           "targetId": "i010_cache_as_current",
-          "text": "Checkout never receives the version, so neither it nor the server can tell that an obsolete price is being submitted."
+          "text": "Older revisions still exist in a versioned table, so an existence check accepts an obsolete price; the write must require the current revision."
         },
         {
           "kind": "wrong_option",
           "targetId": "i010_client_version_only",
-          "text": "A check made only in the client does not guard the order write, so the server can still accept an obsolete amount."
+          "text": "Ordered publishing keeps the price table correct, but the order write never compares the sent revision with the current one, so an obsolete version is accepted."
         },
         {
           "kind": "wrong_option",
           "targetId": "i010_global_product_scan",
-          "text": "Scanning every price record ignores the product and currency lookup path and makes each checkout slower as the data grows."
+          "text": "Until the cached entry expires it still names the previous revision, so orders carrying the obsolete price are accepted after a new one is published."
         }
       ],
       "reason": "Checkout must compare the submitted price version against the current authoritative revision.",
@@ -535,15 +535,15 @@
         },
         {
           "optionId": "i010_cache_as_current",
-          "text": "Trust a cached price without returning its version to checkout"
+          "text": "Key prices by product/currency/version; check on the order write that the sent revision exists"
         },
         {
           "optionId": "i010_client_version_only",
-          "text": "Have checkout compare versions locally but let the server accept any submitted amount"
+          "text": "Enforce increasing revisions on publish and record on the order the revision that checkout sent"
         },
         {
           "optionId": "i010_global_product_scan",
-          "text": "Find the current revision by scanning every price record at checkout"
+          "text": "Validate orders against a cached current revision per product/currency that expires by short TTL"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -571,7 +571,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "The chosen model follows this workload while preserving the stated business invariant: a revoked credential must not remain usable through an old session. Any secondary index or projection is optimized separately from the authority that enforces that invariant.",
-        "errorCorrection": "The nearest plausible alternative is “Cache a successful session check indefinitely”. A session check cached indefinitely is never repeated, so a revoked credential keeps working through the old session.",
+        "errorCorrection": "The nearest plausible alternative is “Key revocation epochs by userId; compare the session epoch whenever the access token is refreshed”. An access token issued before the revocation keeps passing protected requests until its next refresh, so the old session still authorizes.",
         "mechanismOrProperty": "Key credentials and revocation epochs by userId; check session epoch at the protected server boundary.",
         "ownership": "The service that owns the authoritative record enforces the specified access and write contract; callers, caches, and projections do not grant additional authority.",
         "provenance": "Mechanism claim supported by primary documentation; scenario and answer choices are authored for this item.",
@@ -582,12 +582,12 @@
         {
           "kind": "wrong_option",
           "targetId": "i011_long_lived_session_cache",
-          "text": "A session check cached indefinitely is never repeated, so a revoked credential keeps working through the old session."
+          "text": "An access token issued before the revocation keeps working until its next refresh, so the old session can still authorize protected requests in between."
         },
         {
           "kind": "wrong_option",
           "targetId": "i011_random_user_key",
-          "text": "A random session identifier is hard to guess, but without a revocation check an old session stays valid after the credential is revoked."
+          "text": "A valid signature proves the token was issued and unaltered; the epoch inside it is the old one, and nothing compares it with the server's current epoch."
         },
         {
           "kind": "wrong_option",
@@ -597,7 +597,7 @@
         {
           "kind": "wrong_option",
           "targetId": "i011_replicate_without_epoch",
-          "text": "A replica that lags behind can still show the session as valid, so the revoked credential stays usable for a while."
+          "text": "A lagging replica still holds the earlier epoch for a while after revocation, so the old session is accepted during that window."
         }
       ],
       "reason": "Revocation only takes effect when protected requests compare against current server-owned state.",
@@ -611,11 +611,11 @@
         },
         {
           "optionId": "i011_long_lived_session_cache",
-          "text": "Cache a successful session check indefinitely"
+          "text": "Key revocation epochs by userId; compare the session epoch whenever the access token is refreshed"
         },
         {
           "optionId": "i011_random_user_key",
-          "text": "Use an opaque random session identifier but never compare its version with the current revocation state"
+          "text": "Embed the epoch in a signed session token and verify that signature at the protected server boundary"
         },
         {
           "optionId": "i011_client_revocation_flag",
@@ -623,7 +623,7 @@
         },
         {
           "optionId": "i011_replicate_without_epoch",
-          "text": "Replicate credential rows asynchronously and accept any still-present session"
+          "text": "Replicate revocation epochs asynchronously and check each session against the nearest replica"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -812,7 +812,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "The chosen model follows this workload while preserving the stated business invariant: index lag must be measurable and must not be confused with source-of-truth loss. Any secondary index or projection is optimized separately from the authority that enforces that invariant.",
-        "errorCorrection": "The nearest plausible alternative is “Use the search index as the primary record store and return an empty result when no hit is found”. The search index can lag behind the writes, so an empty result can hide a record that was written successfully.",
+        "errorCorrection": "The nearest plausible alternative is “Compare per-tenant record counts in source and index, and report equal counts as a caught-up index”. Updates leave counts unchanged, so equal totals do not show how far the projection has indexed the source.",
         "mechanismOrProperty": "Keep source records authoritative and publish a tenant/changedAt search projection watermark.",
         "ownership": "The service that owns the authoritative record enforces the specified access and write contract; callers, caches, and projections do not grant additional authority.",
         "provenance": "Mechanism claim supported by primary documentation; scenario and answer choices are authored for this item.",
@@ -823,22 +823,22 @@
         {
           "kind": "wrong_option",
           "targetId": "i015_search_is_source",
-          "text": "The search index can lag behind the writes, so an empty result can hide a record that was written successfully."
+          "text": "Updates change records without changing counts, and a missing new record can be offset by a not-yet-removed old one, so equal totals do not show how far indexing got."
         },
         {
           "kind": "wrong_option",
           "targetId": "i015_source_full_scan",
-          "text": "Scanning all source records for every search makes the cost grow with the whole dataset instead of following the tenant and time access path."
+          "text": "That value shows how far the source has advanced, not how far the projection has indexed, so a consumer still cannot tell a lagging record from a missing one."
         },
         {
           "kind": "wrong_option",
           "targetId": "i015_silent_stale_read",
-          "text": "Without the source watermark, the consumer cannot tell a record that is not indexed yet from a record that does not exist."
+          "text": "The two writes are not atomic and indexing can fail or become visible later, so a miss may mean lag or a failed write rather than a record that does not exist."
         },
         {
           "kind": "wrong_option",
           "targetId": "i015_delete_on_no_hit",
-          "text": "A record missing from search may simply not be indexed yet, so deleting it from the source destroys valid data."
+          "text": "Indexing lag has no fixed upper bound during backlogs or outages, so records that are merely late would be declared missing from the source."
         }
       ],
       "reason": "A missing search hit may reflect projection lag, so the source remains authoritative and freshness is visible.",
@@ -852,19 +852,19 @@
         },
         {
           "optionId": "i015_search_is_source",
-          "text": "Use the search index as the primary record store and return an empty result when no hit is found"
+          "text": "Compare per-tenant record counts in source and index, and report equal counts as a caught-up index"
         },
         {
           "optionId": "i015_source_full_scan",
-          "text": "Scan all source records for every changed-record search and compute the tenant/time filter at request time"
+          "text": "Keep source records authoritative and publish the newest changedAt committed there for each tenant"
         },
         {
           "optionId": "i015_silent_stale_read",
-          "text": "Return current projection hits without exposing the last indexed source watermark"
+          "text": "Write each record to the source and the search index in the same request and treat a miss as absent"
         },
         {
           "optionId": "i015_delete_on_no_hit",
-          "text": "Treat a record missing from search as deleted and remove it from the source store"
+          "text": "Allow the index a fixed indexing delay and treat records still missing after it as absent at source"
         }
       ],
       "scoringMethod": "exact_selected_set",

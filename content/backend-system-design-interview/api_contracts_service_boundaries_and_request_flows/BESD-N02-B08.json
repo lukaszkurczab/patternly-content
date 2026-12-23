@@ -83,22 +83,22 @@
         {
           "kind": "wrong_option",
           "targetId": "global_retry_pool",
-          "text": "One partner outage can starve all other deliveries and overwhelm shared capacity."
+          "text": "A sleeping worker is still occupied. One partner with a large backlog and long Retry-After values can park the whole pool while other partners’ events wait."
         },
         {
           "kind": "wrong_option",
           "targetId": "ignore_retry_after",
-          "text": "Ignoring Retry-After increases load on an already overloaded receiver."
+          "text": "A single FIFO gives no fair share: thousands of one partner’s events ahead in line delay everyone else, however well each message records its own retry time."
         },
         {
           "kind": "wrong_option",
           "targetId": "ack_before_persist",
-          "text": "Quota at delivery time cannot repair loss between the early acknowledgment and durable enqueue."
+          "text": "Sizing the share by backlog rewards the partner that is failing: the longest queue receives most workers, which is the monopoly the requirement forbids."
         },
         {
           "kind": "wrong_option",
           "targetId": "drop_partner_backlog",
-          "text": "Accepted durable events cannot be discarded without an explicit terminal/dead-letter outcome."
+          "text": "One partner’s limits then throttle healthy receivers: a 10-minute Retry-After from a single partner would pause deliveries to all of them."
         }
       ]
     },
@@ -112,19 +112,19 @@
         },
         {
           "optionId": "global_retry_pool",
-          "text": "Use a single shared unlimited retry queue and let the busiest partner consume workers until its backlog drains."
+          "text": "Queue events durably per partner; a worker that receives Retry-After holds the event, sleeps, and then resends."
         },
         {
           "optionId": "ignore_retry_after",
-          "text": "Retry every partner at a fixed immediate interval even when its response requests a later retry."
+          "text": "Use one durable FIFO for all partners and store each event’s attempt count and Retry-After time beside it."
         },
         {
           "optionId": "ack_before_persist",
-          "text": "Return accepted to the producer before the event is durable, then apply partner quotas when workers pick it up."
+          "text": "Split durable queues by partner, honor Retry-After, and assign delivery workers in proportion to backlog size."
         },
         {
           "optionId": "drop_partner_backlog",
-          "text": "Silently discard a partner’s oldest events when its quota is reached."
+          "text": "Persist accepted events and pace all sends by the strictest attempt limit and longest Retry-After seen."
         }
       ]
     },
@@ -361,22 +361,22 @@
         {
           "kind": "wrong_option",
           "targetId": "one_global_price_quota",
-          "text": "A bulk merchant can consume shared capacity and delay checkout freshness for everyone."
+          "text": "One merchant’s bulk revisions fill the shared line, so another merchant’s fresh price waits behind thousands of rows, and writing at peak leaves no headroom for checkout."
         },
         {
           "kind": "wrong_option",
           "targetId": "publish_without_version",
-          "text": "Out-of-order bulk retries can restore an obsolete price."
+          "text": "Arrival order is not revision order. A retried or parallel bulk batch can land late and put an older price over a newer one."
         },
         {
           "kind": "wrong_option",
           "targetId": "silent_defer",
-          "text": "Checkout cannot distinguish committed visible prices from work still waiting in the queue."
+          "text": "A bulk job with thousands of revisions can run far longer than two seconds, and until it ends checkout keeps reading prices that are already superseded."
         },
         {
           "kind": "wrong_option",
           "targetId": "checkout_uses_latest_cache",
-          "text": "A cache can serve an obsolete revision even when a newer publish has committed."
+          "text": "A bulk publish can drain the bucket, leaving that merchant’s checkout reads throttled exactly when they need the committed price."
         }
       ]
     },
@@ -390,19 +390,19 @@
         },
         {
           "optionId": "one_global_price_quota",
-          "text": "Use one global update quota and let bulk updates consume it before checkout reads can validate prices."
+          "text": "Set one global publish rate at the store’s peak write capacity and serve merchants in arrival order."
         },
         {
           "optionId": "publish_without_version",
-          "text": "Accept all updates without revision checks to maximize throughput."
+          "text": "Give each merchant a publish budget and apply queued revisions to the price rows in arrival order."
         },
         {
           "optionId": "silent_defer",
-          "text": "Queue excess revisions indefinitely but report them as published without a lag/status signal."
+          "text": "Budget publishes per merchant and refresh the checkout price cache once each bulk job has completed."
         },
         {
           "optionId": "checkout_uses_latest_cache",
-          "text": "Let checkout trust whichever cached price is most recently loaded, without checking its revision or age."
+          "text": "Share one token bucket per merchant between its bulk publishes and its checkout price reads."
         }
       ]
     },
@@ -634,22 +634,22 @@
         {
           "kind": "wrong_option",
           "targetId": "fair_queue_is_invariant",
-          "text": "Scheduling order is not the authoritative conflict check; concurrent or retried commits can still overlap."
+          "text": "Enqueue order says who arrived first, not what has already committed: two workers can confirm overlapping ranges while processing neighbouring items."
         },
         {
           "kind": "wrong_option",
           "targetId": "confirm_on_admit",
-          "text": "Queue admission allocates capacity to process a request, not ownership of the time slot."
+          "text": "A unique index matches identical values. 10:00–11:00 and 10:30–11:30 differ in both time columns, so both rows insert and both are confirmed."
         },
         {
           "kind": "wrong_option",
           "targetId": "global_queue",
-          "text": "The unbounded queue can grow without limit and lacks tenant fairness."
+          "text": "Two tenants take different lock keys for the same resource, so their overlapping requests run at the same time and both can pass the check."
         },
         {
           "kind": "wrong_option",
           "targetId": "read_check_after_quota",
-          "text": "Another admitted request can reserve the slot between check and write."
+          "text": "Between the two transactions another admitted request can take the range, so the insert acts on a stale availability read."
         }
       ]
     },
@@ -663,19 +663,19 @@
         },
         {
           "optionId": "fair_queue_is_invariant",
-          "text": "Assume fair queue order guarantees that two overlapping bookings cannot commit."
+          "text": "Drain each resource’s fair queue with parallel workers and confirm requests in enqueue order."
         },
         {
           "optionId": "confirm_on_admit",
-          "text": "Confirm a booking as soon as it enters its tenant’s fair queue."
+          "text": "Add a unique index on resource, start time and end time behind fair bounded tenant admission."
         },
         {
           "optionId": "global_queue",
-          "text": "Use one unbounded global queue and let the largest tenant submit most requests."
+          "text": "Queue requests fairly, then lock on tenant plus resource ID while a worker checks and writes."
         },
         {
           "optionId": "read_check_after_quota",
-          "text": "Check slot availability after quota admission, then commit later without an atomic recheck."
+          "text": "Read availability in one transaction after admission, then insert the booking in a second one."
         }
       ]
     },
@@ -777,17 +777,17 @@
         {
           "kind": "wrong_option",
           "targetId": "priority_label_unbounded",
-          "text": "A label cannot recover capacity after the shared pool is saturated."
+          "text": "Priority decides which queued job starts next; it cannot free a worker already running a long recomputation, so an urgent request can wait minutes."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_batch_quota",
-          "text": "More batch admission increases contention instead of meeting the urgent deadline."
+          "text": "A submission rate does not limit how many long jobs run at once: a few admissions per minute can still pile up until every worker is busy."
         },
         {
           "kind": "wrong_option",
           "targetId": "retry_urgent",
-          "text": "Repeated urgent retries add load to a saturated system and do not create isolation."
+          "text": "New workers take far longer than 100 ms to start, and queued batch work can claim them as soon as they appear."
         }
       ]
     },
@@ -805,15 +805,15 @@
         },
         {
           "optionId": "priority_label_unbounded",
-          "text": "Set urgent priority metadata but allow batch work to fill all execution slots and queue indefinitely."
+          "text": "Run one shared pool and let urgent routes jump ahead of queued batch work in a priority queue."
         },
         {
           "optionId": "unbounded_batch_quota",
-          "text": "Raise the batch quota whenever requests are rejected, without measuring CPU cost or protecting urgent slots."
+          "text": "Apply a per-minute admission limit to batch jobs and let one worker pool serve both job classes."
         },
         {
           "optionId": "retry_urgent",
-          "text": "Retry every urgent route after 100 ms until one finishes, while leaving batch admission unchanged."
+          "text": "Scale the shared worker pool out on queue depth, adding workers when urgent routes start waiting."
         }
       ]
     },
@@ -845,17 +845,17 @@
         {
           "kind": "wrong_option",
           "targetId": "quota_after_provider",
-          "text": "The charge may already have occurred before quota rejection."
+          "text": "Calls that time out are then never counted, so a tenant can send far more attempts per minute than the cap allows."
         },
         {
           "kind": "wrong_option",
           "targetId": "global_payments_limit",
-          "text": "The policy is tenant-specific; global capacity can starve unrelated tenants."
+          "text": "Elapsed time says nothing about what the provider did. The first attempt may have charged, and reopening the intent charges the customer again."
         },
         {
           "kind": "wrong_option",
           "targetId": "retry_429_immediately",
-          "text": "This amplifies overload and abandons deduplication of the original intent."
+          "text": "The backup provider knows nothing about the first provider’s record for that ID, so if the original attempt succeeded the customer pays twice."
         }
       ]
     },
@@ -873,15 +873,15 @@
         },
         {
           "optionId": "quota_after_provider",
-          "text": "Call the provider first, then reject with 429 if the tenant has exceeded its local budget."
+          "text": "Charge the tenant cap when the provider confirms an outcome, and keep one intent across retries."
         },
         {
           "optionId": "global_payments_limit",
-          "text": "Apply one global attempt cap without tenant scope, allowing a single tenant to consume the shared limit."
+          "text": "Keep one intent per order, but mark it failed and chargeable again once a timeout outlasts Retry-After."
         },
         {
           "optionId": "retry_429_immediately",
-          "text": "Ignore Retry-After and retry 429/503 immediately using a new provider key."
+          "text": "Honor the tenant cap, and on a timeout or 503 resend the same intent ID to a backup payment provider."
         }
       ]
     },
@@ -909,12 +909,12 @@
         {
           "kind": "wrong_option",
           "targetId": "single_fifo",
-          "text": "A routine backlog can block high-risk cases that the policy must protect."
+          "text": "With no bands, a routine burst can fill the depth limit, and the next high-risk case is turned away or waits behind all of it."
         },
         {
           "kind": "wrong_option",
           "targetId": "strict_priority_forever",
-          "text": "Strict priority can starve the lower band indefinitely instead of providing fairness."
+          "text": "A steady flow of high-risk cases means the routine band is never reached, which is the permanent starvation the policy must avoid."
         },
         {
           "kind": "wrong_option",
@@ -924,7 +924,7 @@
         {
           "kind": "wrong_option",
           "targetId": "priority_memory_queue",
-          "text": "Priority cannot recover a case lost when the process restarts."
+          "text": "Throttling both classes together rejects high-risk cases during the very overload in which capacity should be held for them."
         }
       ]
     },
@@ -938,11 +938,11 @@
         },
         {
           "optionId": "single_fifo",
-          "text": "Use one FIFO queue for all cases and allow routine traffic to occupy every admission slot."
+          "text": "Persist all cases to one durable FIFO with a depth limit and let analysts review them in order."
         },
         {
           "optionId": "strict_priority_forever",
-          "text": "Always process high-risk cases first and never service routine cases while any high-risk case exists."
+          "text": "Store cases durably in two risk bands and finish the high-risk band before serving routine ones."
         },
         {
           "optionId": "ack_then_shed",
@@ -950,7 +950,7 @@
         },
         {
           "optionId": "priority_memory_queue",
-          "text": "Place high-risk cases at the front of an in-memory queue and return accepted before persistence."
+          "text": "Persist accepted cases and, when review falls behind, return 503 to both classes until it catches up."
         }
       ]
     },

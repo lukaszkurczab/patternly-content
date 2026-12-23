@@ -8,17 +8,17 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The 120 ms request cannot wait for human review, but accepted high-risk work must be durable. Return pending only after durable queue admission and make capacity exhaustion explicit.",
-      "details": "The boundary is synchronous durable acceptance followed by asynchronous review. Persist the case and stable identity before returning accepted/pending; then a worker may process it later. If persistence or bounded queue capacity is unavailable, do not claim acceptance. The response does not mean the fraud decision is complete. A transient broker handoff or in-memory queue is not enough evidence that the case will survive a restart.",
+      "details": "The boundary is synchronous durable acceptance followed by asynchronous review. Persist the case and stable identity before returning accepted/pending; then a worker may process it later. If persistence or bounded queue capacity is unavailable, do not claim acceptance. The response does not mean the fraud decision is complete. Durable admission also has to last until review: message expiry or drop-on-overflow settings can remove accepted work, and an unconfirmed publish or an in-memory queue is not evidence that the case will survive a restart.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "fraud_fire_and_forget",
-          "text": "A best-effort handoff can disappear after success, violating the explicit durable-acceptance condition."
+          "text": "When the analyst backlog exceeds an hour, the broker expires waiting cases, so an accepted high-risk case disappears before it is reviewed."
         },
         {
           "kind": "wrong_option",
           "targetId": "fraud_wait_for_review",
-          "text": "The caller deadline is for acceptance, not for the later human decision; waiting cannot meet the stated request boundary."
+          "text": "Dropping the head removes a case that was already accepted and lets new publishes succeed, so saturation is hidden from callers."
         },
         {
           "kind": "wrong_option",
@@ -28,7 +28,7 @@
         {
           "kind": "wrong_option",
           "targetId": "fraud_unbounded_queue",
-          "text": "Unbounded admission hides overload rather than applying explicit backpressure and can exhaust storage."
+          "text": "An unconfirmed publish may have failed; calling it accepted can report a case that was never stored, and reconciliation cannot rebuild it."
         }
       ]
     },
@@ -42,11 +42,11 @@
         },
         {
           "optionId": "fraud_fire_and_forget",
-          "text": "Return success after publishing to a best-effort background channel and assume a consumer will recover dropped cases."
+          "text": "Durably enqueue the case with a one-hour message TTL, then return a status ID for later analyst review."
         },
         {
           "optionId": "fraud_wait_for_review",
-          "text": "Keep the request open until an analyst completes the review, even when that takes longer than the 120 ms budget."
+          "text": "Durably enqueue into a length-capped queue that drops the oldest case on overflow, then return a status ID."
         },
         {
           "optionId": "fraud_ack_on_memory",
@@ -54,7 +54,7 @@
         },
         {
           "optionId": "fraud_unbounded_queue",
-          "text": "Accept every high-risk case into an unlimited queue and never report overload to callers."
+          "text": "Treat an enqueue still unconfirmed at 120 ms as accepted and reconcile its outcome through the status ID."
         }
       ]
     },
@@ -147,27 +147,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The query is short and bounded, so a synchronous page fits the interactive use. Tenant authorization must occur before the data query; async work is justified only by an actual long-running case.",
-      "details": "Authenticate the agent, authorize the tenant/case, then fetch at most 20 deterministically ordered messages in the same request. If the query later grows beyond the response budget, an async export can be introduced with a separately scoped authorization check. Queuing every ordinary read obscures a simple result, while querying before authorization or filtering in the client leaks data.",
+      "details": "Authenticate the agent, authorize the tenant/case, then fetch at most 20 deterministically ordered messages in the same request. If the query later grows beyond the response budget, an async export can be introduced with a separately scoped authorization check. An operation resource for an 80 ms read adds state for no benefit, while checking a tenant that is not tied to the case, or reading before the decision, exposes data.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "support_async_every_read",
-          "text": "The prompt gives a bounded interactive read that fits its budget; unconditional async work adds unnecessary delay and state."
+          "text": "The query finishes in 80 ms, so an operation resource adds a second round trip and stored state for a result that fits in the original request."
         },
         {
           "kind": "wrong_option",
           "targetId": "support_query_then_auth",
-          "text": "Authorization after query already crosses the required tenant boundary and may expose protected records to logs or intermediaries."
+          "text": "The URL’s tenant and the case can have different owners: the check passes for the agent’s own tenant while the case ID fetches another tenant’s messages."
         },
         {
           "kind": "wrong_option",
           "targetId": "support_unbounded_sync",
-          "text": "Unbounded data access violates the requested bounded read and expands both cost and disclosure."
+          "text": "The server query is left unbounded and depends on the client’s cancel arriving; messages beyond 20 can be read and sent before work stops."
         },
         {
           "kind": "wrong_option",
           "targetId": "support_stream_history",
-          "text": "A one-time 80 ms read needs no subscription; the server must authorize the tenant independently of transport."
+          "text": "Running both in parallel reads another tenant’s records before the decision is known; discarding rows afterwards does not satisfy deny-before-read."
         }
       ]
     },
@@ -181,19 +181,19 @@
         },
         {
           "optionId": "support_async_every_read",
-          "text": "Queue each case-history read as a durable job and make the agent poll even when the query normally finishes in 80 ms."
+          "text": "Start the read as a short background operation, return 202 with a status URL, and serve the page from there."
         },
         {
           "optionId": "support_query_then_auth",
-          "text": "Read the 20 messages first, then check tenant membership before sending the response."
+          "text": "Check the caller against the tenant segment in the URL, then fetch the last 20 messages by case ID alone."
         },
         {
           "optionId": "support_unbounded_sync",
-          "text": "Return all history synchronously and let the client display only its latest 20 messages."
+          "text": "Authorize the case, stream its history newest first, and have the client cancel once 20 messages arrive."
         },
         {
           "optionId": "support_stream_history",
-          "text": "Open a long-lived event stream for a one-time history lookup and use the stream connection as authorization."
+          "text": "Run the tenant membership check in parallel with the 20-message query and discard rows if the check fails."
         }
       ]
     },
@@ -216,12 +216,12 @@
     "feedback": {
       "type": "choice_single",
       "reason": "One bounded GET meets the stated read workload. Its response semantics—not asynchronous job creation—must distinguish freshness, confirmed absence, and unavailable dependencies.",
-      "details": "Serve the lookup synchronously and attach an as-of timestamp or age. Return not-found only when the source confirms absence; label a lagging projection stale/not-yet-indexed and report source or projection failure as unavailable. This gives callers an honest result without making GET schedule work. A stream would fit a subscription, which the prompt explicitly excludes.",
+      "details": "Serve the lookup synchronously and attach an as-of timestamp or age. Return not-found only when the source confirms absence; label a lagging projection stale/not-yet-indexed and report source or projection failure as unavailable. This gives callers an honest result without making GET schedule work. The as-of value has to come from the projection’s watermark, since the time a cache was filled says nothing about how far behind the source the data was.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "metadata_async_get",
-          "text": "The requested operation is a bounded read, and GET should not create ingestion work as an incidental side effect."
+          "text": "The caller asked for a bounded read. A job acknowledgment gives neither the value nor its state, and GET gains ingestion work as a side effect."
         },
         {
           "kind": "wrong_option",
@@ -231,12 +231,12 @@
         {
           "kind": "wrong_option",
           "targetId": "metadata_stream",
-          "text": "No subscription is requested; a bounded read needs a response, not a persistent connection."
+          "text": "The cache fill time is not the projection’s watermark: data already 20 seconds behind can be cached for another 20 and reported as current."
         },
         {
           "kind": "wrong_option",
           "targetId": "metadata_200_on_outage",
-          "text": "That response hides a freshness-bound violation and conflates stale data with an available authoritative result."
+          "text": "A failed source lookup says nothing about whether the asset exists; it must surface as 503, while 404 requires confirmed absence."
         }
       ]
     },
@@ -250,7 +250,7 @@
         },
         {
           "optionId": "metadata_async_get",
-          "text": "Make GET enqueue metadata ingestion and immediately return a job-accepted response for every lookup."
+          "text": "Make GET enqueue metadata ingestion and immediately return a job-accepted response for the lookup."
         },
         {
           "optionId": "metadata_stale_404",
@@ -258,11 +258,11 @@
         },
         {
           "optionId": "metadata_stream",
-          "text": "Open a long-lived stream for a single metadata read so later asset updates can be sent if they occur."
+          "text": "Serve metadata from a cache with a 20-second max-age and report the cache fill time as its as-of state."
         },
         {
           "optionId": "metadata_200_on_outage",
-          "text": "Return cached metadata with a normal success status even when the source is unavailable and its age exceeds 20 seconds."
+          "text": "Read the projection and fall back to the source on a miss, mapping a failed fallback lookup to 404."
         }
       ]
     },
@@ -631,27 +631,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The write is short and publication success must mean revision 42 is authoritative. A synchronous conditional commit gives that meaning; cache invalidation is separate propagation work.",
-      "details": "The price owner accepts only a revision greater than the current one and commits before returning success. Checkout must validate the authoritative revision or use a precondition so delayed cache invalidation cannot authorize revision 41. Notifications can accelerate propagation, but publication should not wait for every cache and a stream event is not the commit itself.",
+      "details": "The price owner accepts only a revision greater than the current one and commits before returning success. Checkout must validate the authoritative revision or use a precondition so delayed cache invalidation cannot authorize revision 41. Notifications and TTLs can shorten how long caches lag, but publication should not wait for every cache, and a cache entry is neither the commit nor proof of the current price.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "price_async_ack",
-          "text": "The success response could precede the state checkout must validate, so revision 41 may still be confirmed."
+          "text": "Success would mean the cache holds 42 while the authority still holds 41; an eviction or a lost write lets checkout confirm the old revision."
         },
         {
           "kind": "wrong_option",
           "targetId": "price_unconditional_write",
-          "text": "A delayed old revision can overwrite the new price and violate monotonicity."
+          "text": "A checkout read between the delete and the commit refills the cache with revision 41, which survives publish success."
         },
         {
           "kind": "wrong_option",
           "targetId": "price_wait_all_caches",
-          "text": "The authoritative write is short; tying success to every cache consumer makes publication depend on disconnected readers."
+          "text": "A skipped cache may still hold revision 41 and serve checkouts, so publish success would not exclude a confirmation at the old price."
         },
         {
           "kind": "wrong_option",
           "targetId": "price_stream_only",
-          "text": "A stream notification may be delayed or missed; checkout must validate current revision at its decision point."
+          "text": "A TTL bounds how long a stale price lives but does not remove it: for up to a second after success checkout can still confirm revision 41."
         }
       ]
     },
@@ -665,19 +665,19 @@
         },
         {
           "optionId": "price_async_ack",
-          "text": "Return success after queueing the price update, before the authority has committed revision 42."
+          "text": "Write revision 42 to the shared cache, return success, and persist it to the authority asynchronously."
         },
         {
           "optionId": "price_unconditional_write",
-          "text": "Accept any update and let the last message received replace the current price, even if it carries revision 41."
+          "text": "Delete the cached price, then commit revision 42 and let the next checkout read refill the cache."
         },
         {
           "optionId": "price_wait_all_caches",
-          "text": "Keep the publish request open until every checkout cache and instance acknowledges invalidation."
+          "text": "Commit revision 42, await cache invalidation acknowledgments, and skip caches that time out."
         },
         {
           "optionId": "price_stream_only",
-          "text": "Broadcast a stream event and assume every checkout has received revision 42 before it can process a purchase."
+          "text": "Commit revision 42 and let checkout confirm from caches whose entries expire after one second."
         }
       ]
     },
@@ -700,27 +700,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The endpoint’s success has a security meaning: old sessions must already fail at the relevant authorization checks. During propagation it must expose pending/uncertain, not success.",
-      "details": "Track the revocation epoch and its enforcement progress. Until every path covered by the contract observes the new epoch, return pending or unavailable and reject requests when state cannot be safely established. Only then report success. Storing a request or queueing invalidation is not the same as enforcement; client cleanup and token expiry do not revoke sessions already held elsewhere.",
+      "details": "Track the revocation epoch and its enforcement progress. Until every path covered by the contract observes the new epoch, return pending or unavailable and reject requests when state cannot be safely established. Only then report success. Storing the epoch, reaching some of the nodes or revoking a refresh token is not the same as enforcement on every path.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "revocation_success_on_write",
-          "text": "The API would report success while the old credential remains usable, contrary to the stated security guarantee."
+          "text": "A committed epoch is not an enforced one: a node that has not polled yet still authorizes the old session after the caller was told it was revoked."
         },
         {
           "kind": "wrong_option",
           "targetId": "revocation_fire_forget",
-          "text": "The caller cannot know whether revocation is enforced, and propagation failure can leave sessions valid indefinitely."
+          "text": "Requests can reach the remaining nodes that still hold the old epoch, so the revoked session keeps working after success was reported."
         },
         {
           "kind": "wrong_option",
           "targetId": "revocation_wait_token_expiry",
-          "text": "The guarantee requires stopping old sessions, not merely waiting for their existing lifetime."
+          "text": "Revoking the refresh token stops renewal, but already issued access tokens keep authorizing new requests until they expire."
         },
         {
           "kind": "wrong_option",
           "targetId": "revocation_client_cleanup",
-          "text": "Other or offline clients still possess the old session and remain accepted by the server."
+          "text": "The serving node rejects the session while other nodes accept it until gossip arrives; success would claim enforcement that has not happened."
         }
       ]
     },
@@ -734,19 +734,19 @@
         },
         {
           "optionId": "revocation_success_on_write",
-          "text": "Return success as soon as the revocation request is stored, although auth nodes may still accept old sessions for two seconds."
+          "text": "Report success once the new epoch is committed to the central auth store that enforcement nodes poll."
         },
         {
           "optionId": "revocation_fire_forget",
-          "text": "Queue invalidation messages and provide no status or indication of which enforcement nodes have applied them."
+          "text": "Report success after a majority of enforcement nodes confirm that they have loaded the new epoch."
         },
         {
           "optionId": "revocation_wait_token_expiry",
-          "text": "Do not invalidate auth checks; wait for every old token to reach its natural expiration and then report success."
+          "text": "Revoke the session’s refresh token and report success while issued access tokens run to expiry."
         },
         {
           "optionId": "revocation_client_cleanup",
-          "text": "Return success after instructing the user’s current device to clear its session, without changing server authorization checks."
+          "text": "Add the session to the serving node’s denylist, report success, and gossip the entry to other nodes."
         }
       ]
     },
@@ -843,7 +843,7 @@
         {
           "kind": "wrong_option",
           "targetId": "rollout_flag_reverses_schema",
-          "text": "A flag changes behavior, not persisted bytes; old clients can still fail after rollback."
+          "text": "Between the flag switching off and the job finishing, old readers still meet new-format records, and rollback depends on a long reverse migration."
         },
         {
           "kind": "wrong_option",
@@ -853,12 +853,12 @@
         {
           "kind": "wrong_option",
           "targetId": "rollout_client_flag",
-          "text": "A stale client-side flag cannot coordinate persisted data shape or protect old readers."
+          "text": "Server-side evaluation controls which writers run, not what is already stored: records written while on stay restructured after the flag is off."
         },
         {
           "kind": "wrong_option",
           "targetId": "rollout_breaking_atomic_cutover",
-          "text": "The stated week of coexistence prohibits an all-at-once client cutover."
+          "text": "Tagging data does not give old app versions new skip logic, and skipping records would hide them from users rather than keep them readable."
         }
       ]
     },
@@ -872,7 +872,7 @@
         },
         {
           "optionId": "rollout_flag_reverses_schema",
-          "text": "Assume disabling the feature flag will automatically restore records already rewritten into the new incompatible schema."
+          "text": "Switch the flag off, then convert new-format records back to the old shape in an async job."
         },
         {
           "optionId": "rollout_async_schema_first",
@@ -880,11 +880,11 @@
         },
         {
           "optionId": "rollout_client_flag",
-          "text": "Cache the flag in each client and let clients choose which schema to read without server compatibility guarantees."
+          "text": "Evaluate the flag server-side per request and write the restructured record while it is on."
         },
         {
           "optionId": "rollout_breaking_atomic_cutover",
-          "text": "Make the new field mandatory in one atomic cutover and require all old clients to stop before enabling the flag."
+          "text": "Tag rewritten records with a schema version so old readers can recognize and skip newer ones."
         }
       ]
     },
@@ -907,27 +907,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The caller needs a definitive booking decision and the authoritative transaction fits the request. Atomic overlap enforcement at commit ensures no success is returned for a conflicting slot.",
-      "details": "Use an exclusion constraint or serializable transaction at the resource owner so only one overlapping reservation commits. Confirm after that commit; the losing request receives conflict. A read-then-write race remains even if each client has an idempotency key, because the two keys represent distinct intents. Async handling would need an explicit pending result and still would require the same final atomic guard.",
+      "details": "Use an exclusion constraint or serializable transaction at the resource owner so only one overlapping reservation commits. Confirm after that commit; the losing request receives conflict. A uniqueness rule on the start time, row locks on existing bookings, or a check at a weaker isolation level can each let two overlapping ranges through, because the conflicting row may not exist yet when the check runs.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "booking_async_confirm",
-          "text": "The confirmation precedes the invariant check and can promise two users the same time range."
+          "text": "Ranges can overlap with different start times, for example 10:00–11:00 and 10:30–11:30; both rows satisfy the constraint and both are confirmed."
         },
         {
           "kind": "wrong_option",
           "targetId": "booking_read_then_write",
-          "text": "Concurrent requests can both read the slot as free and then commit overlapping rows."
+          "text": "At READ COMMITTED both transactions can run the overlap check before either commits, see a free slot, and insert overlapping rows."
         },
         {
           "kind": "wrong_option",
           "targetId": "booking_idempotency_only",
-          "text": "The keys deduplicate each intent independently and do not enforce a resource-wide conflict rule."
+          "text": "FOR UPDATE locks rows that exist; when the interval is free there is nothing to lock, so both requests go on to insert."
         },
         {
           "kind": "wrong_option",
           "targetId": "booking_stream_lock",
-          "text": "Stream order does not make the database conflict check and reservation atomic across all writers."
+          "text": "A replica can lag the primary and show a just-booked slot as free, and the insert itself carries no overlap guard."
         }
       ]
     },
@@ -941,19 +941,19 @@
         },
         {
           "optionId": "booking_async_confirm",
-          "text": "Queue both requests and return confirmed immediately, then resolve overlap conflicts in a background worker."
+          "text": "Confirm the insert that satisfies a unique constraint on resource ID and booking start time."
         },
         {
           "optionId": "booking_read_then_write",
-          "text": "Read availability in each request and perform unconditional inserts based on the result."
+          "text": "Run the overlap check and the insert in one READ COMMITTED transaction, then confirm on commit."
         },
         {
           "optionId": "booking_idempotency_only",
-          "text": "Use separate stable idempotency keys and assume that prevents two different booking intents from overlapping."
+          "text": "Lock overlapping rows with PostgreSQL SELECT FOR UPDATE and insert when the result is empty."
         },
         {
           "optionId": "booking_stream_lock",
-          "text": "Send both requests over a stream and assume the transport orders them before the database writes."
+          "text": "Check the interval on a read replica, insert on the primary when free, and confirm the commit."
         }
       ]
     },
@@ -1114,7 +1114,7 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The provider can outlive the 300 ms caller budget and time out ambiguously. A durable stable intent lets the API return pending and reconcile one charge rather than asserting failure or starting another.",
-      "details": "Bind the provider request to a durable payment intent before sending it, and reuse the same idempotency key and parameters for retries or queries. If the response is lost, expose pending/unknown and reconcile the same intent; do not create another charge until the first outcome is known. The caller response reports acceptance, not payment completion. A stream cannot remove the ambiguity of a lost provider response.",
+      "details": "Bind the provider request to a durable payment intent before sending it, and reuse the same idempotency key and parameters for retries or queries. If the response is lost, expose pending/unknown and reconcile the same intent; do not create another charge until the first outcome is known. The caller response reports acceptance, not payment completion. Neither a status query taken too early nor an assumed success removes the ambiguity of a lost provider response.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -1124,17 +1124,17 @@
         {
           "kind": "wrong_option",
           "targetId": "payment_fresh_retry",
-          "text": "Each fresh identity can create another charge; a later refund is not a duplicate-prevention contract."
+          "text": "The provider deduplicates by idempotency key, not by your intent ID: a fresh key asks for a second authorization while the first may already have succeeded."
         },
         {
           "kind": "wrong_option",
           "targetId": "payment_ack_queue_no_state",
-          "text": "The client cannot query or safely retry the original operation if the response was lost."
+          "text": "The first authorization can still be in progress when you query; no charge yet is not proof, and a second authorization may charge twice."
         },
         {
           "kind": "wrong_option",
           "targetId": "payment_stream_result",
-          "text": "The stream can disconnect during the ambiguous outcome and a reconnect with a new identity risks a second charge."
+          "text": "A timeout does not show success either: the order could proceed on an authorization that was never made, and a final state is reported before it is known."
         }
       ]
     },
@@ -1152,15 +1152,15 @@
         },
         {
           "optionId": "payment_fresh_retry",
-          "text": "Create a new provider charge identity after each timeout and let reconciliation refund duplicates later."
+          "text": "Retry the authorization at once with a fresh idempotency key attached to the same payment intent."
         },
         {
           "optionId": "payment_ack_queue_no_state",
-          "text": "Queue the provider call and return accepted without storing a stable intent or exposing status."
+          "text": "Query the provider at the 300 ms deadline and authorize again if it reports no charge for the intent."
         },
         {
           "optionId": "payment_stream_result",
-          "text": "Keep a stream open until the provider responds and treat a stream reconnect as a new authorization."
+          "text": "Record the timed-out intent as authorized and reverse it later if reconciliation finds no charge."
         }
       ]
     },

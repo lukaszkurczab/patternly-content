@@ -156,17 +156,17 @@
         {
           "kind": "wrong_option",
           "targetId": "client_only_flag",
-          "text": "A stale client flag cannot restore server-side compatibility for persisted records or guarantee that old readers see a safe representation."
+          "text": "Records written while the flag is on lack the old field, so old app versions cannot read them, and turning the flag off does not repair them."
         },
         {
           "kind": "wrong_option",
           "targetId": "coordinated_breaking_cutover",
-          "text": "The stated one-week coexistence means old clients remain active; requiring simultaneous deployment violates that constraint and leaves no safe rollback path."
+          "text": "Old readers meet the migrated records during the week, and restoring a snapshot discards writes made since it was taken."
         },
         {
           "kind": "wrong_option",
           "targetId": "dual_write_without_read_contract",
-          "text": "Dual writes alone do not define which representation readers trust or whether a rollback preserves the old reader’s interpretation."
+          "text": "Old app versions still read the superseded field; dropping it before the coexistence window ends breaks them and leaves rollback nothing to return to."
         }
       ]
     },
@@ -184,15 +184,15 @@
         },
         {
           "optionId": "client_only_flag",
-          "text": "Ship the new write format and keep rollback solely in a client-side flag cache that may remain stale after the server turns the feature off."
+          "text": "Gate the new format on the flag: writers store the new field in place of the old one, and revert to the old one when it is off."
         },
         {
           "optionId": "coordinated_breaking_cutover",
-          "text": "Make the new field mandatory in one coordinated release and require all clients to upgrade before serving requests."
+          "text": "Snapshot affected records before rollout, migrate them in place, and restore that snapshot if the feature must be reversed."
         },
         {
           "optionId": "dual_write_without_read_contract",
-          "text": "Write both old and new fields during rollout but leave reader precedence and rollback interpretation unspecified; remove either field when the first new client launches."
+          "text": "Add the new field, then drop the superseded one once most accounts run the new app, keeping the flag available for rollback."
         }
       ]
     },
@@ -352,27 +352,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The two workloads have different deadlines and costs. Bounded weighted admission for batch work plus reserved urgent capacity prevents long recomputations from consuming every resource needed for the 100 ms path.",
-      "details": "Estimate the resource cost of route recomputations and cap their concurrent and queued work. Preserve a lane or capacity budget for urgent dispatch, and return a clear deferred/rejected result for batch work when its budget is exhausted. A durable queue is useful for accepted batch jobs but does not itself provide latency isolation. Priority metadata also cannot preempt work already occupying all workers. Monitor queue age and urgent deadline misses so the reservation can be adjusted from observed load.",
+      "details": "Estimate the resource cost of route recomputations and cap their concurrent and queued work. Preserve a lane or capacity budget for urgent dispatch, and return a clear deferred/rejected result for batch work when its budget is exhausted. A submission rate limit or autoscaling can reduce pressure, but neither caps what running batch jobs hold at the moment an urgent request arrives. Priority metadata also cannot preempt work already occupying all workers. Monitor queue age and urgent deadline misses so the reservation can be adjusted from observed load.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "priority_tag_shared_pool",
-          "text": "A priority label alone does not reserve execution or admission capacity once long-running jobs occupy every worker."
+          "text": "Priority orders the waiting line, not the running jobs. Once minute-long recomputations occupy the workers, an urgent request still waits past 100 ms."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_batch_queue",
-          "text": "Durability protects queued work from loss but an unbounded backlog can still delay urgent jobs beyond their 100 ms deadline."
+          "text": "A submission rate limit does not bound concurrent work: a few jobs per minute, each taking several CPU-minutes, can accumulate until the workers are full."
         },
         {
           "kind": "wrong_option",
           "targetId": "independent_autoscale_shared_dependency",
-          "text": "Separate worker counts do not isolate the shared bottleneck; batch load can still consume the CPU or dependency urgent routing needs."
+          "text": "Scaling reacts after utilization has risen and new instances take time to start; batch jobs can also fill the added workers, so urgent capacity stays unprotected."
         },
         {
           "kind": "wrong_option",
           "targetId": "urgent_retries",
-          "text": "Retrying a saturated urgent request adds more work to the constrained path and worsens the deadline miss."
+          "text": "The second copy competes for the same busy workers and adds load; hedging helps with one slow instance, not a pool exhausted by batch work."
         }
       ]
     },
@@ -386,19 +386,19 @@
         },
         {
           "optionId": "priority_tag_shared_pool",
-          "text": "Mark urgent requests as high priority but send urgent and batch work to the same unbounded worker pool."
+          "text": "Run both classes in one worker pool and place urgent requests ahead of pending batch jobs in its priority queue."
         },
         {
           "optionId": "unbounded_batch_queue",
-          "text": "Accept every batch recomputation into a durable but unbounded queue and let urgent work wait behind existing jobs."
+          "text": "Rate-limit batch submissions per minute at the API gateway and run the accepted jobs on the urgent routing workers."
         },
         {
           "optionId": "independent_autoscale_shared_dependency",
-          "text": "Autoscale batch workers separately while both classes still compete for the same saturated CPU or downstream routing capacity."
+          "text": "Autoscale the shared worker pool on CPU utilization, adding instances as batch recomputation raises the load."
         },
         {
           "optionId": "urgent_retries",
-          "text": "Retry urgent route requests whenever they miss 100 ms, without limiting the number of callers or attempts."
+          "text": "Hedge each urgent request to a second worker in the shared pool if the first has not answered within 50 ms."
         }
       ]
     },
@@ -496,17 +496,17 @@
         {
           "kind": "wrong_option",
           "targetId": "best_effort_broker_ack",
-          "text": "An in-memory or non-durable broker acknowledgment does not prove the high-risk case survives overload or process loss."
+          "text": "A broker confirm on a non-durable queue does not survive a broker restart, so an accepted high-risk case can vanish."
         },
         {
           "kind": "wrong_option",
           "targetId": "single_fifo_queue",
-          "text": "FIFO ordering lets a large low-value backlog occupy admission capacity and delay the high-risk cases the policy must protect."
+          "text": "Shedding queued entries removes cases that already received an acceptance response, including high-risk ones; overload must be handled at admission."
         },
         {
           "kind": "wrong_option",
           "targetId": "ack_then_drop",
-          "text": "A metric cannot repair the false acceptance response; an acknowledged case must have a durable record or the API must report defer/reject."
+          "text": "With automatic acknowledgment the broker removes the message on delivery, so a consumer crash before review finishes loses the accepted case."
         },
         {
           "kind": "wrong_option",
@@ -525,15 +525,15 @@
         },
         {
           "optionId": "best_effort_broker_ack",
-          "text": "Acknowledge high-risk cases when a broker accepts them in memory, then rely on consumers to rebuild any case lost during overload."
+          "text": "Acknowledge high-risk cases once the broker confirms them into a non-durable queue with reserved consumers."
         },
         {
           "optionId": "single_fifo_queue",
-          "text": "Put all risk classes into one FIFO queue and let the earliest low-value backlog consume the capacity needed by new high-risk cases."
+          "text": "Durably admit cases before acknowledgment, then shed the oldest entries of either class under overload."
         },
         {
           "optionId": "ack_then_drop",
-          "text": "Return accepted for every case, then discard low-value or high-risk records if the queue is full and count drops in a metric."
+          "text": "Durably admit high-risk cases before acknowledgment and have review consumers auto-ack them on delivery."
         },
         {
           "optionId": "priority_without_durable_accept",
@@ -629,27 +629,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "A multi-table aggregate is meaningful only when its inputs share a declared consistency boundary. One snapshot/cutoff plus a returned watermark makes both the calculation and its freshness auditable.",
-      "details": "Select a source snapshot or cutoff before reading accounts, invoices, and payments, then calculate every component against that same boundary. Include the period and as-of watermark in the output. If the storage system cannot provide a single snapshot, use a coordinated versioned cutoff and expose the weaker guarantee explicitly; per-table watermarks must not be presented as one coherent snapshot. Updates after the cutoff belong to a later report version.",
+      "details": "Select a source snapshot or cutoff before reading accounts, invoices, and payments, then calculate every component against that same boundary. Include the period and as-of watermark in the output. If the storage system cannot provide a single snapshot, use a coordinated versioned cutoff and expose the weaker guarantee explicitly; separately taken table reads must not be presented as one coherent snapshot. Updates after the cutoff belong to a later report version.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "independent_latest_reads",
-          "text": "Combining independently current reads can include an invoice without its corresponding payment or balance update and produce totals that never existed together."
+          "text": "Under READ COMMITTED each statement takes its own snapshot, so a commit between two queries appears in one total and not in the other."
         },
         {
           "kind": "wrong_option",
           "targetId": "report_start_wallclock",
-          "text": "A wall-clock label does not make separate reads share a database snapshot; records committed during the run can still produce a mixed view."
+          "text": "A row changed after the cutoff no longer matches the filter and drops out entirely; the filter cannot recover the value it had at the cutoff."
         },
         {
           "kind": "wrong_option",
           "targetId": "per_table_watermarks",
-          "text": "Different watermarks explicitly show different source cuts, so the aggregate cannot be interpreted as one consistent report snapshot."
+          "text": "A replica keeps applying commits while the queries run, so they can see different states; a position reported alongside them is not a snapshot boundary."
         },
         {
           "kind": "wrong_option",
           "targetId": "eventual_reconciliation",
-          "text": "A later correction may be useful, but the original report needs a stable cutoff and a new version if its contents change."
+          "text": "The views are refreshed by separate statements at different moments, so a payment committed in between appears in one view and not in another."
         }
       ]
     },
@@ -663,19 +663,19 @@
         },
         {
           "optionId": "independent_latest_reads",
-          "text": "Read each table at its latest available state and combine the results, even when each read observes a different commit time."
+          "text": "Run the aggregate queries in one READ COMMITTED transaction stamped with the cutoff."
         },
         {
           "optionId": "report_start_wallclock",
-          "text": "Label the report with its start time but run ordinary reads over a period while new writes continue to appear."
+          "text": "Filter each table by updatedAt up to the cutoff and aggregate the rows that match."
         },
         {
           "optionId": "per_table_watermarks",
-          "text": "Return a different watermark for each table and let consumers treat the combined totals as one period-end snapshot."
+          "text": "Query a read replica for each aggregate and report the replica’s replay position as the cutoff."
         },
         {
           "optionId": "eventual_reconciliation",
-          "text": "Publish the mixed-cutoff report as final, then expect a later background reconciliation to update totals without changing the report identity."
+          "text": "Refresh one materialized view per table at the cutoff and combine them in the report."
         }
       ]
     },
@@ -766,27 +766,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "A slow external provider must have its own bounded concurrency and queue plus a deadline that fits the caller budget. Bulkhead isolation contains its saturation so healthy providers keep their capacity.",
-      "details": "Apply an outbound deadline shorter than the gateway’s 500 ms budget, reserve a finite number of in-flight calls for this provider, and bound any queue. When those limits are reached, fail or defer that provider’s request explicitly instead of borrowing every shared worker. A provider-specific circuit breaker can stop repeated calls during a known outage, but it should not trip healthy providers. Retrying is bounded and owned by one layer; it does not replace the deadline or concurrency cap.",
+      "details": "Apply an outbound deadline shorter than the gateway’s 500 ms budget, reserve a finite number of in-flight calls for this provider, and bound any queue. When those limits are reached, fail or defer that provider’s request explicitly instead of borrowing every shared worker. A provider-specific circuit breaker can additionally stop repeated calls during a known outage. A rate limit, a separate queue or a retry budget does not replace the deadline or the concurrency cap.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "shared_worker_wait",
-          "text": "An 8-second wait exceeds the 500 ms budget and ties up shared workers needed by other providers."
+          "text": "A timeout shortens each stall but sets no per-provider limit: 100 slow calls per second held for 500 ms still occupy about 50 shared workers, and a surge can fill the larger pool."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_async_queue",
-          "text": "An unbounded queue converts blocked threads into unbounded pending work and does not contain provider-specific resource use."
+          "text": "A separate queue separates waiting work, but the same workers execute it, so slow calls still occupy capacity that healthy providers need."
         },
         {
           "kind": "wrong_option",
           "targetId": "unlimited_retries",
-          "text": "Immediate unlimited retries multiply load on the slow dependency and can keep all shared workers occupied."
+          "text": "A retry budget limits amplification, yet each attempt still runs on shared workers with no concurrency cap for this provider."
         },
         {
           "kind": "wrong_option",
           "targetId": "global_circuit_breaker",
-          "text": "A global breaker couples healthy providers to one dependency’s failure and turns a local slowdown into a broader outage."
+          "text": "A rate cap does not bound calls in flight: 20 requests per second lasting 8 seconds can hold about 160 workers at once."
         }
       ]
     },
@@ -800,19 +800,19 @@
         },
         {
           "optionId": "shared_worker_wait",
-          "text": "Allow each request to wait for the provider’s full 8-second response in the common gateway worker pool."
+          "text": "Enlarge the shared worker pool and set the provider’s client timeout to the 500 ms budget."
         },
         {
           "optionId": "unbounded_async_queue",
-          "text": "Move calls to an asynchronous queue but allow its pending and in-flight work to grow without per-provider bounds."
+          "text": "Give the slow provider its own queue and drain that queue with the shared gateway workers."
         },
         {
           "optionId": "unlimited_retries",
-          "text": "Retry provider timeouts immediately in the same shared pool until a notification succeeds."
+          "text": "Retry the slow provider with jittered backoff and a retry budget inside the caller deadline."
         },
         {
           "optionId": "global_circuit_breaker",
-          "text": "Use one circuit breaker shared by every provider, so repeated slowness at this provider blocks calls to healthy providers too."
+          "text": "Cap the slow provider’s requests per second at the gateway and keep one shared worker pool."
         }
       ]
     },
@@ -1047,22 +1047,22 @@
         {
           "kind": "wrong_option",
           "targetId": "timeout_means_failed",
-          "text": "A timeout only means the response was not observed; the seat may already be allocated, so final failure can cause a duplicate retry."
+          "text": "An in-flight claim can commit after that check; seeing none yet does not prove failure, and reporting it as final invites a second allocation."
         },
         {
           "kind": "wrong_option",
           "targetId": "accepted_means_confirmed",
-          "text": "Accepted work is not a confirmed allocation; issuing a ticket before the authoritative seat claim can oversell the seat."
+          "text": "Durable queueing means the work will be attempted, not that a seat exists for this caller; a later cancellation does not undo a false confirmation."
         },
         {
           "kind": "wrong_option",
           "targetId": "status_reallocates",
-          "text": "Status polling may be repeated or cached; letting GET reallocate creates side effects and can reserve a different seat on each poll."
+          "text": "Replaying the first response freezes the ambiguous timeout: later checks cannot learn that the allocation has since succeeded or failed."
         },
         {
           "kind": "wrong_option",
           "targetId": "hide_unknown",
-          "text": "An unknown outcome must remain visible until reconciliation determines the result; collapsing it into a final state misleads retry behavior."
+          "text": "A lease is a temporary lock that can expire; holding it is not a committed allocation, so the caller could be told a seat is theirs and then lose it."
         }
       ]
     },
@@ -1076,19 +1076,19 @@
         },
         {
           "optionId": "timeout_means_failed",
-          "text": "Return failed whenever the caller deadline expires, even if the allocation authority may have committed the seat."
+          "text": "Check for a seat claim when the deadline expires and report failed if the authority shows none yet."
         },
         {
           "optionId": "accepted_means_confirmed",
-          "text": "Treat durable queue acceptance as a confirmed ticket allocation and issue the ticket before the seat claim completes."
+          "text": "Report confirmed once the intent is durably queued, and send a cancellation if the seat claim fails."
         },
         {
           "optionId": "status_reallocates",
-          "text": "Make GET status retry the allocation operation so each poll can attempt to claim a seat again."
+          "text": "Cache the first response under the request’s idempotency key and replay it on each later status check."
         },
         {
           "optionId": "hide_unknown",
-          "text": "Expose only success or failure and map any uncertain provider response to whichever final state is easiest for the client."
+          "text": "Lock the seat with a short lease for the intent and report confirmed while that lease is still held."
         }
       ]
     },

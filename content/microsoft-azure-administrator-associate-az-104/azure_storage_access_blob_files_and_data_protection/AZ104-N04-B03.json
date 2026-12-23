@@ -150,28 +150,28 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "User delegation SAS is limited to Blob and Data Lake, while an account SAS can reach several services.",
-        "errorCorrection": "A service SAS applies to one service, so it cannot express both services in a single token. An account SAS for the Blob service leaves the File service out of the token, so the tool still could not write File data with it. User delegation SAS covers Blob and Data Lake, not the File service.",
+        "boundaryOrTradeoff": "A service SAS or user delegation SAS targets one service, while an account SAS can name several.",
+        "errorCorrection": "A service SAS names one resource in one service, so it cannot cover a container and a share together. A stored access policy is not a SAS type; it belongs to one container or share and constrains service SAS only. Resource types select service, container or object level; the services field decides whether File is included.",
         "mechanismOrProperty": "Account SAS can span selected Storage services and service/container/object resource types.",
         "scenarioApplication": "The team signs an account SAS with the key, selecting Blob and File and only the resource types the tool touches.",
-        "transfer": "If the tool later needs only Blob, an Entra-signed user delegation SAS becomes available.",
+        "transfer": "If the tool later needs a single service, a user delegation SAS signed through Entra becomes an option.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-sas-overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "A service SAS applies to one service, so it cannot express both services in a single token."
+          "text": "A service SAS names one resource in one service, so it cannot cover a container and a share together."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "An account SAS for the Blob service leaves the File service out of the token, so the tool still could not write File data with it."
+          "text": "A stored access policy is not a SAS type; it belongs to one container or share and constrains service SAS only."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "User delegation SAS covers Blob and Data Lake, not the File service."
+          "text": "Resource types select service, container or object level; the services field decides whether File is included."
         }
       ],
       "reason": "An account SAS carries service and resource-type fields, so one token can span selected services, which a service SAS cannot do.",
@@ -181,11 +181,11 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Use a service SAS for Blob and a second service SAS for File, one token per service."
+          "text": "Create one service SAS whose signed resource names both a container and a share."
         },
         {
           "optionId": "B",
-          "text": "Use an account SAS for the Blob service and reach the File service with another credential."
+          "text": "Use a stored access policy that holds Blob and File permissions as the token."
         },
         {
           "optionId": "C",
@@ -193,7 +193,7 @@
         },
         {
           "optionId": "D",
-          "text": "Create two user delegation SAS tokens, one for Blob and one for File."
+          "text": "Issue an account SAS for the Blob service, with resource types that reach File."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -263,7 +263,7 @@
         },
         {
           "optionId": "D",
-          "text": "List the NAT address among the container CORS allowed origins."
+          "text": "List the NAT address among the Blob service CORS allowed origins."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -361,7 +361,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "The signature guards the token against edits, while the protocol field guards it in transit.",
-        "errorCorrection": "Allowing HTTP exposes the bearer token in plaintext, though the client supports HTTPS. The signature prevents tampering but does not encrypt the URL; anyone observing an HTTP request can reuse the token. If the signed protocol field is left out, both HTTPS and HTTP are permitted; it should be set explicitly to HTTPS.",
+        "errorCorrection": "Allowing HTTP exposes the bearer token in plaintext, though the client supports HTTPS. A stored access policy holds start time, expiry and permissions; the protocol is signed in the SAS itself. If the signed protocol field is left out, both HTTPS and HTTP are permitted; it should be set explicitly to HTTPS.",
         "mechanismOrProperty": "A SAS in a URL is sensitive and should not be transmitted over plaintext HTTP.",
         "scenarioApplication": "The issuer signs the URL with the protocol restricted to HTTPS, so any request over HTTP is rejected.",
         "transfer": "The account's secure transfer setting adds the same protection for all credentials.",
@@ -376,7 +376,7 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "The signature prevents tampering but does not encrypt the URL; anyone observing an HTTP request can reuse the token."
+          "text": "A stored access policy holds start time, expiry and permissions; the protocol is signed in the SAS itself."
         },
         {
           "kind": "wrong_option",
@@ -395,7 +395,7 @@
         },
         {
           "optionId": "B",
-          "text": "Allow HTTP only in the signed protocol field."
+          "text": "Define the allowed protocol in a stored access policy that the SAS references."
         },
         {
           "optionId": "C",
@@ -465,7 +465,7 @@
         },
         {
           "optionId": "B",
-          "text": "A SAS token with the generate-key permission signed by the account key."
+          "text": "An account SAS with the service resource type that authorizes the key request."
         },
         {
           "optionId": "C",
@@ -572,7 +572,7 @@
       "details": {
         "boundaryOrTradeoff": "Account SAS describes a family of operations, and a service SAS describes one resource.",
         "errorCorrection": "A policy identifier is a service SAS field; an account SAS cannot reference a policy. A user delegation key belongs to a user delegation SAS, not to an account SAS. The signed resource names one blob or container in a service SAS; an account SAS lists services and resource types.",
-        "mechanismOrProperty": "An account SAS cannot use a stored access policy, because those apply only to service SAS. An account SAS is signed with the account key, not with a Microsoft Entra token. A user delegation SAS covers Blob and Data Lake, not the File service, and requires a user delegation key.",
+        "mechanismOrProperty": "An account SAS cannot use a stored access policy, because those apply only to service SAS. An account SAS is signed with the account key, not with a Microsoft Entra token. A user delegation SAS targets one resource in one service and is signed with a user delegation key.",
         "scenarioApplication": "For the Blob and File data, the token lists both services and the resource types required before it is signed with the key.",
         "transfer": "Leaving out a resource type makes operations on it fail with an authorization mismatch.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-sas-overview"
@@ -711,7 +711,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Reading the token fields tells what was requested, while a request shows what the service enforces.",
-        "errorCorrection": "A key-signed SAS does not depend on the issuer's role assignments, so they say nothing about the token. Editing any field breaks the signature, so the retried request fails whatever the permission was. Anonymous access concerns unauthenticated reads and is unrelated to what a SAS permits.",
+        "errorCorrection": "A key-signed SAS does not depend on the issuer's role assignments, so they say nothing about the token. Editing any field breaks the signature, so the refusal says nothing about what the delivered token permits. Anonymous access concerns unauthenticated reads and is unrelated to what a SAS permits.",
         "mechanismOrProperty": "Both positive and negative tests prove that the signed scope matches the requirement.",
         "scenarioApplication": "The issuer performs the intended read, tries a write and a delete, sees both refused, and delivers the URL.",
         "transfer": "The same positive and negative test should cover the signed IP range and the expiry.",
@@ -726,7 +726,7 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Editing any field breaks the signature, so the retried request fails whatever the permission was."
+          "text": "Editing any field breaks the signature, so the refusal says nothing about what the delivered token permits."
         },
         {
           "kind": "wrong_option",
@@ -745,7 +745,7 @@
         },
         {
           "optionId": "B",
-          "text": "Remove the write letter from the sp field in the URL and retry the request."
+          "text": "Add the write letter to the sp field, send a write, and confirm it is refused."
         },
         {
           "optionId": "C",
@@ -1061,7 +1061,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "A SAS fails for a source address even when its signature is correct.",
-        "errorCorrection": "Name resolution would fail every request, not cause a 403 limited to one branch. The signature is validated the same way regardless of where the caller is, so a key mismatch would fail from headquarters too. SAS requests do not go through Entra sign-in, so Conditional Access does not apply.",
+        "errorCorrection": "Name resolution would fail every request, not cause a 403 limited to one branch. CORS rules list web origins for browser calls, not the network addresses that requests come from. SAS requests do not go through Entra sign-in, so Conditional Access does not apply.",
         "mechanismOrProperty": "The signed IP field is enforced independently of permissions and validity time.",
         "scenarioApplication": "The administrator adds the branch's public address to the signed range, or issues a separate token for the branch.",
         "transfer": "Remote workers behind changing addresses are a reason to avoid IP ranges in tokens.",
@@ -1076,7 +1076,7 @@
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "The signature is validated the same way regardless of where the caller is, so a key mismatch would fail from headquarters too."
+          "text": "CORS rules list web origins for browser calls, not the network addresses that requests come from."
         },
         {
           "kind": "wrong_option",
@@ -1099,7 +1099,7 @@
         },
         {
           "optionId": "C",
-          "text": "Check whether the token was signed with a different account key for the branch."
+          "text": "Check whether the account's CORS rules leave out the branch's network address."
         },
         {
           "optionId": "D",
@@ -1201,7 +1201,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Container-level commands sign a token for one Blob container, and account-level commands sign for services.",
-        "errorCorrection": "Container SAS tokens are per service and cannot be combined into one account SAS. That creates a user delegation SAS, which covers Blob only; a multi-service token needs an account SAS. Container-level generation is scoped to a single Blob container and has no services or resource-types parameters, so it cannot produce a multi-service token.",
+        "errorCorrection": "A share SAS and its stored access policy apply to one file share, so the token cannot reach the other services. That creates a user delegation SAS for one Blob container; a multi-service token needs an account SAS. That signs a service SAS for a single blob, even though the account key is used.",
         "mechanismOrProperty": "Account-level generation exposes the signed service and resource-type fields needed for a multi-service token.",
         "scenarioApplication": "The job's setup runs generate-sas at account level with the four services and the required resource types.",
         "transfer": "The account-level token is signed with a key, so key rotation invalidates it.",
@@ -1211,17 +1211,17 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "Container SAS tokens are per service and cannot be combined into one account SAS."
+          "text": "A share SAS and its stored access policy apply to one file share, so the token cannot reach the other services."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "That creates a user delegation SAS, which covers Blob only; a multi-service token needs an account SAS."
+          "text": "That creates a user delegation SAS for one Blob container; a multi-service token needs an account SAS."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Container-level generation is scoped to a single Blob container and has no services or resource-types parameters, so it cannot produce a multi-service token."
+          "text": "That signs a service SAS for a single blob, even though the account key is used."
         }
       ],
       "reason": "Only the account-level command exposes the services and resource-types fields, which are what a multi-service token needs.",
@@ -1231,7 +1231,7 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Combine the per-service tokens produced by az storage container generate-sas."
+          "text": "Run az storage share generate-sas with a stored access policy naming all services."
         },
         {
           "optionId": "B",
@@ -1239,7 +1239,7 @@
         },
         {
           "optionId": "C",
-          "text": "Use az storage container generate-sas with services, resource types, permissions and expiry."
+          "text": "Call az storage blob generate-sas with --account-key, --permissions, --expiry and --full-uri."
         },
         {
           "optionId": "D",

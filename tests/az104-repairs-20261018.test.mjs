@@ -316,8 +316,8 @@ for (const { row, key } of october21) test(`October 21 ${row.questionId}: identi
 test("October 21 closest counterexamples: data access, export-only delivery, nonexistent CLI", () => {
   const reader = october21[1].row;
   const replacement = option(reader, "blob_data_reader_for_configuration");
-  assert.match(replacement.text, /Storage Blob Data Reader.*configuration is stored as blob data/i);
-  assert.match(wrongFeedback(reader, replacement.optionId).text, /blob contents.*violate the no-blob-data constraint/i);
+  assert.match(replacement.text, /Reader and Data Access/i);
+  assert.match(wrongFeedback(reader, replacement.optionId).text, /account keys.*blob data/i);
   assert.match(reader.feedback.details.scenarioApplication, /Reader on the storage account.*do not add a Storage Blob Data role/i);
   const dangling = structuredClone(reader);
   dangling.feedback.messages[0].targetId = "A";

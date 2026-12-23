@@ -652,7 +652,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "The chosen model follows this workload while preserving the stated business invariant: high-risk cases must not be silently dropped while low-value work is constrained. Any secondary index or projection is optimized separately from the authority that enforces that invariant.",
-        "errorCorrection": "The nearest plausible alternative is “Use one durable queue in receivedAt order with a length limit, turning away new cases when full”. A full shared queue refuses a high-risk case as readily as a low-value one, so it is neither queued nor visibly pending.",
+        "errorCorrection": "The nearest plausible alternative is “Use one durable queue in receivedAt order and let reviewers sort each fetched batch by riskTier”. Sorting a batch reorders only what was already taken, so a high-risk case can wait behind a long low-priority backlog.",
         "mechanismOrProperty": "Use a durable case store indexed by riskTier/receivedAt; defer low-priority work only.",
         "ownership": "The service that owns the authoritative record enforces the specified access and write contract; callers, caches, and projections do not grant additional authority.",
         "provenance": "Mechanism claim supported by primary documentation; scenario and answer choices are authored for this item.",
@@ -663,22 +663,22 @@
         {
           "kind": "wrong_option",
           "targetId": "i011_drop_oldest_all",
-          "text": "When the shared queue is full, an arriving high-risk case is refused like any other, so it is neither queued nor visibly pending behind the low-value backlog."
+          "text": "Sorting a batch reorders what was already taken. A high-risk case behind a long low-priority backlog is not reached until that backlog has been read."
         },
         {
           "kind": "wrong_option",
           "targetId": "i011_memory_priority_queue",
-          "text": "Expiry applies to high-risk cases too: during a long backlog they vanish from the queue before anyone reviews them."
+          "text": "If the reviewer's session fails after the claim, the case reads as reviewed although nobody finished it, so a high-risk case leaves the pending list."
         },
         {
           "kind": "wrong_option",
           "targetId": "i011_global_scan",
-          "text": "If the reviewer's session fails after the fetch, the case is no longer queued and nothing shows it as pending, so a high-risk case can drop out of review."
+          "text": "Cases accepted after the last snapshot are gone after a restart, so a high-risk case can vanish with no record that it was waiting."
         },
         {
           "kind": "wrong_option",
           "targetId": "i011_client_priority",
-          "text": "Rejected high-risk cases are neither queued nor pending; a log line records the loss but does not get the case reviewed."
+          "text": "A request turned back at the cap is not stored. Until a retry succeeds, if it ever does, the high-risk case is neither queued nor visibly pending."
         }
       ],
       "reason": "Admission can defer low-value work, but accepted high-risk cases must remain durable and visible.",
@@ -692,19 +692,19 @@
         },
         {
           "optionId": "i011_drop_oldest_all",
-          "text": "Use one durable queue in receivedAt order with a length limit, turning away new cases when full"
+          "text": "Use one durable queue in receivedAt order and let reviewers sort each fetched batch by riskTier"
         },
         {
           "optionId": "i011_memory_priority_queue",
-          "text": "Defer work through per-tier durable queues with a message time-to-live that expires overdue cases"
+          "text": "Index cases by riskTier/receivedAt and mark each one reviewed as a reviewer claims it"
         },
         {
           "optionId": "i011_global_scan",
-          "text": "Index cases by riskTier/receivedAt, but delete each one from the queue once a reviewer fetches it"
+          "text": "Keep high-risk cases in an in-memory priority queue that is restored from periodic snapshots"
         },
         {
           "optionId": "i011_client_priority",
-          "text": "Shed load evenly across risk tiers under pressure, logging each rejected caseId for later audit"
+          "text": "Cap case creation per riskTier at the API and have clients retry the requests over the cap"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -973,7 +973,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "The chosen model follows this workload while preserving the stated business invariant: a slow provider must not consume all request capacity. Any secondary index or projection is optimized separately from the authority that enforces that invariant.",
-        "errorCorrection": "The nearest plausible alternative is “Call the provider within the incoming request, retrying with a generous timeout”. Each slow attempt keeps request capacity occupied, and retries lengthen the hold, even though preference reads are fast.",
+        "errorCorrection": "The nearest plausible alternative is “Call the provider within the incoming request and rate-limit the sends for each user”. A per-user limit does not bound the calls in flight, so many users together can still exhaust request capacity while the provider is slow.",
         "mechanismOrProperty": "Store preferences by user/channel; bound provider calls in separate workers.",
         "ownership": "The service that owns the authoritative record enforces the specified access and write contract; callers, caches, and projections do not grant additional authority.",
         "provenance": "Mechanism claim supported by primary documentation; scenario and answer choices are authored for this item.",
@@ -984,12 +984,12 @@
         {
           "kind": "wrong_option",
           "targetId": "i015_provider_call_in_request",
-          "text": "Each request stays occupied for the whole provider delay, multiplied by the retries, so a slowdown drains request capacity even though preference reads are fast."
+          "text": "A per-user limit bounds how often one user is notified, not how many slow calls are in flight, so many users together still fill request capacity."
         },
         {
           "kind": "wrong_option",
           "targetId": "i015_cache_only_preferences",
-          "text": "Faster preference reads do not shorten the provider call; request threads still wait on the provider and run out during a slowdown."
+          "text": "New instances take time to start and then fill with the same slow calls. Nothing bounds how much capacity the provider can hold."
         },
         {
           "kind": "wrong_option",
@@ -1013,11 +1013,11 @@
         },
         {
           "optionId": "i015_provider_call_in_request",
-          "text": "Call the provider within the incoming request, retrying with a generous timeout"
+          "text": "Call the provider within the incoming request and rate-limit the sends for each user"
         },
         {
           "optionId": "i015_cache_only_preferences",
-          "text": "Cache preferences by user/channel and keep provider calls on the request threads"
+          "text": "Cache preferences by user/channel and add API instances as provider latency rises"
         },
         {
           "optionId": "i015_global_preferences_scan",

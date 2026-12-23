@@ -766,27 +766,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "A slow external provider must have its own bounded concurrency and queue plus a deadline that fits the caller budget. Bulkhead isolation contains its saturation so healthy providers keep their capacity.",
-      "details": "Apply an outbound deadline shorter than the gateway’s 500 ms budget, reserve a finite number of in-flight calls for this provider, and bound any queue. When those limits are reached, fail or defer that provider’s request explicitly instead of borrowing every shared worker. A provider-specific circuit breaker can additionally stop repeated calls during a known outage. A rate limit, a separate queue or a retry budget does not replace the deadline or the concurrency cap.",
+      "details": "Apply an outbound deadline shorter than the gateway’s 500 ms budget, reserve a finite number of in-flight calls for this provider, and bound any queue. When those limits are reached, fail or defer that provider’s request explicitly instead of borrowing every shared worker. A provider-specific circuit breaker can stop repeated calls during a known outage, but it should not trip healthy providers. Retrying is bounded and owned by one layer; it does not replace the deadline or concurrency cap.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "shared_worker_wait",
-          "text": "A timeout shortens each stall but sets no per-provider limit: 100 slow calls per second held for 500 ms still occupy about 50 shared workers, and a surge can fill the larger pool."
+          "text": "An 8-second wait exceeds the 500 ms budget and ties up shared workers needed by other providers."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_async_queue",
-          "text": "A separate queue separates waiting work, but the same workers execute it, so slow calls still occupy capacity that healthy providers need."
+          "text": "An unbounded queue converts blocked threads into unbounded pending work and does not contain provider-specific resource use."
         },
         {
           "kind": "wrong_option",
           "targetId": "unlimited_retries",
-          "text": "A retry budget limits amplification, yet each attempt still runs on shared workers with no concurrency cap for this provider."
+          "text": "Immediate unlimited retries multiply load on the slow dependency and can keep all shared workers occupied."
         },
         {
           "kind": "wrong_option",
           "targetId": "global_circuit_breaker",
-          "text": "A rate cap does not bound calls in flight: 20 requests per second lasting 8 seconds can hold about 160 workers at once."
+          "text": "A global breaker couples healthy providers to one dependency’s failure and turns a local slowdown into a broader outage."
         }
       ]
     },
@@ -800,19 +800,19 @@
         },
         {
           "optionId": "shared_worker_wait",
-          "text": "Enlarge the shared worker pool and set the provider’s client timeout to the 500 ms budget."
+          "text": "Allow each request to wait for the provider’s full 8-second response in the common gateway worker pool."
         },
         {
           "optionId": "unbounded_async_queue",
-          "text": "Give the slow provider its own queue and drain that queue with the shared gateway workers."
+          "text": "Move calls to an asynchronous queue but allow its pending and in-flight work to grow without per-provider bounds."
         },
         {
           "optionId": "unlimited_retries",
-          "text": "Retry the slow provider with jittered backoff and a retry budget inside the caller deadline."
+          "text": "Retry provider timeouts immediately in the same shared pool until a notification succeeds."
         },
         {
           "optionId": "global_circuit_breaker",
-          "text": "Cap the slow provider’s requests per second at the gateway and keep one shared worker pool."
+          "text": "Use one circuit breaker shared by every provider, so repeated slowness at this provider blocks calls to healthy providers too."
         }
       ]
     },

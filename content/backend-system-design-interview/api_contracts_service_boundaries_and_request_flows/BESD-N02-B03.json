@@ -303,7 +303,7 @@
         {
           "kind": "wrong_option",
           "targetId": "notification_retry_all_layers",
-          "text": "Multiple retry owners can exceed the in-flight cap and amplify calls against the slow provider."
+          "text": "20 senders on each of five instances allow 100 provider calls in flight, five times the limit, even though the work is stored durably."
         }
       ]
     },
@@ -329,7 +329,7 @@
         },
         {
           "optionId": "notification_retry_all_layers",
-          "text": "Let the client, gateway, and worker each retry independently whenever the provider is slow."
+          "text": "Durably queue the notification, return its ID, and run 20 sender tasks in each of five instances."
         }
       ]
     },
@@ -629,7 +629,7 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The result is a bounded interactive read and authorization must precede data access. A typed unary page with tenant-bound cursor expresses the workload while enforcing scope at the server-side owner.",
-      "details": "Derive the tenant scope from the authenticated identity and authorize access to the requested case before querying its history. Return at most 25 messages in deterministic order and bind any continuation cursor to the tenant, case, and query parameters. A token check, a tenant filter or a hard-to-guess identifier does not replace that membership check, and a cached page must not be served before it.",
+      "details": "Derive the tenant scope from the authenticated identity and authorize access to the requested case before querying its history. Return at most 25 messages in deterministic order and bind any continuation cursor to the tenant, case, and query parameters. A token check, a tenant filter or a signed link does not replace that membership check, and a cached page must not be served before it.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -649,7 +649,7 @@
         {
           "kind": "wrong_option",
           "targetId": "async_unscoped_export",
-          "text": "An identifier that is hard to guess still spreads through links, logs and former members; it is not a membership check before data access."
+          "text": "The signature shows that the link was issued, not who holds it: a forwarded link, or one kept by an agent since removed from the tenant, still returns history."
         }
       ]
     },
@@ -675,7 +675,7 @@
         },
         {
           "optionId": "async_unscoped_export",
-          "text": "Treat the unguessable case UUID as proof of access and return a bounded, stable cursor page for it."
+          "text": "Check membership when the case is opened, and accept its signed link for the later message pages."
         }
       ]
     },
@@ -846,12 +846,12 @@
         {
           "kind": "wrong_option",
           "targetId": "ack_before_persist",
-          "text": "A crash after 200 but before persistence makes the sender stop retrying even though the event was lost."
+          "text": "Each retry is appended as another row, so the worker runs the side effect again unless rows are keyed by the sender's event ID."
         },
         {
           "kind": "wrong_option",
           "targetId": "new_event_id_retry",
-          "text": "Each retry then looks like a new event, so the stored IDs never match and the side effect runs again."
+          "text": "Two separate events can carry identical payloads, so the second is treated as a repeat and its side effect is skipped. Identity has to come from the sender's event ID."
         },
         {
           "kind": "wrong_option",
@@ -874,11 +874,11 @@
         },
         {
           "optionId": "ack_before_persist",
-          "text": "Return HTTP 200 as soon as the receiver parses the payload, then persist the event and dedup key asynchronously."
+          "text": "Append each delivery to a durable work table, return 200, and let a worker process the rows."
         },
         {
           "optionId": "new_event_id_retry",
-          "text": "Assign each delivery attempt its own event ID and keep the seen IDs in a durable receiver table."
+          "text": "Record a hash of each payload durably, and skip the side effect when a hash repeats."
         },
         {
           "optionId": "unbounded_sender_receiver_retry",

@@ -93,7 +93,7 @@
         {
           "kind": "wrong_option",
           "targetId": "duplicate_rule_authority",
-          "text": "Different decisions and revisions can diverge, leaving no clear owner of the cohort state."
+          "text": "Rule changes can reach the two services at different moments, so they decide differently for one record, and no single owner holds the cohort state for rollback."
         },
         {
           "kind": "wrong_option",
@@ -120,7 +120,7 @@
         },
         {
           "optionId": "duplicate_rule_authority",
-          "text": "Let both services independently evaluate the rollout rule and write audit records."
+          "text": "Split them, and evaluate the same rollout rule inside both services to save a network call."
         },
         {
           "optionId": "cohesion_without_compat",
@@ -217,12 +217,12 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The index has independent scaling and rebuild needs, while its accepted lag means it is a derived projection. Separate it from source ownership and make replay/freshness observable.",
-      "details": "The source writer commits authoritative changes and places durable change data in a replayable stream/log. The index service can scale independently, rebuild from that history, and expose applied watermark/lag up to the 15-second target. Queries must not interpret index lag as source deletion. A projection boundary is appropriate because the source remains authoritative.",
+      "details": "The source writer commits authoritative changes and places durable change data in a replayable stream/log. The index service can scale independently, rebuild from that history, and expose applied watermark/lag up to the 15-second target. A projection boundary is appropriate because the source remains authoritative.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "index_becomes_source",
-          "text": "The projection is allowed to lag and rebuild, so it cannot replace the source of truth."
+          "text": "Polling by update time misses hard deletes and late commits, and it reads current rows, so a rebuild does not replay the source changes."
         },
         {
           "kind": "wrong_option",
@@ -232,7 +232,7 @@
         {
           "kind": "wrong_option",
           "targetId": "lag_means_deleted",
-          "text": "Temporary projection lag is not evidence of deletion."
+          "text": "Index upkeep still runs on the primary with each write, and each replica carries the whole database, so indexing does not scale apart from source writes."
         },
         {
           "kind": "wrong_option",
@@ -251,7 +251,7 @@
         },
         {
           "optionId": "index_becomes_source",
-          "text": "Move authoritative record writes to the search index and infer source state from indexed documents."
+          "text": "Poll source rows by update time from a separate indexer that tracks its own lag."
         },
         {
           "optionId": "split_no_replay",
@@ -259,7 +259,7 @@
         },
         {
           "optionId": "lag_means_deleted",
-          "text": "Treat records absent from the current index as deleted in the source service."
+          "text": "Build the search index inside the source database, and serve analysts from read replicas."
         },
         {
           "optionId": "share_capacity",
@@ -707,12 +707,12 @@
         {
           "kind": "wrong_option",
           "targetId": "provider_in_gateway",
-          "text": "The record is written after the call, so a restart mid-call leaves no trace of an accepted delivery, and a slower provider is simply cut off."
+          "text": "The record survives, but a slow provider still holds gateway requests, sends that need more than 400 ms are cut off, and nothing retries the pending ones."
         },
         {
           "kind": "wrong_option",
           "targetId": "split_no_delivery_state",
-          "text": "A gateway restart loses deliveries it has already accepted, so they are never sent or retried, even though the workers run elsewhere."
+          "text": "A separate service alone does not decouple: the gateway still waits on the slow provider, and no durable handoff protects the delivery while that call runs."
         },
         {
           "kind": "wrong_option",
@@ -736,11 +736,11 @@
         },
         {
           "optionId": "provider_in_gateway",
-          "text": "Call providers inline under a 400 ms deadline, then store each delivery’s final status in a database."
+          "text": "Persist each delivery, call its provider inline under a 400 ms deadline, then record the result."
         },
         {
           "optionId": "split_no_delivery_state",
-          "text": "Move provider calls to a separate worker service and track accepted delivery state in gateway memory."
+          "text": "Move provider calls to a separate delivery service that the gateway calls over synchronous RPC."
         },
         {
           "optionId": "one_global_breaker",
@@ -860,7 +860,7 @@
         {
           "kind": "wrong_option",
           "targetId": "separate_authorities",
-          "text": "Two sources of truth can disagree about the latest state."
+          "text": "With two owners of the current record, one can store revision 42 while the other still writes a late 41, and nothing decides which of them the customer should see."
         }
       ]
     },

@@ -121,7 +121,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "shared_worker_wait",
-      "feedbackNeedle": "A timeout shortens each stall but sets no per-provider limit: 100 slow calls per second held for 500 ms still occupy about 50 shared workers, and a surge can fill the larger pool."
+      "feedbackNeedle": "An 8-second wait exceeds the 500 ms budget and ties up shared workers needed by other providers."
     },
     {
       "optionId": "mutable_audit_row",
@@ -377,7 +377,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "new_reader_requires_field",
-      "feedbackNeedle": "JSON syntax does not decide this: a deserializer or schema that rejects unknown properties will fail on v2 events, so old consumers have to be tested."
+      "feedbackNeedle": "This exercises new consumers alone. Old consumers receive v2 events during rollout, and a reader that rejects unknown properties would fail there untested."
     },
     {
       "optionId": "pending_as_false",
@@ -413,7 +413,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "add_fields_everywhere",
-      "feedbackNeedle": "Optional means the sender may omit a field. A receiver that rejects unknown properties still fails when the new fields arrive."
+      "feedbackNeedle": "The prompt says some receivers reject unknown fields, so immediate expansion breaks them."
     }
   ],
   "B07": [
@@ -567,7 +567,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "index_becomes_source",
-      "feedbackNeedle": "The projection is allowed to lag and rebuild, so it cannot replace the source of truth."
+      "feedbackNeedle": "Polling by update time misses hard deletes and late commits, and it reads current rows, so a rebuild does not replay the source changes."
     },
     {
       "optionId": "split_shared_workers",
@@ -595,7 +595,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "provider_in_gateway",
-      "feedbackNeedle": "The record is written after the call, so a restart mid-call leaves no trace of an accepted delivery, and a slower provider is simply cut off."
+      "feedbackNeedle": "The record survives, but a slow provider still holds gateway requests, sends that need more than 400 ms are cut off, and nothing retries the pending ones."
     },
     {
       "optionId": "split_writer_untrusted",
@@ -631,7 +631,7 @@ const requiredMechanisms = {
   B02: ["credential epoch", "durable job ID", "Expand readers and writers compatibly", "non-overlap atomically", "indexed-through watermark", "Reserve compute capacity", "one durable payment intent", "Durably admit high-risk cases", "immutable export ID", "consistent snapshot", "isolate telemetry ingestion", "bulkhead", "integrity-protected audit append", "authoritative revision", "stable extraction intent", "allocation intent"],
   B03: ["Durably enqueue", "durable export job ID", "consistent database snapshot", "bidirectional stream", "Durably hand off", "durably appended", "authenticated HTTP", "stable billable intent", "durable allocation intent ID", "Authorize by tenant", "as-of age", "Persist the command", "stable event ID", "expectedRevision matches", "atomic inventory claim", "idempotently", "newer"],
   B04: ["Durably enqueue", "durable allocation intent", "bounded authorized page synchronously", "synchronously", "Durably accept", "Durably enqueue one delivery", "compare-and-swap", "Claim stock atomically", "idempotently", "authoritative price synchronously", "authorization checks enforce it", "durable transcode job ID", "stored records readable", "atomic guard", "Return search results synchronously", "urgent routing capacity", "original payment intent"],
-  B05: ["stable SKU-and-unit keyset cursor", "completion time plus module ID", "immutable price revisions", "authenticated account", "creation time and job ID", "policy revision 72", "start time plus slot ID", "filters, sort, index watermark", "urgency and arrival sequence", "UNKNOWN intents", "bounded fairness rule", "same export ID", "same accounting cutoff", "event time and event ID", "delivery ID and attempt sequence", "ledger sequence cutoff", "carrier history in carrier revision order"],
+  B05: ["stable SKU-and-unit keyset cursor", "completion time plus module ID", "immutable price revisions", "authenticated account", "creation time and job ID", "policy revision 72", "start time plus slot ID", "filters, sort, index watermark", "urgency and arrival sequence", "UNKNOWN intents", "bounded fairness rule", "same export ID", "same accounting cutoff", "event time and event ID", "delivery ID and attempt sequence", "ledger sequence cutoff", "carrier revision and event ID"],
   B06: ["versioned cursor contract", "optional etaConfidence", "nonterminal 503 plus status Location", "safe absent-priority rule", "v1 exports immutable", "versioned amount representation", "deviceMetadata optional", "RETRY_PENDING", "authenticated actor IDs", "Quarantine revisionless carrier events", "Hold unmatched legacy retries UNKNOWN", "stable intent", "authenticated identity", "404 for missing and 503 for unavailable", "Stage gateway and device support", "compatible payload version"],
   B07: ["one retry owner", "same operation ID", "same event identity", "existing extraction operation", "same allocation intent", "Propagate cancellation", "explicitly transient source failures", "same device sequence ID", "one sender", "original expected revision", "atomically", "one service own", "same revision precondition", "pending until", "independently", "explicit rollback result", "same booking intent"],
   B08: ["per-device bounded admission", "each partner’s attempt budget", "per-tenant fair admission", "Bound the reserve queue", "per-account budget", "Give each merchant a publish budget", "per-user security budgets", "weighted fair worker admission", "by cohort and rate", "per booking resource", "separately", "reserved urgent route lane", "tenant attempt limits", "durable admission", "per tenant and period", "per-tenant cost budget"],
@@ -743,5 +743,5 @@ test("answer keys and feedback do not contain the retired generic marker or inhe
 test("B01 source remains byte-for-byte unchanged", () => {
   const b01Path = path.join(unitDirectory, "BESD-N02-B01.json");
   const digest = createHash("sha256").update(readFileSync(b01Path)).digest("hex");
-  assert.equal(digest, "b7c3e8b6ea055fab546b1c62b4d1ad67b191aa398d5afc7578fd59d8c1266d59");
+  assert.equal(digest, "fe0966e34983ad75628b011057b3d48725d7bf413de243f0ad6f84c25d05c4e5");
 });

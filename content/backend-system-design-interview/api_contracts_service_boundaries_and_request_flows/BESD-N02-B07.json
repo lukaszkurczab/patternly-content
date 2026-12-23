@@ -840,17 +840,17 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The retry policy must preserve revision order. Retry only eligible transient failures under one bounded owner; a stale revision is a conflict, never an unconditional retry.",
-      "details": "Bind the operation identity and revision to the publish request. The price authority applies a conditional monotonic update, and checkout validates the committed revision. Retry transient storage failures at most twice with the same identity. If current revision is already 52, reject stale 51 and report conflict. Cache invalidation can follow but is not publication success.",
+      "details": "Bind the operation identity and revision to the publish request. The price authority applies a conditional monotonic update, and checkout validates the committed revision. Retry transient storage failures at most twice with the same identity. If current revision is already 52, reject stale 51 and report conflict. Neither a later request time nor a freshly read revision makes the old price current.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "retry_stale_as_current",
-          "text": "A stale revision conflict is permanent for that payload; unconditional retry would roll the price back from 52."
+          "text": "Using 52 as the precondition lets the check pass while still writing the older price, so checkout sees the obsolete value again."
         },
         {
           "kind": "wrong_option",
           "targetId": "layered_price_retries",
-          "text": "Independent retry owners exceed the budget and can reorder updates."
+          "text": "A retried 51 request sent after 52 carries a later request timestamp, so it wins and restores the old price."
         },
         {
           "kind": "wrong_option",
@@ -860,7 +860,7 @@
         {
           "kind": "wrong_option",
           "targetId": "invalidate_is_commit",
-          "text": "Checkout may still observe the previous revision despite the success response."
+          "text": "The cached copy may still show the earlier revision after 52 committed, so the stale write passes; the precondition must be tested where the write commits."
         }
       ]
     },
@@ -874,11 +874,11 @@
         },
         {
           "optionId": "retry_stale_as_current",
-          "text": "On any failure, retry revision 51 as an unconditional overwrite so it can eventually publish."
+          "text": "On a revision conflict, re-read the stored revision and resend the 51 price with it as the precondition, within the two attempts."
         },
         {
           "optionId": "layered_price_retries",
-          "text": "Let the merchant client and gateway each retry twice with separate revision identities."
+          "text": "Retry transient failures twice, letting the price store keep whichever write carries the latest request timestamp."
         },
         {
           "optionId": "timeout_final_old",
@@ -886,7 +886,7 @@
         },
         {
           "optionId": "invalidate_is_commit",
-          "text": "Return success when an invalidation event is queued, before the conditional price update commits."
+          "text": "Check the revision against the gateway's cached price, then retry a transiently failed storage write up to two times."
         }
       ]
     },
@@ -909,17 +909,17 @@
     "feedback": {
       "type": "choice_single",
       "reason": "A gateway timeout leaves enforcement unknown. The operation must remain pending until the authorization boundary confirms old sessions are rejected; a success response cannot precede that guarantee.",
-      "details": "Use a stable revocation operation and track the epoch/status observed by each relevant enforcement path. During lag or timeout, return pending/unknown and fail closed where current revocation state cannot be verified. Query or retry that same operation; do not allow old sessions because the response was lost. Success means enforcement, not merely queue acceptance.",
+      "details": "Use a stable revocation operation and track the epoch/status observed by each relevant enforcement path. During lag or timeout, return pending/unknown and fail closed where current revocation state cannot be verified. Query or retry that same operation; do not allow old sessions because the response was lost. Success means enforcement, not merely a committed record.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "timeout_success",
-          "text": "The timeout does not prove enforcement; old sessions may remain authorized after a false success."
+          "text": "A central commit is not enforcement: nodes that have not refreshed still accept old sessions after callers were told the revocation succeeded."
         },
         {
           "kind": "wrong_option",
           "targetId": "timeout_no_revocation",
-          "text": "A revocation may have committed even though its response was lost, and fail-open behavior preserves risk."
+          "text": "The revocation may already be enforced on some nodes; rolling it back re-admits the credential, which is the fail-open outcome a security operation must avoid."
         },
         {
           "kind": "wrong_option",
@@ -929,7 +929,7 @@
         {
           "kind": "wrong_option",
           "targetId": "eventual_unobserved",
-          "text": "Unobserved propagation cannot support a success claim or a fail-closed authorization decision."
+          "text": "The pending status is honest, but nodes that cannot confirm current revocation state keep accepting old sessions, so enforcement does not fail closed."
         }
       ]
     },
@@ -943,11 +943,11 @@
         },
         {
           "optionId": "timeout_success",
-          "text": "Return success when the gateway times out so callers stop retrying and assume the old sessions are invalid."
+          "text": "Report success once the revocation is committed in the central store, and let lagging nodes pick it up on their next refresh."
         },
         {
           "optionId": "timeout_no_revocation",
-          "text": "Treat the timeout as proof nothing changed and continue allowing old sessions until a new request arrives."
+          "text": "Report failure on timeout and roll back the revocation record, leaving the credential as it was before the call."
         },
         {
           "optionId": "new_revoke_each_retry",
@@ -955,7 +955,7 @@
         },
         {
           "optionId": "eventual_unobserved",
-          "text": "Queue invalidation and provide no status or enforcement watermark, while continuing to accept sessions during lag."
+          "text": "Report pending under the same operation ID, while lagging nodes keep honoring cached sessions until those expire."
         }
       ]
     },

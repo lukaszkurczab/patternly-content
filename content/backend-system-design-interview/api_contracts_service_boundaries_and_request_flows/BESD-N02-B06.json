@@ -151,22 +151,22 @@
         {
           "kind": "wrong_option",
           "targetId": "enum_in_boolean",
-          "text": "Encoding unknown as false triggers the legacy reader’s retry path; it may create another charge for the unresolved paymentIntentId."
+          "text": "A v1 reader acts on the boolean, not on the meaning of 202: it sees false, treats the charge as finally failed and submits another one."
         },
         {
           "kind": "wrong_option",
           "targetId": "new_enum_unannounced",
-          "text": "Unversioned values do not solve v1’s false-as-final behavior; retain the v1 status-location path and expose new states through the staged v2 contract."
+          "text": "v1 readers expect a boolean; a string may fail to parse or be read as false, and either path can end in a second charge."
         },
         {
           "kind": "wrong_option",
           "targetId": "timeout_as_false",
-          "text": "A timeout is ambiguous, not proof of no charge; false would collapse unknown into failure."
+          "text": "A new provider key makes each retry a separate charge at the provider, so the customer can be charged more than once although v1 sees one intent."
         },
         {
           "kind": "wrong_option",
           "targetId": "keep_boolean_forever",
-          "text": "A client-side cache cannot establish provider state and leaves the server contract unable to express uncertainty."
+          "text": "A queued void has not happened and can fail, while v1 treats false as final and charges again; the original charge may still stand."
         }
       ]
     },
@@ -180,19 +180,19 @@
         },
         {
           "optionId": "enum_in_boolean",
-          "text": "Encode PENDING and UNKNOWN as false in v1 and let the client decide whether to retry."
+          "text": "Return HTTP 202 with status=false and a status Location, keeping the same paymentIntentId until reconciliation has completed."
         },
         {
           "optionId": "new_enum_unannounced",
-          "text": "Add new enum values to the existing v1 response and assume every old client tolerates unknown values."
+          "text": "Add PENDING and UNKNOWN as string values of the v1 status field, and send the status Location in a header."
         },
         {
           "optionId": "timeout_as_false",
-          "text": "Set status=false whenever the provider response times out, even if authorization may have completed."
+          "text": "Retry the provider on timeout with a new provider idempotency key per attempt until a boolean result arrives."
         },
         {
           "optionId": "keep_boolean_forever",
-          "text": "Keep only the boolean forever and handle pending outcomes in an unrelated client cache."
+          "text": "Queue a void for the timed-out charge and report status=false to v1 as soon as that void message is accepted."
         }
       ]
     },
@@ -562,22 +562,22 @@
         {
           "kind": "wrong_option",
           "targetId": "backfill_default_actor",
-          "text": "A default would fabricate attribution for actions whose actor is unknown."
+          "text": "Labelling unproven actions as “system” records an actor that no evidence supports, which is worse than saying the actor is unknown."
         },
         {
           "kind": "wrong_option",
           "targetId": "require_now_all",
-          "text": "Old producers/readers coexist and a hard cutover can lose valid in-flight audit history."
+          "text": "The legacy metadata was optional and never authenticated; moving it into the trusted field presents a claim as proof."
         },
         {
           "kind": "wrong_option",
           "targetId": "client_claimed_actor",
-          "text": "Presence is not provenance; the authenticated principal must be bound to the event."
+          "text": "A matching user ID shows that the user exists, not that the caller is that user; a producer can name anyone."
         },
         {
           "kind": "wrong_option",
           "targetId": "keep_optional_forever",
-          "text": "This does not establish the new attribution requirement or provide a retirement condition."
+          "text": "Purging destroys evidence that the actions happened. The record stays valid with its actor marked unknown."
         }
       ]
     },
@@ -591,19 +591,19 @@
         },
         {
           "optionId": "backfill_default_actor",
-          "text": "Rewrite every historical missing actor as “system” so the new mandatory field is populated."
+          "text": "Require authenticated actor IDs for new writes; backfill missing legacy actors with a “system” principal."
         },
         {
           "optionId": "require_now_all",
-          "text": "Reject every legacy event and reader immediately because new records require an actor ID."
+          "text": "Copy legacy actor metadata into the new trusted field, then require authenticated IDs for new writes."
         },
         {
           "optionId": "client_claimed_actor",
-          "text": "Make actorId mandatory in the payload but trust whatever identifier an unauthenticated client supplies."
+          "text": "Require new events to carry an actorId that matches an existing user; keep legacy actors as unknown."
         },
         {
           "optionId": "keep_optional_forever",
-          "text": "Keep actor optional for all new events and never measure whether old producers have migrated."
+          "text": "Enforce authenticated actor IDs on new writes and purge legacy records whose actor cannot be proven."
         }
       ]
     },

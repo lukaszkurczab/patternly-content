@@ -497,22 +497,22 @@
         {
           "kind": "wrong_option",
           "targetId": "one_job_one_token",
-          "text": "A few heavyweight jobs can consume far more resources than their nominal request count suggests."
+          "text": "Equal job counts are not equal load: one tenant's GPU-heavy jobs can take many times the capacity of another's light ones."
         },
         {
           "kind": "wrong_option",
           "targetId": "unlimited_gpu_jobs",
-          "text": "Autoscaling may lag or hit hardware limits; unbounded admission can exhaust the preview pool."
+          "text": "Scaling reacts after previews are already slow and new GPU workers take time to start, while arrival order lets one tenant fill the pool."
         },
         {
           "kind": "wrong_option",
           "targetId": "priority_only",
-          "text": "Priority cannot reserve capacity after heavy jobs occupy all workers."
+          "text": "Priority orders the queue but does not free busy workers; once long transcodes occupy the pool, a new preview waits for one to finish."
         },
         {
           "kind": "wrong_option",
           "targetId": "memory_ack",
-          "text": "A restart can lose accepted work before it has a recoverable job identity."
+          "text": "A preview that arrives while the lent workers run long transcodes has to wait for them, so the reserved capacity is not actually available."
         }
       ]
     },
@@ -526,19 +526,19 @@
         },
         {
           "optionId": "one_job_one_token",
-          "text": "Charge every job one identical quota unit regardless of its CPU/GPU cost."
+          "text": "Give each tenant an equal number of concurrent jobs and reserve capacity for interactive previews."
         },
         {
           "optionId": "unlimited_gpu_jobs",
-          "text": "Accept all GPU-intensive jobs and rely on autoscaling to protect interactive previews."
+          "text": "Admit transcodes in arrival order and autoscale the shared workers when preview latency climbs."
         },
         {
           "optionId": "priority_only",
-          "text": "Mark previews high priority but admit unlimited transcodes into the same workers."
+          "text": "Queue previews at top priority in one shared pool, and weight the waiting transcodes by estimated cost."
         },
         {
           "optionId": "memory_ack",
-          "text": "Acknowledge a transcode before its job record is durable, then assign workers based on current load."
+          "text": "Admit by weighted cost and lend idle preview workers to long transcodes that run to completion."
         }
       ]
     },
@@ -561,27 +561,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "A request quota limits operator activity, while cohort batch size limits impact. Auditable rule revisions and compatible persistence make rollback meaningful.",
-      "details": "Set per-operator limits and cap the number of accounts changed in one cohort step. Record operator, cohort, and rule revision for each decision. Advance only after observing the bounded batch and confirming persisted data remains readable under rollback. A rate limit alone does not constrain blast radius, and a flag alone cannot undo incompatible data.",
+      "details": "Set per-operator limits and cap the number of accounts changed in one cohort step. Record operator, cohort, and rule revision for each decision. Advance only after observing the bounded batch and confirming persisted data remains readable under rollback. A rate limit alone does not constrain blast radius, and keeping each rule revision is what lets a past decision be explained.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "rate_limit_only",
-          "text": "A request quota does not bound the blast radius of each admitted rollout."
+          "text": "A per-minute request limit does not bound what one request does; a single admitted change can still reach all 10,000 accounts."
         },
         {
           "kind": "wrong_option",
           "targetId": "flag_only_rollback",
-          "text": "A flag does not restore incompatible stored records."
+          "text": "Overwriting the rule removes the revision that produced earlier decisions, so they cannot be explained or reproduced."
         },
         {
           "kind": "wrong_option",
           "targetId": "no_revision_audit",
-          "text": "The team cannot explain or reproduce which decision caused a cohort change."
+          "text": "A region has no fixed size; one step can cover most of the 10,000 accounts, so the blast radius is not capped."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_cohort_queue",
-          "text": "Unbounded queued work and premature success hide both capacity and actual rollout state."
+          "text": "Restoring a backup also discards unrelated writes made since it was taken, so it is not a safe way to reverse a rollout."
         }
       ]
     },
@@ -595,19 +595,19 @@
         },
         {
           "optionId": "rate_limit_only",
-          "text": "Rate-limit the operator but allow one admitted change to affect all 10,000 accounts at once."
+          "text": "Limit each operator's change requests per minute and record each decision with its rule revision."
         },
         {
           "optionId": "flag_only_rollback",
-          "text": "Assume turning off the feature flag reverses any persisted data format change made during rollout."
+          "text": "Cap accounts per cohort step and keep the active rule in one record that each change overwrites."
         },
         {
           "optionId": "no_revision_audit",
-          "text": "Apply cohort decisions without recording the rule revision or operator identity."
+          "text": "Target cohorts by region, apply each chosen region in a single step, and record each policy decision."
         },
         {
           "optionId": "unbounded_cohort_queue",
-          "text": "Queue unlimited cohort mutations and report each as applied when only queued."
+          "text": "Cap and record each cohort step, and reverse a bad rollout by restoring the earlier database backup."
         }
       ]
     },

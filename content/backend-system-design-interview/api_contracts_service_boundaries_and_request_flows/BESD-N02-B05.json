@@ -13,22 +13,22 @@
         {
           "kind": "wrong_option",
           "targetId": "offset_no_order",
-          "text": "Storage order is not stable; inserts and ties can shift rows between pages and cause duplicates or omissions."
+          "text": "The update succeeds even when another buyer reserved the unit after the page loaded, so the earlier reservation is overwritten."
         },
         {
           "kind": "wrong_option",
           "targetId": "page_as_reservation",
-          "text": "The read may be stale after another buyer reserves stock; only the write owner can claim it."
+          "text": "A unit reserved by another buyer after the snapshot still reads as available there, so reserving from the snapshot can sell it twice."
         },
         {
           "kind": "wrong_option",
           "targetId": "client_filter",
-          "text": "The client transfer is unbounded and may disclose or process unrelated inventory."
+          "text": "When a unit on page one is reserved, later rows shift up and OFFSET skips one that the buyer never saw."
         },
         {
           "kind": "wrong_option",
           "targetId": "cache_cursor_only",
-          "text": "A cursor must continue the same query; reusing it under different filters can skip or expose rows."
+          "text": "Reservations and stock edits change the last-updated time, so rows move across the cursor position and are repeated or skipped between pages."
         }
       ]
     },
@@ -42,19 +42,19 @@
         },
         {
           "optionId": "offset_no_order",
-          "text": "Return the first 50 rows by storage order and use an offset for the next page."
+          "text": "Page on a SKU-and-unit keyset, then reserve with a plain status update of the chosen unit by its ID."
         },
         {
           "optionId": "page_as_reservation",
-          "text": "Treat every displayed available row as a guaranteed reservation and let checkout commit directly from the search result."
+          "text": "Materialize a bounded ten-minute snapshot of matching units and reserve from the availability it recorded."
         },
         {
           "optionId": "client_filter",
-          "text": "Fetch an unbounded inventory list and filter the requested SKU and availability in the client."
+          "text": "Page available units with LIMIT and OFFSET ordered by SKU and unit, then recheck before reservation."
         },
         {
           "optionId": "cache_cursor_only",
-          "text": "Use an opaque cursor but leave SKU/filter ordering out of its context so it can be reused for other inventory searches."
+          "text": "Sort the keyset on last-updated time and unit ID, then recheck availability before reservation."
         }
       ]
     },
@@ -422,27 +422,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The page is a read candidate set with bounded staleness. Deterministic ordering and freshness help the UI, while atomic reservation at the resource owner enforces no-overlap.",
-      "details": "Use startTime plus unique slotId for a complete order and include the projection’s as-of age. Before showing confirmed, perform an atomic reservation that rejects overlaps at the resource owner. Two clients can page the same candidate, so a read or client-side check cannot claim it. The read cursor and the write invariant solve different problems.",
+      "details": "Use startTime plus unique slotId for a complete order and include the projection’s as-of age. Before showing confirmed, perform an atomic reservation that rejects overlaps at the resource owner. Two clients can page the same candidate, so neither a recent page nor a re-read of the projection can claim it. The read cursor and the write invariant solve different problems.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "slot_page_guarantees",
-          "text": "The 15-second-old projection may already be claimed; listing a candidate is not ownership of the time range."
+          "text": "Two users can both hold a page younger than 15 seconds showing the same slot. A fresh page is not a claim, so both bookings would be confirmed."
         },
         {
           "kind": "wrong_option",
           "targetId": "start_time_only",
-          "text": "Ties can lead to missing or repeated candidates across pages."
+          "text": "The page is ordered by start time, so filtering the next page by ID alone skips or repeats slots unless ID order happens to follow start time."
         },
         {
           "kind": "wrong_option",
           "targetId": "no_freshness",
-          "text": "The caller cannot interpret a potentially 15-second-stale candidate or know when to revalidate."
+          "text": "The projection may be 15 seconds behind, so re-reading it can still show a slot that another user has already booked."
         },
         {
           "kind": "wrong_option",
           "targetId": "client_overlap_check",
-          "text": "Other clients have independent views; only the authoritative reservation boundary can serialize conflicting bookings."
+          "text": "Each instance has its own lock, so two requests served by different instances can both pass the check and book the slot."
         }
       ]
     },
@@ -456,19 +456,19 @@
         },
         {
           "optionId": "slot_page_guarantees",
-          "text": "Treat a slot’s presence on any page as a reservation and allow the UI to confirm it without a write-side check."
+          "text": "Page by start time plus slot ID and confirm bookings for slots from a page under 15 seconds old."
         },
         {
           "optionId": "start_time_only",
-          "text": "Use startTime alone as the cursor and omit slotId when multiple slots share the same time."
+          "text": "Sort by start time but keep just the slot ID in the cursor, and revalidate at booking."
         },
         {
           "optionId": "no_freshness",
-          "text": "Return a normal available result without saying when the slot projection was produced."
+          "text": "Keyset on start time plus slot ID, then re-read the slot projection just before booking."
         },
         {
           "optionId": "client_overlap_check",
-          "text": "Let each browser check its displayed list for overlaps and submit an unconditional booking if none is visible."
+          "text": "Order by start time plus slot ID, and guard booking with a lock inside each API instance."
         }
       ]
     },
@@ -903,28 +903,28 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "type": "choice_single",
-      "reason": "A deterministic event key and explicit query budget make time-series reads repeatable and bounded. A separate read pool protects them from ingestion bursts, and a watermark shows how far ingestion has applied.",
-      "details": "Constrain the time window and response cost, and use eventId after eventTimestamp to establish a total order. Return the ingestion watermark or as-of state so callers know which source events are included. Keep query-serving connections separate from bursty ingest admission; LIMIT alone cannot protect a shared pool.",
+      "reason": "A deterministic event key and explicit query budget make time-series reads repeatable and bounded. A separate read pool keeps ingestion bursts from taking the connections that queries need.",
+      "details": "Constrain the time window and response cost, and use eventId after eventTimestamp to establish a total order, comparing the two as one ordered pair when a page resumes. Keep query-serving connections separate from bursty ingest admission all the way to the database; LIMIT alone cannot protect a shared pool.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "timestamp_only_cursor",
-          "text": "Timestamp ties make the boundary ambiguous and can omit or repeat events."
+          "text": "Several events share a timestamp, so resuming after the last one drops the rest of that group that did not fit on the page."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_range",
-          "text": "This ignores the stated cost bound and can monopolize query resources."
+          "text": "Separate pods do not separate database connections; ingestion bursts can use up the shared pooler and leave queries waiting."
         },
         {
           "kind": "wrong_option",
           "targetId": "shared_ingest_pool",
-          "text": "An ingest burst can consume the query budget despite a bounded result page."
+          "text": "A wide request still reads its whole range at once and holds several connections, so the maximum range and row budget no longer bound its cost."
         },
         {
           "kind": "wrong_option",
           "targetId": "page_as_complete",
-          "text": "The caller cannot distinguish a complete time range from events not yet indexed."
+          "text": "A later event with a smaller ID fails the ID condition and is skipped; the cursor must compare (time, ID) as one ordered pair."
         }
       ]
     },
@@ -938,19 +938,19 @@
         },
         {
           "optionId": "timestamp_only_cursor",
-          "text": "Continue pages using eventTimestamp alone even when many measurements have the same timestamp."
+          "text": "Cap time range and rows, resume after the last event timestamp, and read from a separate connection pool."
         },
         {
           "optionId": "unbounded_range",
-          "text": "Allow any historical time range and return every matching event in one response."
+          "text": "Order by event time and event ID, cap range and rows, and query from separate API pods via the ingest pooler."
         },
         {
           "optionId": "shared_ingest_pool",
-          "text": "Run reads through the same worker/connection pool used to absorb producer bursts."
+          "text": "Split wider ranges into capped windows, run them in parallel on a separate pool, and merge by time and ID."
         },
         {
           "optionId": "page_as_complete",
-          "text": "Return a bounded page without indicating how far ingestion has applied and imply it includes all current source events."
+          "text": "Resume where time and ID both exceed the last row's, with capped range and rows on a separate pool."
         }
       ]
     },
@@ -978,22 +978,22 @@
         {
           "kind": "wrong_option",
           "targetId": "global_attempt_search",
-          "text": "The read crosses the trust boundary before filtering; tenant scope must be enforced by the server."
+          "text": "The tenant must come from the server's authorization decision; a caller who edits the query string could page another tenant's attempts."
         },
         {
           "kind": "wrong_option",
           "targetId": "attempt_time_only",
-          "text": "Tied timestamps cannot uniquely locate the next page boundary."
+          "text": "Calls to a slow provider still hold each added worker; scaling delays exhaustion but does not bound or isolate provider calls."
         },
         {
           "kind": "wrong_option",
           "targetId": "paging_bulkhead",
-          "text": "Read pagination does not control outbound provider concurrency or request-worker isolation."
+          "text": "Page size limits the rows returned by one read, not how many provider calls are in flight; that needs its own deadlines and concurrency bound."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_history",
-          "text": "The result is unbounded and may reveal unrelated notifications while consuming excessive query capacity."
+          "text": "New attempts arrive at the top of a newest-first list and shift the offsets, so the next page repeats rows and the history is not deterministic."
         }
       ]
     },
@@ -1007,19 +1007,19 @@
         },
         {
           "optionId": "global_attempt_search",
-          "text": "Query attempts across tenants and ask the administrator’s browser to remove rows outside its tenant."
+          "text": "Filter by the tenant ID sent in the query string, page by delivery ID and sequence; limit provider calls separately."
         },
         {
           "optionId": "attempt_time_only",
-          "text": "Page by attemptTime alone, even with tied timestamps; limit provider calls separately."
+          "text": "Scope to the authorized tenant, page by delivery ID and sequence, and add request workers when providers slow."
         },
         {
           "optionId": "paging_bulkhead",
-          "text": "Assume that paging the attempt log limits how many provider calls can be in flight."
+          "text": "Page by delivery ID and attempt sequence within the authorized tenant; page size also caps provider calls."
         },
         {
           "optionId": "unbounded_history",
-          "text": "Return every attempt for every notification in a single response and let the client sort locally."
+          "text": "Use newest-first OFFSET pages of attempts within the authorized tenant; limit provider calls separately."
         }
       ]
     },

@@ -82,22 +82,22 @@
         {
           "kind": "wrong_option",
           "targetId": "ticket_long_sync",
-          "text": "The claim may complete after the client deadline, so timeout does not prove it failed and a fresh retry may allocate twice."
+          "text": "For several seconds the claim is still running and has no record, so the client would read a pending request as failed and might buy a second seat."
         },
         {
           "kind": "wrong_option",
           "targetId": "ticket_queue_success",
-          "text": "Enqueue is acceptance, not reservation; a later rejection would invalidate a ticket already presented as confirmed."
+          "text": "A broker acknowledgement means the message is stored, not that the seat authority granted the claim; a later rejection would contradict the reservation shown."
         },
         {
           "kind": "wrong_option",
           "targetId": "ticket_new_intent_retry",
-          "text": "A new identity hides the original uncertain attempt and can claim a second seat."
+          "text": "Cancelling the earlier intent cannot be relied on to stop a claim already sent to the remote authority, and the client loses track of whether its original request succeeded."
         },
         {
           "kind": "wrong_option",
           "targetId": "ticket_stream_only",
-          "text": "Disconnect loses the only status channel and cannot establish durable ownership of the allocation attempt."
+          "text": "If the claim finishes while the client is disconnected, that event has already been emitted, so the reconnecting client receives nothing that states the outcome."
         }
       ]
     },
@@ -111,19 +111,19 @@
         },
         {
           "optionId": "ticket_long_sync",
-          "text": "Wait synchronously for the remote inventory claim and treat a 300 ms timeout as a failed allocation."
+          "text": "Persist the allocation when the authority commits it, and treat a missing record as a failed request."
         },
         {
           "optionId": "ticket_queue_success",
-          "text": "Return confirmed as soon as the allocation message is enqueued, before the seat authority commits the claim."
+          "text": "Queue the claim durably and report the seat as reserved once the broker acknowledges the message."
         },
         {
           "optionId": "ticket_new_intent_retry",
-          "text": "Require each client retry to create a new intent so the allocator can restart from the beginning."
+          "text": "Let each retry open a new durable intent and cancel the previous intent before claiming a seat."
         },
         {
           "optionId": "ticket_stream_only",
-          "text": "Stream allocator progress to the caller without persisting the intent or exposing a resumable status resource."
+          "text": "Stream progress over server-sent events, and let a reconnecting client receive the events emitted from then on."
         }
       ]
     },
@@ -561,28 +561,28 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "This is a small state-setting operation with immediate visibility. A synchronous idempotent set-state request avoids the cost and delay of an async job while making retries converge.",
-      "details": "Bind the submission ID to the learner/module and set completion state rather than adding one on every request. A retry with the same identity returns the existing result; a genuinely new completion identity follows the domain’s separate rule. Keep GET read-only. Neither a stream nor a background job adds value for the short scalar update described.",
+      "reason": "This is a small state-setting operation with immediate visibility. A synchronous idempotent set-state request returns the result at once and makes retries converge on the same state.",
+      "details": "Bind the submission ID to the learner/module and set completion state rather than adding one on every request. A retry with the same identity returns the existing result; a genuinely new completion identity follows the domain’s separate rule. Keep that identity in durable storage shared by all instances, and either derive progress from completion state or change both in one atomic write.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "progress_async_job",
-          "text": "No long-running work is given; queueing introduces delay and state without a reason."
+          "text": "A retry routed to another instance, or arriving after a restart, finds no record of the request ID and increments progress again."
         },
         {
           "kind": "wrong_option",
           "targetId": "progress_increment",
-          "text": "A lost response followed by retry can increment twice because the operation is not idempotent."
+          "text": "A retry that arrives between the two writes still sees the flag unset and raises progress a second time."
         },
         {
           "kind": "wrong_option",
           "targetId": "progress_stream",
-          "text": "The operation is one scalar state change, not a continuous progress feed."
+          "text": "A retry carries a key the server has not seen, so it is treated as a new completion and increments progress again."
         },
         {
           "kind": "wrong_option",
           "targetId": "progress_get_mutation",
-          "text": "GET is repeatable and may be prefetched; a read must not perform the completion side effect."
+          "text": "The upsert leaves one row on retry, but the counter update runs again, so progress rises a second time."
         }
       ]
     },
@@ -596,19 +596,19 @@
         },
         {
           "optionId": "progress_async_job",
-          "text": "Queue every completion as a background job and require polling even though the scalar update is immediate."
+          "text": "Add one to progress synchronously, deduplicating request IDs in each API process's memory."
         },
         {
           "optionId": "progress_increment",
-          "text": "Expose incrementCompletion and ask the client to repeat it until it sees a response."
+          "text": "Check a completed flag, then raise progress and set the flag in two separate writes."
         },
         {
           "optionId": "progress_stream",
-          "text": "Keep a stream open for the one completion and treat each replayed message as another progress event."
+          "text": "Generate a new idempotency key per attempt and store it with the progress increment."
         },
         {
           "optionId": "progress_get_mutation",
-          "text": "Make GET mark the module complete when the caller refreshes its progress page."
+          "text": "Upsert the completion row, then add one to the learner's progress counter and return it."
         }
       ]
     },
@@ -976,27 +976,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "Index maintenance is asynchronous, while a query can return synchronously. A watermark makes the bounded lag observable and preserves the distinction between projection delay and source absence.",
-      "details": "Keep source writes authoritative and update the index in the background. Each query reports the index’s applied watermark or age; when the requested source state is newer than that watermark, report stale/not-yet-indexed rather than permanent absence. A source-confirmed missing record can be 404. Making the whole query asynchronous or pretending the projection is current hides the actual consistency contract.",
+      "details": "Keep source writes authoritative and update the index in the background. Each query reports the index’s applied watermark or age; when the requested source state is newer than that watermark, report stale/not-yet-indexed rather than permanent absence. A source-confirmed missing record can be 404. Repeating the same query, evicting result caches or stamping the response with the query time does not show what the index has applied.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "search_sync_index_write",
-          "text": "The scenario permits asynchronous indexing and a 15-second lag; coupling all writes to every index is unnecessary and may fail unrelated writes."
+          "text": "The query time says when the index was read, not what it had applied; a record written 5 seconds earlier may still be missing from the index."
         },
         {
           "kind": "wrong_option",
           "targetId": "search_404_on_miss",
-          "text": "A missing projection row during a known lag interval does not prove the source record is absent."
+          "text": "Retries within one request hit the same lagging index; they take milliseconds while the index can be 15 seconds behind."
         },
         {
           "kind": "wrong_option",
           "targetId": "search_async_query",
-          "text": "The required read is synchronous; only index maintenance is asynchronous in this scenario."
+          "text": "Evicting the cache does not advance the index. The refilled query reads the same lagging index, and the miss is wrongly reported as absence."
         },
         {
           "kind": "wrong_option",
           "targetId": "search_no_watermark",
-          "text": "Without the watermark callers cannot assess whether the index is within the 15-second freshness limit."
+          "text": "One replica gives the client consistent reads, not current ones; it can trail the source by the full 15 seconds."
         }
       ]
     },
@@ -1010,19 +1010,19 @@
         },
         {
           "optionId": "search_sync_index_write",
-          "text": "Block every source write until all search indexes apply it, then assume a successful write means all queries are current."
+          "text": "Return results synchronously stamped with the query execution time, and report an unmatched record written before that time as absent."
         },
         {
           "optionId": "search_404_on_miss",
-          "text": "Return permanent not-found whenever the synchronous index query has no hit, regardless of its applied watermark."
+          "text": "Answer synchronously from the index and, on a miss, run the same index query twice more before returning a source not-found."
         },
         {
           "optionId": "search_async_query",
-          "text": "Queue each search query as a background job even though the API can return the current bounded result immediately."
+          "text": "Cache search results, evict the affected entries on each source write, and treat a miss from the refilled synchronous query as a missing record."
         },
         {
           "optionId": "search_no_watermark",
-          "text": "Expose results without an applied watermark and let callers assume the latest source writes are present."
+          "text": "Pin each client to one index replica for synchronous queries, and report a miss on that replica as a missing source record."
         }
       ]
     },
@@ -1049,22 +1049,22 @@
         {
           "kind": "wrong_option",
           "targetId": "route_all_sync",
-          "text": "Minutes of work can occupy the capacity needed to meet the urgent 100 ms deadline."
+          "text": "A worker that picks up a minutes-long job while idle stays busy with it, so a dispatch request arriving next waits far beyond 100 ms."
         },
         {
           "kind": "wrong_option",
           "targetId": "route_all_async_same_pool",
-          "text": "Durability prevents loss but shared capacity still lets batch work starve dispatch."
+          "text": "Each plan runs for minutes, so even a few per minute pile up and can occupy every shared worker; a submission rate does not bound how many run at once."
         },
         {
           "kind": "wrong_option",
           "targetId": "route_priority_label",
-          "text": "A label cannot help if batch tasks already occupy all workers or the queue is unbounded."
+          "text": "Adding workers takes far longer than 100 ms, and existing workers remain free to pick up batch jobs ahead of the next urgent request."
         },
         {
           "kind": "wrong_option",
           "targetId": "route_unbounded_retry",
-          "text": "Retries add load to the saturated path and do not isolate the heavy workload."
+          "text": "The breaker reacts after the 100 ms budget is already missed, and jobs already running keep their workers for minutes."
         }
       ]
     },
@@ -1078,19 +1078,19 @@
         },
         {
           "optionId": "route_all_sync",
-          "text": "Run batch recomputation synchronously in the same request pool as urgent dispatch until each plan is finished."
+          "text": "Queue batch jobs durably at low priority and let shared workers take them when no dispatch request is waiting."
         },
         {
           "optionId": "route_all_async_same_pool",
-          "text": "Queue batch work durably but drain it through the same unreserved worker pool used by urgent requests."
+          "text": "Rate-limit batch submissions to a few per minute and run the accepted plans on the shared workers."
         },
         {
           "optionId": "route_priority_label",
-          "text": "Add a priority field to requests but provide no reserved capacity or bounded admission."
+          "text": "Autoscale one shared worker pool on queue depth, adding capacity as durable batch jobs pile up."
         },
         {
           "optionId": "route_unbounded_retry",
-          "text": "Retry each delayed urgent route at every timeout while batch saturation remains unchanged."
+          "text": "Pause batch intake with a circuit breaker once dispatch latency passes 100 ms, keeping a single worker pool."
         }
       ]
     },

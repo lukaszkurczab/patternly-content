@@ -13,22 +13,22 @@
         {
           "kind": "wrong_option",
           "targetId": "short_token_ttl",
-          "text": "A 30-minute residual lifetime means an old session remains usable after the endpoint reports success; expiry alone does not meet immediate revocation semantics."
+          "text": "Tokens issued earlier were signed with the old key. While that key stays trusted they keep verifying for up to 30 minutes after success."
         },
         {
           "kind": "wrong_option",
           "targetId": "refresh_only_revocation",
-          "text": "Blocking refresh prevents renewal but leaves already-issued access tokens usable until expiry."
+          "text": "Blocking refresh prevents renewal, but access tokens already issued remain usable for up to 30 minutes after success."
         },
         {
           "kind": "wrong_option",
           "targetId": "eventual_gateway_invalidation",
-          "text": "The queue write does not show that authorization checks enforce the revocation; a gateway that has not consumed the event still accepts the old session."
+          "text": "A broker acknowledgement shows the event is stored, not that authorization checks apply it; a gateway that has not consumed it still accepts the old token."
         },
         {
           "kind": "wrong_option",
           "targetId": "client_session_clear",
-          "text": "A client can be offline or malicious and cannot revoke a bearer credential at the server-side authorization boundary."
+          "text": "The confirmation covers one app instance. A copied access token still passes server checks, and an offline or malicious client may never confirm."
         }
       ]
     },
@@ -42,19 +42,19 @@
         },
         {
           "optionId": "short_token_ttl",
-          "text": "Stop issuing tokens and document the remaining 30-minute validity window for existing access tokens; let them expire naturally before treating all sessions as revoked."
+          "text": "Rotate the token signing key and publish the new public key, keeping the old key trusted until expiry."
         },
         {
           "optionId": "refresh_only_revocation",
-          "text": "Revoke refresh tokens and keep validating existing access tokens locally until they expire; force users to authenticate again only on their next refresh."
+          "text": "Revoke the user's refresh tokens and keep validating issued access tokens locally until they expire."
         },
         {
           "optionId": "eventual_gateway_invalidation",
-          "text": "Write a revocation event to a queue, return success immediately, and allow gateways to keep accepting old sessions until they consume it."
+          "text": "Publish a revocation event to a durable queue and return success once the broker acknowledges it."
         },
         {
           "optionId": "client_session_clear",
-          "text": "Return success after asking the client to clear its local session, while the server continues validating previously issued tokens."
+          "text": "Have the client app erase its stored tokens and return success once the app confirms the sign-out."
         }
       ]
     },
@@ -220,22 +220,22 @@
         {
           "kind": "wrong_option",
           "targetId": "idempotency_only",
-          "text": "Idempotency prevents replay of one intent; the two valid keys represent different intents, so it does not prevent their ranges from overlapping."
+          "text": "The two buyers send different keys, so both rows satisfy the constraint. It stops replays of one intent, not two intents claiming overlapping time."
         },
         {
           "kind": "wrong_option",
           "targetId": "read_then_insert",
-          "text": "Both requests can observe the same free state before either writes. Without an atomic check-and-reserve, both unconditional inserts can succeed."
+          "text": "Overlapping ranges can start at different times, for example 10:00-11:00 and 10:30-11:30, so both inserts satisfy this constraint."
         },
         {
           "kind": "wrong_option",
           "targetId": "per_instance_mutex",
-          "text": "Separate API instances have separate mutexes, so concurrent requests routed to different instances do not share the exclusion rule."
+          "text": "Separate API instances hold separate mutexes, so requests routed to different instances can both pass the check and insert."
         },
         {
           "kind": "wrong_option",
           "targetId": "compensate_after_confirmation",
-          "text": "A later cancellation cannot make the original double confirmation true; users may already have relied on both bookings."
+          "text": "Under READ COMMITTED both transactions can run the query before either insert is visible, so both find the range free and both commit."
         }
       ]
     },
@@ -249,19 +249,19 @@
         },
         {
           "optionId": "idempotency_only",
-          "text": "Deduplicate identical retries by key, but allow each distinct key to insert its own reservation after the availability read."
+          "text": "Put a unique constraint on the idempotency key, then insert the booking after the availability read."
         },
         {
           "optionId": "read_then_insert",
-          "text": "Read the available slots, confirm both requests saw the slot as free, then insert each booking without a conditional write or exclusion check."
+          "text": "Add a unique constraint on resource and start time, and report a violation as a booking conflict."
         },
         {
           "optionId": "per_instance_mutex",
-          "text": "Protect the booking check with an in-process mutex on each API instance, while allowing requests to reach different instances."
+          "text": "Guard the availability check and the insert with a per-resource mutex held in each API instance's memory."
         },
         {
           "optionId": "compensate_after_confirmation",
-          "text": "Confirm both bookings immediately and run a background conflict resolver that cancels one booking later."
+          "text": "Run the availability query and the insert together in one READ COMMITTED database transaction."
         }
       ]
     },
@@ -294,17 +294,17 @@
         {
           "kind": "wrong_option",
           "targetId": "unbounded_source_fallback",
-          "text": "A full source scan on every miss is unbounded and still gives the caller no way to assess the projection’s freshness."
+          "text": "The latest source sequence shows what has been committed, not what search has applied, so a miss looks the same whether the index is at 8360 or at 8400."
         },
         {
           "kind": "wrong_option",
           "targetId": "source_absence_from_lag",
-          "text": "A gap between source and index progress indicates work not yet applied, not deletion of authoritative data."
+          "text": "A refresh only makes already processed events searchable. The index can refresh after the write while still applied through 8360, and the miss would be read as absence."
         },
         {
           "kind": "wrong_option",
           "targetId": "ingest_watermark_only",
-          "text": "Receiving an event is not the same as applying it; the client needs the indexed/applied watermark to measure actual search freshness."
+          "text": "The indexer may have received 8400 while having applied only 8360, so reporting the record as absent would be false."
         }
       ]
     },
@@ -322,15 +322,15 @@
         },
         {
           "optionId": "unbounded_source_fallback",
-          "text": "On every index miss, scan the full source store synchronously and omit the index watermark from the response."
+          "text": "Include the source's latest commit sequence in each response, for the client to compare against the record's own sequence."
         },
         {
           "optionId": "source_absence_from_lag",
-          "text": "Treat the index watermark as the source of truth and mark every record after it as deleted until indexing catches up."
+          "text": "Attach the index's last refresh timestamp and let clients treat a miss as absence once it postdates the write."
         },
         {
           "optionId": "ingest_watermark_only",
-          "text": "Record the last source sequence received by the indexer, but do not report which sequence has actually been applied to searchable state."
+          "text": "Publish the highest source sequence the indexer has received, and report absence for misses at or below it."
         }
       ]
     },
@@ -909,22 +909,22 @@
         {
           "kind": "wrong_option",
           "targetId": "arrival_order",
-          "text": "Network arrival order can differ from carrier state order; revision 41 is older even though it arrived later."
+          "text": "A partition preserves the order in which events were appended. A delayed revision 41 appended after 42 is still delivered after it and overwrites newer state."
         },
         {
           "kind": "wrong_option",
           "targetId": "event_id_only",
-          "text": "A new event ID identifies a distinct event, but does not prove it is newer than the revision already stored."
+          "text": "Revision 41 carries a different event ID, so an ID check treats it as new and lets it replace revision 42."
         },
         {
           "kind": "wrong_option",
           "targetId": "timestamp_sort",
-          "text": "Receiver timestamps describe delivery time, not the carrier’s sequence of shipment changes."
+          "text": "The delayed handler reads the current row version, so its lock check passes. The lock detects concurrent writers, not that 41 is older than 42."
         },
         {
           "kind": "wrong_option",
           "targetId": "broker_order_only",
-          "text": "Broker ordering cannot establish source revision order across late retries or independent producers; the state owner must check the revision at commit."
+          "text": "Revision 42 was applied before 41 arrived, so sorting inside a later buffer window cannot stop 41 from overwriting it."
         }
       ]
     },
@@ -938,19 +938,19 @@
         },
         {
           "optionId": "arrival_order",
-          "text": "Apply every authenticated carrier update in arrival order, assuming the most recently received message represents the newest shipment state."
+          "text": "Partition updates by shipment ID and write each one as the consumer receives it."
         },
         {
           "optionId": "event_id_only",
-          "text": "Deduplicate repeated deliveries by event ID but accept any different event ID regardless of its shipment revision."
+          "text": "Record processed event IDs and apply each update whose ID has not been seen."
         },
         {
           "optionId": "timestamp_sort",
-          "text": "Use the receiver’s wall-clock arrival timestamp to order carrier state and overwrite the stored status with the latest arrival."
+          "text": "Use an optimistic lock on the row version read just before writing the update."
         },
         {
           "optionId": "broker_order_only",
-          "text": "Assume the message broker preserves ordering across all carrier producers and write each delivered update unconditionally."
+          "text": "Hold updates in a short reorder buffer and apply each batch sorted by revision."
         }
       ]
     },

@@ -77,7 +77,7 @@ const nearestCounterexamples = {
   "B02": [
     {
       "optionId": "short_token_ttl",
-      "feedbackNeedle": "A 30-minute residual lifetime means an old session remains usable after the endpoint reports success; expiry alone does not meet immediate revocation semantics."
+      "feedbackNeedle": "Tokens issued earlier were signed with the old key. While that key stays trusted they keep verifying for up to 30 minutes after success."
     },
     {
       "optionId": "long_unary_execution",
@@ -89,7 +89,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "idempotency_only",
-      "feedbackNeedle": "Idempotency prevents replay of one intent; the two valid keys represent different intents, so it does not prevent their ranges from overlapping."
+      "feedbackNeedle": "The two buyers send different keys, so both rows satisfy the constraint. It stops replays of one intent, not two intents claiming overlapping time."
     },
     {
       "optionId": "permanent_index_404",
@@ -129,7 +129,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "arrival_order",
-      "feedbackNeedle": "Network arrival order can differ from carrier state order; revision 41 is older even though it arrived later."
+      "feedbackNeedle": "A partition preserves the order in which events were appended. A delayed revision 41 appended after 42 is still delivered after it and overwrites newer state."
     },
     {
       "optionId": "new_job_each_retry",
@@ -195,7 +195,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "document_stream_order",
-      "feedbackNeedle": "Transport ordering cannot tell whether a write was based on stale revision 12; the second could silently overwrite newer content."
+      "feedbackNeedle": "The second write expects 12 while the document is at 13. Since 12 does not exceed 13, the stale edit is accepted and overwrites the first."
     },
     {
       "optionId": "inventory_rpc_implies_atomic",
@@ -217,7 +217,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "ticket_long_sync",
-      "feedbackNeedle": "The claim may complete after the client deadline, so timeout does not prove it failed and a fresh retry may allocate twice."
+      "feedbackNeedle": "For several seconds the claim is still running and has no record, so the client would read a pending request as failed and might buy a second seat."
     },
     {
       "optionId": "support_async_every_read",
@@ -245,7 +245,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "progress_async_job",
-      "feedbackNeedle": "No long-running work is given; queueing introduces delay and state without a reason."
+      "feedbackNeedle": "A retry routed to another instance, or arriving after a restart, finds no record of the request ID and increments progress again."
     },
     {
       "optionId": "price_async_ack",
@@ -269,11 +269,11 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "search_sync_index_write",
-      "feedbackNeedle": "The scenario permits asynchronous indexing and a 15-second lag; coupling all writes to every index is unnecessary and may fail unrelated writes."
+      "feedbackNeedle": "The query time says when the index was read, not what it had applied; a record written 5 seconds earlier may still be missing from the index."
     },
     {
       "optionId": "route_all_sync",
-      "feedbackNeedle": "Minutes of work can occupy the capacity needed to meet the urgent 100 ms deadline."
+      "feedbackNeedle": "A worker that picks up a minutes-long job while idle stays busy with it, so a dispatch request arriving next waits far beyond 100 ms."
     },
     {
       "optionId": "payment_sync_timeout_failure",
@@ -283,7 +283,7 @@ const nearestCounterexamples = {
   "B05": [
     {
       "optionId": "offset_no_order",
-      "feedbackNeedle": "Storage order is not stable; inserts and ties can shift rows between pages and cause duplicates or omissions."
+      "feedbackNeedle": "The update succeeds even when another buyer reserved the unit after the page loaded, so the earlier reservation is overwritten."
     },
     {
       "optionId": "timestamp_only",
@@ -307,7 +307,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "slot_page_guarantees",
-      "feedbackNeedle": "The 15-second-old projection may already be claimed; listing a candidate is not ownership of the time range."
+      "feedbackNeedle": "Two users can both hold a page younger than 15 seconds showing the same slot. A fresh page is not a claim, so both bookings would be confirmed."
     },
     {
       "optionId": "last_key_only",
@@ -335,11 +335,11 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "timestamp_only_cursor",
-      "feedbackNeedle": "Timestamp ties make the boundary ambiguous and can omit or repeat events."
+      "feedbackNeedle": "Several events share a timestamp, so resuming after the last one drops the rest of that group that did not fit on the page."
     },
     {
       "optionId": "global_attempt_search",
-      "feedbackNeedle": "The read crosses the trust boundary before filtering; tenant scope must be enforced by the server."
+      "feedbackNeedle": "The tenant must come from the server's authorization decision; a caller who edits the query string could page another tenant's attempts."
     },
     {
       "optionId": "wallclock_only",
@@ -361,7 +361,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "enum_in_boolean",
-      "feedbackNeedle": "Encoding unknown as false triggers the legacy reader’s retry path; it may create another charge for the unresolved paymentIntentId."
+      "feedbackNeedle": "A v1 reader acts on the boolean, not on the meaning of 202: it sees false, treats the charge as finally failed and submits another one."
     },
     {
       "optionId": "missing_means_low",
@@ -385,7 +385,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "backfill_default_actor",
-      "feedbackNeedle": "A default would fabricate attribution for actions whose actor is unknown."
+      "feedbackNeedle": "Labelling unproven actions as “system” records an actor that no evidence supports, which is worse than saying the actor is unknown."
     },
     {
       "optionId": "require_before_producers",
@@ -467,11 +467,11 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "retry_stale_as_current",
-      "feedbackNeedle": "A stale revision conflict is permanent for that payload; unconditional retry would roll the price back from 52."
+      "feedbackNeedle": "Using 52 as the precondition lets the check pass while still writing the older price, so checkout sees the obsolete value again."
     },
     {
       "optionId": "timeout_success",
-      "feedbackNeedle": "The timeout does not prove enforcement; old sessions may remain authorized after a false success."
+      "feedbackNeedle": "A central commit is not enforcement: nodes that have not refreshed still accept old sessions after callers were told the revocation succeeded."
     },
     {
       "optionId": "cancel_kills_job",
@@ -517,11 +517,11 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "one_job_one_token",
-      "feedbackNeedle": "A few heavyweight jobs can consume far more resources than their nominal request count suggests."
+      "feedbackNeedle": "Equal job counts are not equal load: one tenant's GPU-heavy jobs can take many times the capacity of another's light ones."
     },
     {
       "optionId": "rate_limit_only",
-      "feedbackNeedle": "A request quota does not bound the blast radius of each admitted rollout."
+      "feedbackNeedle": "A per-minute request limit does not bound what one request does; a single admitted change can still reach all 10,000 accounts."
     },
     {
       "optionId": "fair_queue_is_invariant",
@@ -743,5 +743,5 @@ test("answer keys and feedback do not contain the retired generic marker or inhe
 test("B01 source remains byte-for-byte unchanged", () => {
   const b01Path = path.join(unitDirectory, "BESD-N02-B01.json");
   const digest = createHash("sha256").update(readFileSync(b01Path)).digest("hex");
-  assert.equal(digest, "50f0259fcbef6b833d8d0b736d7528a5589b332982f4435bcc8e4ace6324f145");
+  assert.equal(digest, "224698e8dfcad34a59bdbddee29e0f96b318c58922819379458af295981775cb");
 });

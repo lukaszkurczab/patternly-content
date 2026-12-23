@@ -905,17 +905,17 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The expected revision is a precondition, not just request metadata. Atomic compare-and-swap at the write owner ensures at most one revision-12 update succeeds and makes the other conflict explicit.",
-      "details": "The RPC carries the client’s expected revision. The document owner checks that value and writes the new content plus next revision in one atomic operation. If a concurrent update has already advanced the revision, return a conflict so the client can reload or merge. A stream, ordered delivery, or an earlier read does not close the race between checking and committing.",
+      "details": "The RPC carries the client’s expected revision. The document owner checks that value and writes the new content plus next revision in one atomic operation. If a concurrent update has already advanced the revision, return a conflict so the client can reload or merge. Ordering or serializing the writes does not by itself compare revisions, and a revision read before the write can be stale by the time of commit.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "document_stream_order",
-          "text": "Transport ordering cannot tell whether a write was based on stale revision 12; the second could silently overwrite newer content."
+          "text": "The second write expects 12 while the document is at 13. Since 12 does not exceed 13, the stale edit is accepted and overwrites the first."
         },
         {
           "kind": "wrong_option",
           "targetId": "document_last_write_wins",
-          "text": "The requirement explicitly says the second stale edit must receive a conflict, not silently replace the first."
+          "text": "Queueing orders the two writes, but nothing compares expectedRevision=12 with the current revision, so the second is applied over the first with no conflict."
         },
         {
           "kind": "wrong_option",
@@ -925,7 +925,7 @@
         {
           "kind": "wrong_option",
           "targetId": "document_async_merge",
-          "text": "Returning success before conflict resolution misrepresents whether each requested revision was applied."
+          "text": "The two editors have different IDs, so both rows satisfy the constraint; the second write applies and no conflict is returned."
         }
       ]
     },
@@ -939,11 +939,11 @@
         },
         {
           "optionId": "document_stream_order",
-          "text": "Send both writes through an ordered stream and apply them in arrival order without checking expectedRevision."
+          "text": "Reject a write whose expectedRevision exceeds the current one; otherwise apply it and advance."
         },
         {
           "optionId": "document_last_write_wins",
-          "text": "Accept both unary writes unconditionally and let the last request received become the current document."
+          "text": "Serialize writes per document through one queue, applying each in turn and advancing the revision."
         },
         {
           "optionId": "document_read_then_write",
@@ -951,7 +951,7 @@
         },
         {
           "optionId": "document_async_merge",
-          "text": "Queue both edits for later merge and return success before deciding whether their expected revisions conflict."
+          "text": "Insert under a unique (document, expectedRevision, editorId) constraint, then advance the revision."
         }
       ]
     },

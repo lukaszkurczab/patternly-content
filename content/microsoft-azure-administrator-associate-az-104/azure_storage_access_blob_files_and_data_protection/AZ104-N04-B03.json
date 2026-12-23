@@ -80,7 +80,7 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "Ad hoc tokens can be ended only by key rotation, while policy-bound tokens can be ended per policy.",
+        "boundaryOrTradeoff": "An ad hoc service or account SAS can be revoked early only by rotating the signing key, while a policy-bound service SAS can be ended through its policy.",
         "errorCorrection": "An account SAS covers the whole Blob service and can be ended early only by rotating the signing key. An ad hoc service SAS carries its own settings, so ending it early means rotating the account key. A user delegation SAS is limited by its delegation key, which lives at most seven days, so it cannot cover two weeks.",
         "mechanismOrProperty": "A service SAS scopes account-key-signed access to one Storage service resource.",
         "scenarioApplication": "The team creates a read policy on the container, issues the partner a SAS that references it, and removes the policy if the engagement ends early.",
@@ -220,8 +220,8 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "A firewall rule filters every credential, while the signed range limits just this token.",
-        "errorCorrection": "A firewall rule affects every credential, not this token, and is not a signed restriction. SAS has no signed host or domain field; the signed IP range restricts the client address. CORS allowed origins control browser cross-origin calls, not which client addresses may use a token.",
+        "boundaryOrTradeoff": "The signed range limits this token alone, so other credentials on the account are unaffected.",
+        "errorCorrection": "Storage sees the request arrive from the public NAT address, so a range of private client addresses would not match it. SAS has no signed host or domain field; the signed IP range restricts the client address. A stored access policy holds start time, expiry and permissions; an address range is signed in the SAS itself.",
         "mechanismOrProperty": "The service rejects use from source addresses outside the signed range.",
         "scenarioApplication": "The administrator signs the token with the corporate proxy's public address as the allowed range, and downloads from elsewhere fail.",
         "transfer": "A client that moves between networks needs a wider range or none, since the range is fixed at signing.",
@@ -231,7 +231,7 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "A firewall rule affects every credential, not this token, and is not a signed restriction."
+          "text": "Storage sees the request arrive from the public NAT address, so a range of private client addresses would not match it."
         },
         {
           "kind": "wrong_option",
@@ -241,7 +241,7 @@
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "CORS allowed origins control browser cross-origin calls, not which client addresses may use a token."
+          "text": "A stored access policy holds start time, expiry and permissions; an address range is signed in the SAS itself."
         }
       ],
       "reason": "The signed IP range is part of the signature, so the service rejects the token from any source address outside it.",
@@ -251,7 +251,7 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Add the NAT address to the storage account firewall instead of the token."
+          "text": "Set the signed IP field to the private addresses of the client machines."
         },
         {
           "optionId": "B",
@@ -263,7 +263,7 @@
         },
         {
           "optionId": "D",
-          "text": "List the NAT address among the Blob service CORS allowed origins."
+          "text": "Add the public NAT address to a stored access policy that the SAS references."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -291,7 +291,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Convenience permissions such as list or write widen the token beyond the stated task.",
-        "errorCorrection": "Listing is not needed to download known blobs, so it widens the token. Resuming a download needs read only; write would let the client change blobs. Cleanup is not part of downloading, so delete exceeds the need.",
+        "errorCorrection": "An account SAS reaches blobs in every container, far beyond the blobs that the job downloads. List returns blob names and properties but does not let the job read blob content. Reader lets an identity view the account's configuration; it grants no read of blob data.",
         "mechanismOrProperty": "SAS permission letters directly expand the operations the bearer can perform.",
         "scenarioApplication": "The token carries read alone, so the job can fetch the blobs but cannot list, write or delete anything.",
         "transfer": "A job that must enumerate blobs first would need list on the container as well.",
@@ -301,17 +301,17 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Listing is not needed to download known blobs, so it widens the token."
+          "text": "An account SAS reaches blobs in every container, far beyond the blobs that the job downloads."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Resuming a download needs read only; write would let the client change blobs."
+          "text": "List returns blob names and properties but does not let the job read blob content."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Cleanup is not part of downloading, so delete exceeds the need."
+          "text": "Reader lets an identity view the account's configuration; it grants no read of blob data."
         }
       ],
       "reason": "Each SAS permission letter adds operations for the bearer, so a download needs only read.",
@@ -325,15 +325,15 @@
         },
         {
           "optionId": "B",
-          "text": "Grant read and list so the client can browse before downloading."
+          "text": "Sign an account SAS that grants reading of Blob data."
         },
         {
           "optionId": "C",
-          "text": "Add write permission as well so the client can resume interrupted downloads."
+          "text": "Grant the list permission on the container that holds the blobs."
         },
         {
           "optionId": "D",
-          "text": "Grant read plus delete so the client can clean up after itself."
+          "text": "Assign the Reader role on the storage account for the downloads."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -361,7 +361,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "The signature guards the token against edits, while the protocol field guards it in transit.",
-        "errorCorrection": "Allowing HTTP exposes the bearer token in plaintext, though the client supports HTTPS. A stored access policy holds start time, expiry and permissions; the protocol is signed in the SAS itself. If the signed protocol field is left out, both HTTPS and HTTP are permitted; it should be set explicitly to HTTPS.",
+        "errorCorrection": "The account setting can be turned off later, and the token would still permit HTTP; restrict the token itself to HTTPS. A stored access policy holds start time, expiry and permissions; the protocol is signed in the SAS itself. A signed encryption scope chooses the key that encrypts uploaded data at rest; it does not control the transport protocol.",
         "mechanismOrProperty": "A SAS in a URL is sensitive and should not be transmitted over plaintext HTTP.",
         "scenarioApplication": "The issuer signs the URL with the protocol restricted to HTTPS, so any request over HTTP is rejected.",
         "transfer": "The account's secure transfer setting adds the same protection for all credentials.",
@@ -371,7 +371,7 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "Allowing HTTP exposes the bearer token in plaintext, though the client supports HTTPS."
+          "text": "The account setting can be turned off later, and the token would still permit HTTP; restrict the token itself to HTTPS."
         },
         {
           "kind": "wrong_option",
@@ -381,7 +381,7 @@
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "If the signed protocol field is left out, both HTTPS and HTTP are permitted; it should be set explicitly to HTTPS."
+          "text": "A signed encryption scope chooses the key that encrypts uploaded data at rest; it does not control the transport protocol."
         }
       ],
       "reason": "The signed protocol field makes the service refuse plaintext requests, which protects a bearer URL from interception.",
@@ -391,7 +391,7 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Allow both HTTPS and HTTP in the signed protocol field."
+          "text": "Rely on secure transfer and sign https,http."
         },
         {
           "optionId": "B",
@@ -399,7 +399,7 @@
         },
         {
           "optionId": "C",
-          "text": "Leave the signed protocol field out of the SAS."
+          "text": "Add a signed encryption scope to require TLS."
         },
         {
           "optionId": "D",
@@ -572,7 +572,7 @@
       "details": {
         "boundaryOrTradeoff": "Account SAS describes a family of operations, and a service SAS describes one resource.",
         "errorCorrection": "A policy identifier is a service SAS field; an account SAS cannot reference a policy. A user delegation key belongs to a user delegation SAS, not to an account SAS. The signed resource names one blob or container in a service SAS; an account SAS lists services and resource types.",
-        "mechanismOrProperty": "An account SAS cannot use a stored access policy, because those apply only to service SAS. An account SAS is signed with the account key, not with a Microsoft Entra token. A user delegation SAS targets one resource in one service and is signed with a user delegation key.",
+        "mechanismOrProperty": "An account SAS carries signed services and signed resource types fields, which define the services and API levels the token covers.",
         "scenarioApplication": "For the Blob and File data, the token lists both services and the resource types required before it is signed with the key.",
         "transfer": "Leaving out a resource type makes operations on it fail with an authorization mismatch.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-sas-overview"
@@ -644,7 +644,7 @@
         "errorCorrection": "A user delegation SAS cannot outlive its delegation key, which is limited to seven days. The token lifetime does not limit the key, which can be requested for up to seven days. A delegation key expires at most seven days after it is requested, so there is a fixed limit.",
         "mechanismOrProperty": "A user delegation key can be requested for at most seven days, which caps the SAS lifetime.",
         "scenarioApplication": "A SAS for a long migration has to be reissued within seven days, with a fresh delegation key.",
-        "transfer": "Longer-lived access has to use a service SAS with a stored access policy, which can also be revoked.",
+        "transfer": "For access longer than seven days, sign with the account key instead; a service SAS with a stored access policy keeps that access revocable.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-sas-overview"
       },
       "messages": [
@@ -711,7 +711,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Reading the token fields tells what was requested, while a request shows what the service enforces.",
-        "errorCorrection": "A key-signed SAS does not depend on the issuer's role assignments, so they say nothing about the token. Editing any field breaks the signature, so the refusal says nothing about what the delivered token permits. Anonymous access concerns unauthenticated reads and is unrelated to what a SAS permits.",
+        "errorCorrection": "The sr field names the kind of resource, and c means a container; the permissions are carried in the sp field. Editing any field breaks the signature, so the refusal says nothing about what the delivered token permits. A successful read shows that reading works and says nothing about whether a write would be accepted.",
         "mechanismOrProperty": "Both positive and negative tests prove that the signed scope matches the requirement.",
         "scenarioApplication": "The issuer performs the intended read, tries a write and a delete, sees both refused, and delivers the URL.",
         "transfer": "The same positive and negative test should cover the signed IP range and the expiry.",
@@ -721,7 +721,7 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "A key-signed SAS does not depend on the issuer's role assignments, so they say nothing about the token."
+          "text": "The sr field names the kind of resource, and c means a container; the permissions are carried in the sp field."
         },
         {
           "kind": "wrong_option",
@@ -731,7 +731,7 @@
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Anonymous access concerns unauthenticated reads and is unrelated to what a SAS permits."
+          "text": "A successful read shows that reading works and says nothing about whether a write would be accepted."
         }
       ],
       "reason": "Only an actual request shows what the service accepts for the signed permissions, so the negative test proves the scope.",
@@ -741,7 +741,7 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Check that the account's role assignments exclude write for the issuer."
+          "text": "Confirm that the sr field in the URL is c, which marks a read scope."
         },
         {
           "optionId": "B",
@@ -753,7 +753,7 @@
         },
         {
           "optionId": "D",
-          "text": "Check that anonymous access is turned off on the account."
+          "text": "Read a blob with the SAS and take the success as proof of read scope."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1060,7 +1060,7 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "A SAS fails for a source address even when its signature is correct.",
+        "boundaryOrTradeoff": "A SAS with a valid signature still fails when the request comes from an address outside its signed IP range.",
         "errorCorrection": "Name resolution would fail every request, not cause a 403 limited to one branch. CORS rules list web origins for browser calls, not the network addresses that requests come from. SAS requests do not go through Entra sign-in, so Conditional Access does not apply.",
         "mechanismOrProperty": "The signed IP field is enforced independently of permissions and validity time.",
         "scenarioApplication": "The administrator adds the branch's public address to the signed range, or issues a separate token for the branch.",

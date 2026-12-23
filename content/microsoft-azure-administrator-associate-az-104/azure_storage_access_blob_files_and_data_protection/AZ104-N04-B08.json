@@ -123,7 +123,7 @@
         },
         {
           "optionId": "D",
-          "text": "Create an NFS share in a premium SSD account, restricted to the VNet with a private or service endpoint."
+          "text": "Create an NFS share in a premium SSD account with a private endpoint in the VNet."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -152,7 +152,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Snapshots serve item-level recovery, whereas sync and soft delete answer different failures.",
-        "errorCorrection": "A snapshot is read-only and cannot replace the live share. File Sync propagates the corrupted file to every endpoint. Soft delete recovers deleted shares and not earlier file content.",
+        "errorCorrection": "Going back to a snapshot as a whole would replace the other files changed since yesterday; in-place revert of a share is also only a limited preview. File Sync propagates the corrupted file to every endpoint. Soft delete recovers deleted shares and not earlier file content.",
         "mechanismOrProperty": "A share snapshot exposes read-only point-in-time files for item-level recovery.",
         "scenarioApplication": "The team opens yesterday's snapshot, copies the corrupted file into the live share and leaves the other changed files alone.",
         "transfer": "The restore previous versions feature of Windows can read the same snapshots.",
@@ -162,7 +162,7 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "A snapshot is read-only and cannot replace the live share."
+          "text": "Going back to a snapshot as a whole would replace the other files changed since yesterday; in-place revert of a share is also only a limited preview."
         },
         {
           "kind": "wrong_option",
@@ -432,8 +432,8 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Undelete reactivates a deleted share, and a share that still exists is recovered from its snapshot by copying.",
-        "errorCorrection": "Snapshots are read-only and cannot be promoted, so clients cannot be pointed at one as the live share. File Sync replicates between server endpoints and the share; it does not restore a share from one of its snapshots. The restore command undeletes a soft-deleted share; this share is not deleted and its snapshot content stays where it is.",
-        "mechanismOrProperty": "A share snapshot is read-only and is not promoted in place; whole-share recovery is a copy operation into a writable destination.",
+        "errorCorrection": "A mounted snapshot is read-only, so users cannot continue their work on it. Point-in-time restore applies to block blobs and does not restore Azure file shares. The restore command undeletes a soft-deleted share; this share is not deleted and its snapshot content stays where it is.",
+        "mechanismOrProperty": "A share snapshot is read-only; whole-share recovery is a copy operation into a writable destination, and in-place revert is only a limited preview.",
         "scenarioApplication": "The team copies the tree from the snapshot back to the live share or to a new share and switches clients after validation.",
         "transfer": "Azure Backup can automate the same copy-back for a protected share.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/files/storage-snapshots-files"
@@ -442,12 +442,12 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "Snapshots are read-only and cannot be promoted, so clients cannot be pointed at one as the live share."
+          "text": "A mounted snapshot is read-only, so users cannot continue their work on it."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "File Sync replicates between server endpoints and the share; it does not restore a share from one of its snapshots."
+          "text": "Point-in-time restore applies to block blobs and does not restore Azure file shares."
         },
         {
           "kind": "wrong_option",
@@ -455,18 +455,18 @@
           "text": "The restore command undeletes a soft-deleted share; this share is not deleted and its snapshot content stays where it is."
         }
       ],
-      "reason": "A snapshot is read-only and is never promoted, so recovery copies its content into a writable destination.",
+      "reason": "A snapshot is read-only, so the usual whole-share recovery copies its content into a writable destination.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Promote the snapshot in place as the live share."
+          "text": "Remount the clients on the snapshot URI and continue working there."
         },
         {
           "optionId": "B",
-          "text": "Resync the snapshot onto the share with Azure File Sync."
+          "text": "Run a point-in-time restore on the account to the snapshot's time."
         },
         {
           "optionId": "C",
@@ -851,8 +851,8 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "Creation and update are different commands, and file service properties belong to the account.",
-        "errorCorrection": "That is a data-plane command with no protocol parameter, so the share gets the default SMB protocol instead of an explicit one. The update command changes an existing share, for example its quota; it does not create a share. File service properties set account-wide options such as SMB versions or multichannel; they create no share and take no quota.",
+        "boundaryOrTradeoff": "A share is created by its own command, while file service properties belong to the account.",
+        "errorCorrection": "A snapshot is a read-only copy of a share that already exists; it creates no new share and takes no protocol or capacity. This creates an account that can hold premium shares, but the share with its protocol and capacity is a separate resource. File service properties set account-wide options such as SMB versions or multichannel; they create no share and take no quota.",
         "mechanismOrProperty": "The resource-manager share command expresses protocol and provisioned configuration at creation.",
         "scenarioApplication": "The pipeline runs share-rm create with the account, the share name, the NFS or SMB protocol and the provisioned quota.",
         "transfer": "The same command with update changes the quota later.",
@@ -862,12 +862,12 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "That is a data-plane command with no protocol parameter, so the share gets the default SMB protocol instead of an explicit one."
+          "text": "A snapshot is a read-only copy of a share that already exists; it creates no new share and takes no protocol or capacity."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "The update command changes an existing share, for example its quota; it does not create a share."
+          "text": "This creates an account that can hold premium shares, but the share with its protocol and capacity is a separate resource."
         },
         {
           "kind": "wrong_option",
@@ -875,7 +875,7 @@
           "text": "File service properties set account-wide options such as SMB versions or multichannel; they create no share and take no quota."
         }
       ],
-      "reason": "The resource-manager share command carries the protocol and quota as creation parameters, which the data-plane command does not.",
+      "reason": "The resource-manager share command creates the share with its protocol and provisioned capacity set in one operation.",
       "type": "choice_single"
     },
     "interaction": {
@@ -886,11 +886,11 @@
         },
         {
           "optionId": "B",
-          "text": "Use az storage share create with the account key and its default protocol."
+          "text": "Take a snapshot with az storage share-rm snapshot, naming the account and share."
         },
         {
           "optionId": "C",
-          "text": "Update the existing share with az storage share-rm update and a new quota."
+          "text": "Create a FileStorage account with az storage account create and a premium SKU."
         },
         {
           "optionId": "D",

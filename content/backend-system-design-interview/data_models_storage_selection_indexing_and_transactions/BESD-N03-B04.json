@@ -28,7 +28,7 @@
         {
           "kind": "wrong_option",
           "targetId": "two_single_indexes",
-          "text": "This needs two additional indexes; only one fits the stated maintenance budget, while the pair can be searched with one composite key."
+          "text": "Separate indexes need two additions and a merge of their matches, while only one new index fits the stated budget."
         }
       ],
       "reason": "The paired equality lookup returns 0.02% of rows while account_id alone matches about 12%. A composite index can target the measured predicate; the separate worker pool still owns provider isolation.",
@@ -38,7 +38,7 @@
       "options": [
         {
           "optionId": "composite_lookup",
-          "text": "Evaluate (account_id, channel) against the measured lookup and write budget."
+          "text": "Use one composite B-tree on (account_id, channel) for this lookup."
         },
         {
           "optionId": "account_only",
@@ -46,7 +46,7 @@
         },
         {
           "optionId": "channel_only",
-          "text": "Use one B-tree on channel and filter account_id after reading its entries."
+          "text": "Use a B-tree on channel and filter account_id after reading its entries."
         },
         {
           "optionId": "account_enabled",
@@ -62,7 +62,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Notification-preferences data is stored in one authoritative database. A notification gateway must resolve delivery settings. The query is: `SELECT enabled FROM preferences WHERE account_id = ? AND channel = ?`. EXPLAIN shows repeated sequential scans returning about 0.02% of rows at peak send volume; account_id alone matches about 12%. Separate domain controls remain in place: Provider latency is already bounded by a separate worker pool. Preferences are read in the send path millions of times daily but change only occasionally; every added index is maintained on those preference writes. The additional storage/maintenance budget permits one new index. Channel alone matches 18% of rows; no covering-index benefit has been measured. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "Notification-preferences data is stored in one authoritative database. A notification gateway must resolve delivery settings. The query is: `SELECT enabled FROM preferences WHERE account_id = ? AND channel = ?`. EXPLAIN shows repeated sequential scans returning about 0.02% of rows at peak send volume; account_id alone matches about 12%. Provider latency is already bounded by a separate worker pool. Preferences are read in the send path millions of times daily but change only occasionally; every added index is maintained on those preference writes. The additional storage/maintenance budget permits one new index. Channel alone matches 18% of rows; no covering-index benefit has been measured. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
     "questionId": "besd-n03-b04-i019",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",
@@ -86,7 +86,7 @@
     "difficulty": "foundational",
     "feedback": {
       "details": {
-        "errorCorrection": "With equality on tenant_id first and occurred_at descending next, the database seeks to the tenant, reads its events newest first within the time range and stops after 100, so no sort is needed. The price is index storage and upkeep on appends and retention deletes, which the tested candidate keeps within the append budget."
+        "errorCorrection": "With equality on tenant_id first and occurred_at descending next, the database seeks to the tenant, reads its events newest first within the time range and stops after 100, so no sort is needed. The price is index storage and upkeep on appends and retention deletes."
       },
       "messages": [
         {
@@ -107,7 +107,7 @@
         {
           "kind": "wrong_option",
           "targetId": "bitmap_tenant_time",
-          "text": "The measured bitmap plan still sorts all qualifying audit entries. A tenant/time key can deliver the first 100 in order."
+          "text": "A bitmap combination loses index order, so all matching audit entries must still be sorted before the first 100 are returned."
         }
       ],
       "reason": "The measured query filters by tenant, applies a time range, and sorts recent rows. A matching composite key can avoid broad scanning and an extra sort while leaving retention and attribution controls intact.",
@@ -141,7 +141,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Audit-ledger data is stored in one authoritative database. A compliance reader must retrieve one tenant’s recent audit events. The query is: `SELECT event_id, occurred_at FROM audit_events WHERE tenant_id = ? AND occurred_at >= ? ORDER BY occurred_at DESC LIMIT 100`. EXPLAIN shows a tenant-and-time range scan spilling to a sort; tenant plus time narrows to under 0.1% of retained rows. Separate domain controls remain in place: Audit attribution and retention are enforced by the write and retention controls. The ledger appends tens of thousands of events per minute and rarely updates them; retention deletes still touch any matching index. A bitmap candidate still spills a sort; the recent global time window contains mostly other tenants. A representative tenant/time ordered candidate removes that sort within the append budget. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "Audit-ledger data is stored in one authoritative database. A compliance reader must retrieve one tenant’s recent audit events. The query is: `SELECT event_id, occurred_at FROM audit_events WHERE tenant_id = ? AND occurred_at >= ? ORDER BY occurred_at DESC LIMIT 100`. EXPLAIN shows the matching rows being collected and then sorted, with the sort spilling to disk; tenant plus time narrows to under 0.1% of retained rows. Audit attribution and retention are enforced by the write and retention controls. The ledger appends tens of thousands of events per minute and rarely updates them; retention deletes still touch any matching index. Across all tenants, the recent time window contains mostly other tenants' events. The fix must fit within the append budget. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
     "questionId": "besd-n03-b04-i020",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",
@@ -260,7 +260,7 @@
         {
           "kind": "wrong_option",
           "targetId": "split_lookup",
-          "text": "This duplicates maintained access paths for a point lookup already served by one selective composite key."
+          "text": "Separate single-column indexes duplicate maintained access paths for a point lookup already served by one composite key."
         },
         {
           "kind": "wrong_option",
@@ -299,7 +299,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Document-jobs data is stored in one authoritative database. A document processing API must find the result of a submitted job. The query is: `SELECT status FROM jobs WHERE tenant_id = ? AND request_key = ?`. EXPLAIN reports a selective lookup, but a unique constraint already creates the needed (tenant_id, request_key) access path. Separately, the DB boundary guarantees this: The unique request key prevents duplicate job records; a provider idempotency key plus reconciliation handles billable external effects. Database uniqueness alone does not guarantee exactly-once provider work. Jobs transition several times after creation; the existing unique key is maintained on insert and protects request identity. Request keys are tenant-local. The existing lookup meets the read target with no heap-read bottleneck; status changes are frequent. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "Document-jobs data is stored in one authoritative database. A document processing API must find the result of a submitted job. The query is: `SELECT status FROM jobs WHERE tenant_id = ? AND request_key = ?`. A unique constraint on (tenant_id, request_key) stops duplicate job records, and a provider idempotency key plus reconciliation handles billable external effects. Database uniqueness alone does not guarantee exactly-once provider work. Jobs transition several times after creation; the existing unique key is maintained on insert and protects request identity. Request keys are tenant-local. The existing lookup meets the read target with no heap-read bottleneck; status changes are frequent. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
     "questionId": "besd-n03-b04-i022",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",
@@ -323,13 +323,13 @@
     "difficulty": "intermediate",
     "feedback": {
       "details": {
-        "errorCorrection": "This is the access pattern already scanning sold rows. It does not remove the 97% sold population from the availability walk. Seat numbers repeat across events; this orders global availability rather than bounding the scan to the requested event."
+        "errorCorrection": "A full index keeps sold tickets in the walk, so most entries read for the event are still discarded. Seat numbers repeat across events; this orders global availability rather than bounding the scan to the requested event."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "all_event_seats",
-          "text": "This is the access pattern already scanning sold rows. It does not remove the 97% sold population from the availability walk."
+          "text": "A full index keeps sold tickets in the walk, so most entries read for the event are still discarded."
         },
         {
           "kind": "wrong_option",
@@ -344,7 +344,7 @@
         {
           "kind": "wrong_option",
           "targetId": "section_only_available",
-          "text": "Many seats share each section. The measured remaining within-section sort misses the read target; the full ordering key avoids it."
+          "text": "Many seats share each section, so the available seats in a section still have to be sorted by seat before the first 50 are known."
         }
       ],
       "reason": "The query repeatedly reads only the small available subset for one event. A partial access path can avoid walking sold rows, while atomic seat claiming remains separate.",
@@ -354,23 +354,23 @@
       "options": [
         {
           "optionId": "partial_available",
-          "text": "Evaluate (event_id, section, seat) WHERE state = 'available' within the transition-write budget."
+          "text": "Use a partial index on (event_id, section, seat) WHERE state = 'available'."
         },
         {
           "optionId": "all_event_seats",
-          "text": "Use (event_id, section, seat) over every ticket and filter state during the walk."
+          "text": "Index (event_id, section, seat) over all tickets and filter on state."
         },
         {
           "optionId": "global_available",
-          "text": "Use (section, seat) WHERE state = 'available' and filter the event afterward."
+          "text": "Use (section, seat) WHERE state = 'available', filtering event later."
         },
         {
           "optionId": "seat_before_section",
-          "text": "Use (event_id, seat, section) WHERE state = 'available'."
+          "text": "Use a partial index on (event_id, seat, section) WHERE state = 'available'."
         },
         {
           "optionId": "section_only_available",
-          "text": "Use (event_id, section) WHERE state = 'available' and fetch seat values afterward."
+          "text": "Use (event_id, section) WHERE state = 'available' and sort by seat."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -378,7 +378,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Ticket-allocation data is stored in one authoritative database. An event platform must list available tickets for one event. The query is: `SELECT ticket_id FROM tickets WHERE event_id = ? AND state = 'available' ORDER BY section, seat LIMIT 50`. EXPLAIN shows a selective event filter but scans many sold rows before finding 50 available tickets; only 3% are available. Separate domain controls remain in place: Seat allocation is serialized by a transaction and unique seat claim. Ticket state changes rapidly during a sale, so a partial index would add membership work as seats are claimed and released. Seat numbers repeat across events. The section-only partial candidate still misses the latency target while sorting seats; the full section/seat ordering candidate meets it within the transition-write budget. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "Ticket-allocation data is stored in one authoritative database. An event platform must list available tickets for one event. The query is: `SELECT ticket_id FROM tickets WHERE event_id = ? AND state = 'available' ORDER BY section, seat LIMIT 50`. EXPLAIN shows a selective event filter but scans many sold rows before finding 50 available tickets; only 3% are available. Seat allocation is serialized by a transaction and unique seat claim. Ticket state changes rapidly during a sale as seats are claimed and released, so index upkeep matters. Seat numbers repeat across events. The listing must meet its latency target and stay within the write budget for state changes. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
     "questionId": "besd-n03-b04-i023",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",
@@ -402,19 +402,19 @@
     "difficulty": "advanced",
     "feedback": {
       "details": {
-        "errorCorrection": "The benchmark of this full index still walks many closed cases before finding 50 open ones. The partial predicate removes that measured work. Other tenants dominate the global open-case stream. This retains a large cross-tenant candidate scan even though authorization remains server-side.",
-        "scenarioApplication": "The measured query is tenant-scoped, ordered, and restricted to a stable subset. The partial index may avoid scanning closed cases, while authorization remains explicit."
+        "errorCorrection": "An index over all of a tenant's cases still walks closed ones before finding 50 open cases. Ordering open cases across all tenants passes over other tenants' rows. A partial index led by tenant_id and ordered by update time avoids both.",
+        "scenarioApplication": "The query is tenant-scoped, ordered and restricted to the small open subset. The partial index avoids scanning closed cases, while authorization remains explicit."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "full_tenant_time",
-          "text": "The benchmark of this full index still walks many closed cases before finding 50 open ones. The partial predicate removes that measured work."
+          "text": "An index over all of a tenant's cases still walks many closed ones before it finds 50 open ones, which was measured to miss the target."
         },
         {
           "kind": "wrong_option",
           "targetId": "global_open_time",
-          "text": "Other tenants dominate the global open-case stream. This retains a large cross-tenant candidate scan even though authorization remains server-side."
+          "text": "Ordering open cases across all tenants makes the query pass over other tenants' cases until it finds 50 for this tenant."
         },
         {
           "kind": "wrong_option",
@@ -424,7 +424,7 @@
         {
           "kind": "wrong_option",
           "targetId": "tenant_status_only",
-          "text": "This narrows the predicate but still sorts the large open-case set before returning the first 50."
+          "text": "Filtering on status narrows the rows, but the open cases must still be sorted before the first 50 are returned."
         }
       ],
       "reason": "The measured query is tenant-scoped, ordered, and restricted to the small open subset. The partial index may avoid scanning closed cases, while authorization remains explicit.",
@@ -434,7 +434,7 @@
       "options": [
         {
           "optionId": "open_case_partial",
-          "text": "Evaluate a partial index on (tenant_id, updated_at DESC) WHERE status = 'open'."
+          "text": "Use a partial index on (tenant_id, updated_at DESC) WHERE status = 'open'."
         },
         {
           "optionId": "full_tenant_time",
@@ -458,7 +458,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Support-cases data is stored in one authoritative database. A support agent must search one tenant’s open cases by update time. The query is: `SELECT case_id, updated_at FROM cases WHERE tenant_id = ? AND status = 'open' ORDER BY updated_at DESC LIMIT 50`. EXPLAIN shows a large tenant-scoped scan and sort; open cases are 8% of rows and the query is frequent. Separate domain controls remain in place: Authorization checks still enforce tenant ownership before returning case data. Cases change status throughout the day; each open/closed transition changes membership in a partial index. Representative full tenant/time and bitmap candidates still miss the read target while walking closed cases or sorting. The scoped open-row ordered candidate meets it within the status-update budget. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "Support-cases data is stored in one authoritative database. A support agent must search one tenant’s open cases by update time. The query is: `SELECT case_id, updated_at FROM cases WHERE tenant_id = ? AND status = 'open' ORDER BY updated_at DESC LIMIT 50`. EXPLAIN shows a large tenant-scoped scan and sort; open cases are 8% of rows and the query is frequent. Authorization checks still enforce tenant ownership before returning case data. Cases change status throughout the day; index upkeep on each open/closed transition matters. An index ordering all of a tenant's cases by update time was tested and still missed the read target. The fix must stay within the status-update write budget. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
     "questionId": "besd-n03-b04-i024",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",
@@ -482,38 +482,38 @@
     "difficulty": "intermediate",
     "feedback": {
       "details": {
-        "errorCorrection": "When one collection covers 72% of the table, an index can skip little work: the database still visits most rows and pays for the index as well, while a sequential scan reads pages in order. The benchmarked candidates confirm this, so the sound choice is to add nothing and measure again if the data or workload changes."
+        "errorCorrection": "When one collection covers 72% of the table, an index can skip little work: the database still visits most rows and pays for the index as well, while a sequential scan reads pages in order. The sound choice is to add nothing and measure again if the data or workload changes."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "force_collection_btree",
-          "text": "The representative scan returns 72% of rows; the measured index/heap traversal costs more than the sequential plan."
+          "text": "The query returns 72% of the rows, so fetching them through an index costs extra index reads and random page visits."
         },
         {
           "kind": "wrong_option",
           "targetId": "force_bitmap",
-          "text": "The benchmarks already include bitmap access and it did not beat the sequential scan on this broad result, so forcing it adds an index with no read gain."
+          "text": "A bitmap scan still has to read most table pages for a result this broad, so the new index brings no read gain."
         },
         {
           "kind": "wrong_option",
           "targetId": "cover_payload",
-          "text": "The tested covering variant has no read-time benefit under current heap visibility and costs more storage. Revisit it if the workload or visibility changes."
+          "text": "A covering index would copy much of the catalog, adding storage and upkeep for a page that already meets its read target."
         },
         {
           "kind": "wrong_option",
           "targetId": "hash_collection",
-          "text": "Hash equality still retrieves most table rows here; it does not remove the measured heap work of this broad query."
+          "text": "A hash index finds the collection's rows but still fetches most of the table, so the heap work stays."
         }
       ],
-      "reason": "The query returns most rows, and the measured sequential plan is cheaper. A read-performance question can correctly retain a scan; catalog freshness remains controlled by versioned publication.",
+      "reason": "The query returns most of the table, so an index can skip little work. A scan that already meets the target is a valid choice; catalog freshness is handled by the publish process.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "keep_broad_scan",
-          "text": "Retain the measured sequential scan; revisit when selectivity or the read/write mix changes."
+          "text": "Keep the sequential scan; revisit when selectivity or the read/write mix changes."
         },
         {
           "optionId": "force_collection_btree",
@@ -525,7 +525,7 @@
         },
         {
           "optionId": "cover_payload",
-          "text": "Add (collection_id) INCLUDE (asset_id, title, duration) and force index-only reads."
+          "text": "Add (collection_id) INCLUDE (asset_id, title, duration) and force covered reads."
         },
         {
           "optionId": "hash_collection",
@@ -537,7 +537,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Media-catalog data is stored in one authoritative database. A catalog API must serve all metadata for a popular collection. The query is: `SELECT asset_id, title, duration FROM assets WHERE collection_id = ?`. EXPLAIN shows the predicate matches 72% of the table and the sequential scan is faster than random heap fetches. Separate domain controls remain in place: Metadata freshness is bounded by a versioned catalog publish process. Metadata writes are rare, but this collection query returns most rows; any covering index would duplicate much of the catalog. Representative benchmarks include ordinary index, bitmap, hash, and covering candidates; none is faster than the sequential scan under current heap visibility and payload size. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "Media-catalog data is stored in one authoritative database. A catalog API serves all metadata for a popular collection with `SELECT asset_id, title, duration FROM assets WHERE collection_id = ?`. EXPLAIN shows a sequential scan, and the predicate matches 72% of the table. Metadata freshness is bounded by a versioned publish process. Metadata writes are rare, the page meets its read target, and any covering index would duplicate much of the catalog. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
     "questionId": "besd-n03-b04-i025",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",
@@ -561,13 +561,13 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "details": {
-        "errorCorrection": "This traverses pending commands for every device. The endpoint needs a selective per-device prefix before time ordering. The measured scan already passes many completed commands. Keeping them in this read path retains that bottleneck."
+        "errorCorrection": "An index led by time walks pending commands of all devices before it finds those of the requested one. The measured scan already passes many completed commands. Keeping them in this read path retains that bottleneck."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "global_pending_time",
-          "text": "This traverses pending commands for every device. The endpoint needs a selective per-device prefix before time ordering."
+          "text": "An index led by time walks pending commands of all devices before it finds those of the requested one."
         },
         {
           "kind": "wrong_option",
@@ -592,7 +592,7 @@
       "options": [
         {
           "optionId": "pending_device",
-          "text": "Evaluate a partial index on (device_id, created_at) WHERE state = 'pending'."
+          "text": "Use a partial index on (device_id, created_at) WHERE state = 'pending'."
         },
         {
           "optionId": "global_pending_time",
@@ -604,11 +604,11 @@
         },
         {
           "optionId": "pending_device_id",
-          "text": "Use (device_id, command_id) WHERE state = 'pending'."
+          "text": "Use (device_id, command_id) as a partial index WHERE state = 'pending'."
         },
         {
           "optionId": "pending_time_device",
-          "text": "Use (created_at, device_id) WHERE state = 'pending'."
+          "text": "Use (created_at, device_id) as a partial index WHERE state = 'pending'."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -616,7 +616,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Device-commands data is stored in one authoritative database. A device command service must find pending commands for one device. The query is: `SELECT command_id, created_at FROM commands WHERE device_id = ? AND state = 'pending' ORDER BY created_at LIMIT 20`. EXPLAIN shows a selective device filter followed by many completed rows scanned; pending commands are below 1%. Separate domain controls remain in place: Command ID deduplication and safe device execution are enforced by the command ledger and receiver contract. Commands frequently move from pending to completed, making partial-index membership churn significant during delivery. The measured full device/time index walks completed history; the pending-only device/time candidate meets the read target and remains within the state-transition write budget. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "Device-commands data is stored in one authoritative database. A device command service must find pending commands for one device. The query is: `SELECT command_id, created_at FROM commands WHERE device_id = ? AND state = 'pending' ORDER BY created_at LIMIT 20`. EXPLAIN shows a selective device filter followed by many completed rows scanned; pending commands are below 1%. Command ID deduplication and safe device execution are enforced by the command ledger and receiver contract. Commands frequently move from pending to completed, so index upkeep during delivery matters. An index over all of a device's commands by creation time was tested and walks too much completed history. The fix must stay within the state-transition write budget. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
     "questionId": "besd-n03-b04-i026",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",
@@ -695,7 +695,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Partner-webhooks data is stored in one authoritative database. An integration operator must claim oldest unsent events for delivery. The query is: `SELECT event_id FROM outbox WHERE delivered_at IS NULL ORDER BY created_at LIMIT 100`. EXPLAIN shows a growing scan through delivered rows; unsent rows are a small fraction and claims use row locking. Separately, the DB boundary guarantees this: Event creation and business updates commit atomically in the outbox transaction; consumer idempotency and reconciliation handle duplicate external delivery effects. Each successful delivery changes delivered_at, so the unsent partial index is updated on every completed publish. Both first attempts and unsent retries must remain eligible; the attempts column records retry count. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "Partner-webhooks data is stored in one authoritative database. An integration operator must claim oldest unsent events for delivery. The query is: `SELECT event_id FROM outbox WHERE delivered_at IS NULL ORDER BY created_at LIMIT 100`. EXPLAIN shows a growing scan through delivered rows; unsent rows are a small fraction and claims use row locking. Event creation and business updates commit atomically in the outbox transaction; consumer idempotency and reconciliation handle duplicate external delivery effects. Each successful delivery changes delivered_at, so index upkeep on completed publishes matters. Both first attempts and unsent retries must remain eligible; the attempts column records retry count. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
     "questionId": "besd-n03-b04-i027",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",
@@ -725,7 +725,7 @@
         {
           "kind": "wrong_option",
           "targetId": "document_only",
-          "text": "This retains the long history sort instead of using index order to stop after the newest revision."
+          "text": "Sorting the history on each read keeps the long scan instead of using index order to stop at the newest revision."
         },
         {
           "kind": "wrong_option",
@@ -774,7 +774,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Collaborative-documents data is stored in one authoritative database. A workspace editor must load the latest revision for one document. The query is: `SELECT body, revision FROM revisions WHERE document_id = ? ORDER BY revision DESC LIMIT 1`. EXPLAIN scans and sorts a long per-document history; document_id is selective and latest-revision reads dominate. Separate domain controls remain in place: Conflict resolution compares and commits revision ancestry at the write boundary. Revisions are append-only at high volume; the candidate index receives every revision insert. Revision numbers are document-local and authoritative; created_at does not resolve revision order after replay. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "Collaborative-documents data is stored in one authoritative database. A workspace editor must load the latest revision for one document. The query is: `SELECT body, revision FROM revisions WHERE document_id = ? ORDER BY revision DESC LIMIT 1`. EXPLAIN scans and sorts a long per-document history; document_id is selective and latest-revision reads dominate. Conflict resolution compares and commits revision ancestry at the write boundary. Revisions are append-only at high volume; each index on this table is updated on every revision insert. Revision numbers are document-local and authoritative; created_at does not resolve revision order after replay. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
     "questionId": "besd-n03-b04-i028",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",
@@ -798,7 +798,7 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "details": {
-        "errorCorrection": "The existing key already returns one row within target. A second identical path adds maintenance without reducing the measured work. The lookup already meets target without a heap bottleneck; including the frequently changed quantity adds index writes to each reservation."
+        "errorCorrection": "The existing key already returns one row within target, so a second identical path adds maintenance without benefit. Including the frequently changed quantity adds index writes to each reservation."
       },
       "messages": [
         {
@@ -809,12 +809,12 @@
         {
           "kind": "wrong_option",
           "targetId": "cover_quantity",
-          "text": "The lookup already meets target without a heap bottleneck; including the frequently changed quantity adds index writes to each reservation."
+          "text": "The lookup is already within target, and including the frequently changed quantity adds index upkeep to each reservation."
         },
         {
           "kind": "wrong_option",
           "targetId": "warehouse_only",
-          "text": "This expands a one-row unique lookup into a warehouse inventory scan while also losing the composite identity enforcement if replaced."
+          "text": "Leading with the warehouse turns a one-row lookup into a warehouse inventory scan and drops the unique pair."
         },
         {
           "kind": "wrong_option",
@@ -853,7 +853,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Inventory-reservations data is stored in one authoritative database. An inventory API must show remaining stock for a product. The query is: `SELECT available_qty FROM inventory WHERE warehouse_id = ? AND product_id = ?`. EXPLAIN shows a unique-key lookup already uses the primary/unique index and returns one row. Separate domain controls remain in place: Reservation commits atomically against the authoritative quantity and rejects oversell. Reservation writes are frequent, and the existing unique key is already maintained on each inventory-row insert. This exact-key lookup already meets the read target and has no heap-read bottleneck; quantity is updated on every reservation. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "Inventory-reservations data is stored in one authoritative database. An inventory API must show remaining stock for a product. The query is: `SELECT available_qty FROM inventory WHERE warehouse_id = ? AND product_id = ?`. EXPLAIN shows an index scan on the unique key (warehouse_id, product_id) returning one row. Reservation commits atomically against the authoritative quantity and rejects oversell. Reservation writes are frequent, and the existing unique key is already maintained on each inventory-row insert. The read is well within its latency target, and quantity is updated on every reservation. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
     "questionId": "besd-n03-b04-i029",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",
@@ -972,7 +972,7 @@
         {
           "kind": "wrong_option",
           "targetId": "boolean_unique",
-          "text": "This allows only one inactive version per SKU, while multiple inactive price revisions must be retained."
+          "text": "A unique key with the active flag allows one inactive version per SKU, while several must be retained."
         },
         {
           "kind": "wrong_option",
@@ -1011,7 +1011,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Merchant-prices data is stored in one authoritative database. A checkout service must read the active price for one merchant and SKU. The query is: `SELECT amount, version FROM prices WHERE merchant_id = ? AND sku = ? AND active = true`. EXPLAIN uses the existing unique partial key for one active row; adding another index would duplicate the measured access path. Separate domain controls remain in place: Price version checks prevent checkout from accepting an older update. Price changes are infrequent, but activating a new version changes membership in the active-row unique index. Multiple inactive historical versions per merchant/SKU are required, and SKU identifiers can repeat across merchants. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "Merchant-prices data is stored in one authoritative database. A checkout service must read the active price for one merchant and SKU. The query is: `SELECT amount, version FROM prices WHERE merchant_id = ? AND sku = ? AND active = true`. Only one price per merchant and SKU may be active, which the schema enforces with a partial unique index. The query is in a frequent checkout path and its latency is within target. Price version checks prevent checkout from accepting an older update. Price changes are infrequent, but activating a new version changes membership in the active-row unique index. Multiple inactive historical versions per merchant/SKU are required, and SKU identifiers can repeat across merchants. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
     "questionId": "besd-n03-b04-i031",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",
@@ -1035,7 +1035,7 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "details": {
-        "errorCorrection": "Large service accounts have many live sessions; the selective issue-time cutoff still requires a large per-user scan. This walks the issue-time range for other users. The user prefix is needed to bound candidates for this request."
+        "errorCorrection": "Large service accounts have many live sessions; the selective issue-time cutoff still requires a large per-user scan. An index led by issue time walks other users' sessions, so the query needs the user as the leading column."
       },
       "messages": [
         {
@@ -1046,12 +1046,12 @@
         {
           "kind": "wrong_option",
           "targetId": "live_global_time",
-          "text": "This walks the issue-time range for other users. The user prefix is needed to bound candidates for this request."
+          "text": "An index led by issue time walks other users' sessions, so the query needs the user as the leading column."
         },
         {
           "kind": "wrong_option",
           "targetId": "all_user_time",
-          "text": "The measured scan is dominated by revoked history. The live-row predicate removes that work without replacing revocation checks."
+          "text": "An index over all sessions also walks the revoked ones in the requested time range, which was measured to dominate the read."
         },
         {
           "kind": "wrong_option",
@@ -1066,7 +1066,7 @@
       "options": [
         {
           "optionId": "live_session_partial",
-          "text": "Evaluate a partial index on (user_id, issued_at) WHERE revoked_at IS NULL."
+          "text": "Use a partial index on (user_id, issued_at) WHERE revoked_at IS NULL."
         },
         {
           "optionId": "live_user_only",
@@ -1082,7 +1082,7 @@
         },
         {
           "optionId": "user_live_session_id",
-          "text": "Use (user_id, session_id) WHERE revoked_at IS NULL."
+          "text": "Use (user_id, session_id) as a partial index WHERE revoked_at IS NULL."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1090,7 +1090,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Identity-sessions data is stored in one authoritative database. An account service must look up sessions issued after a user credential change. The query is: `SELECT session_id FROM sessions WHERE user_id = ? AND issued_at >= ? AND revoked_at IS NULL`. EXPLAIN shows many expired/revoked rows scanned; live sessions are a small subset for each user. Separate domain controls remain in place: Revocation is checked at authentication and credential-version boundaries. Revocation is less frequent than session reads; revoking a session changes membership in a live-session partial index. Some service accounts retain over 100,000 live sessions; the issue-time cutoff selects under 0.5% of them. The user/time partial candidate meets the measured read target within the revocation-write budget. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "Identity-sessions data is stored in one authoritative database. An account service must look up sessions issued after a user credential change. The query is: `SELECT session_id FROM sessions WHERE user_id = ? AND issued_at >= ? AND revoked_at IS NULL`. EXPLAIN shows many expired/revoked rows scanned; live sessions are a small subset for each user. Revocation is checked at authentication and credential-version boundaries. Revocation is less frequent than session reads; index upkeep on revocation matters. Some service accounts retain over 100,000 live sessions; the issue-time cutoff selects under 0.5% of them. An index on user and issue time across all sessions was tested and still reads mostly revoked rows. The fix must stay within the revocation-write budget. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
     "questionId": "besd-n03-b04-i032",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",
@@ -1130,7 +1130,7 @@
         {
           "kind": "wrong_option",
           "targetId": "tenant_created_only",
-          "text": "This finds the tenant's queued jobs but orders them by age alone, so all of them must be read and sorted by priority before LIMIT 50 applies."
+          "text": "Ordering by age alone finds the tenant's queued jobs, but all must be sorted by priority before LIMIT 50 applies."
         },
         {
           "kind": "wrong_option",
@@ -1138,7 +1138,7 @@
           "text": "The query needs oldest-created first within equal priority. Reversing the whole scan also reverses priority, so this mixed ordering is not equivalent."
         }
       ],
-      "reason": "The scheduler reads a small tenant-scoped queued subset in priority order. The partial ordered index is a measured candidate; durable lease state remains the correctness mechanism.",
+      "reason": "The scheduler reads a small tenant-scoped queued subset in priority order. A partial index in that order serves it; durable lease state remains the correctness mechanism.",
       "type": "choice_single"
     },
     "interaction": {
@@ -1169,7 +1169,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Video-transcoding data is stored in one authoritative database. A workflow scheduler must find queued renditions for a tenant and priority. The query is: `SELECT job_id FROM renditions WHERE tenant_id = ? AND state = 'queued' ORDER BY priority DESC, created_at LIMIT 50`. EXPLAIN shows a tenant-scoped scan of mostly finished jobs before sorting a small queued subset. Separate domain controls remain in place: Worker leases and retry state are recorded transactionally by the job system. Queue claims and state transitions are frequent; every transition into or out of queued state changes partial-index membership. Other tenants dominate global queued work. A tenant/priority/creation ordered partial candidate meets the read target within the measured queue-transition budget. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "Video-transcoding data is stored in one authoritative database. A workflow scheduler must find queued renditions for a tenant and priority. The query is: `SELECT job_id FROM renditions WHERE tenant_id = ? AND state = 'queued' ORDER BY priority DESC, created_at LIMIT 50`. EXPLAIN shows a tenant-scoped scan of mostly finished jobs before sorting a small queued subset. Worker leases and retry state are recorded transactionally by the job system. Queue claims and state transitions are frequent; index upkeep on those transitions matters. Other tenants dominate global queued work. The fix must stay within the measured queue-transition write budget. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
     "questionId": "besd-n03-b04-i033",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",
@@ -1193,7 +1193,7 @@
     "difficulty": "advanced_transfer",
     "feedback": {
       "details": {
-        "errorCorrection": "The table is small, reads are occasional and the current plans already meet the read target. The tested covering and partial indexes showed no gain that repays their upkeep on writes, so keeping the plan and measuring again when cohorts or read load grow is the proportionate choice."
+        "errorCorrection": "The table is small, reads are occasional and the current plans already meet the read target. A new index would add upkeep on writes for little gain, so keeping the plan and measuring again when cohorts or read load grow is the proportionate choice."
       },
       "messages": [
         {
@@ -1204,12 +1204,12 @@
         {
           "kind": "wrong_option",
           "targetId": "cohort_covering",
-          "text": "A covering index could pay off at a much higher read volume, but the current plans meet the target and the tested candidate did not earn back its maintenance cost."
+          "text": "A covering index could pay off at a much higher read volume, but the current plans meet the target and it adds upkeep to every write."
         },
         {
           "kind": "wrong_option",
           "targetId": "enabled_partial",
-          "text": "The enabled subset is still broad and reads are occasional. The tested partial index showed no benefit that justifies maintaining it under the current writes."
+          "text": "The enabled subset is still broad and reads are occasional, so a partial index saves little and has to be maintained on writes."
         },
         {
           "kind": "wrong_option",
@@ -1248,7 +1248,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Feature-rollouts data is stored in one authoritative database. A release operator must list enabled flags for one cohort. The query is: `SELECT flag_id FROM assignments WHERE cohort_id = ? AND enabled = true`. EXPLAIN shows an index scan but touches a broad share of assignments; the table is small and writes dominate reads. Separate domain controls remain in place: Rollout reversibility is implemented by versioned flag state and a separate compatibility policy. The assignment table is small, reads are occasional, and flag changes are infrequent; writes currently dominate this query. Representative current index and sequential plans both meet the read target. New covering and partial candidates show no benefit that offsets their measured maintenance under the present read/write mix. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "Feature-rollouts data is stored in one authoritative database. A release operator must list enabled flags for one cohort. The query is: `SELECT flag_id FROM assignments WHERE cohort_id = ? AND enabled = true`. EXPLAIN shows an index scan but touches a broad share of assignments; the table is small and writes dominate reads. Rollout reversibility is implemented by versioned flag state and a separate compatibility policy. The assignment table is small, reads are occasional, and flag changes are infrequent; writes currently dominate this query. Representative current index and sequential plans both meet the read target. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
     "questionId": "besd-n03-b04-i034",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",
@@ -1272,23 +1272,23 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "details": {
-        "errorCorrection": "Different start times can overlap. This key neither captures the measured range predicate nor replaces the separate atomic exclusion rule. The measured end-time plan walks many other resources. The successful candidate narrows both resource and time-window work."
+        "errorCorrection": "Different start times can overlap, so a unique start key is not an overlap guard. An end-time or resource-only index examines far more rows than a search bounded by both resource and time."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "unique_start_guard",
-          "text": "Different start times can overlap. This key neither captures the measured range predicate nor replaces the separate atomic exclusion rule."
+          "text": "Bookings with different start times can still overlap, so this key does not serve the range search well or replace the exclusion rule."
         },
         {
           "kind": "wrong_option",
           "targetId": "global_end",
-          "text": "The measured end-time plan walks many other resources. The successful candidate narrows both resource and time-window work."
+          "text": "An end-time index walks bookings of many other resources before it can filter down to the one that was asked for."
         },
         {
           "kind": "wrong_option",
           "targetId": "resource_only",
-          "text": "The fixture examines thousands of old intervals through that path. The range-aware candidate meets the read target with bounded additional write cost."
+          "text": "A resource-only index leaves the whole long booking history of that resource to be tested against the date range."
         },
         {
           "kind": "wrong_option",
@@ -1296,14 +1296,14 @@
           "text": "An availability projection may be stale under competing confirmations. Keep the authoritative atomic guard and evaluate the measured database read path."
         }
       ],
-      "reason": "The measured availability query can justify a selective resource/time access path. The transactional overlap guard remains the booking correctness mechanism.",
+      "reason": "The query filters by resource and overlapping time, so a range-aware index on both serves it. The transactional overlap rule remains the booking correctness mechanism.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "availability_access",
-          "text": "Choose the measured resource/time-range path; keep atomic overlap enforcement separate."
+          "text": "Use a resource/time-range index and keep the existing overlap rule as the guard."
         },
         {
           "optionId": "unique_start_guard",
@@ -1311,11 +1311,11 @@
         },
         {
           "optionId": "global_end",
-          "text": "Use ends_at alone for the availability search and filter resource_id afterward."
+          "text": "Use an ends_at index for the availability search and filter resource_id afterward."
         },
         {
           "optionId": "resource_only",
-          "text": "Use resource_id alone and test every historical interval for that resource."
+          "text": "Use a resource_id index and test all historical intervals for that resource."
         },
         {
           "optionId": "cached_confirmation",
@@ -1327,7 +1327,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Appointment-booking data is stored in one authoritative database. A scheduling service must find available intervals for one resource and date range. The query is: `SELECT starts_at, ends_at FROM bookings WHERE resource_id = ? AND starts_at < ? AND ends_at > ?`. EXPLAIN shows a selective resource/time-window scan; candidate availability reads are frequent. Separate domain controls remain in place: The database already atomically rejects overlapping confirmed bookings for the same resource. Booking inserts and cancellations are frequent, so each candidate lookup index also adds work to the confirmation write path. A representative resource/time-range candidate examines 12 intervals and meets the read target within the confirmation-write budget; resource-only and global-end candidates examine thousands. This is read-path evidence, not a replacement for confirmation exclusion. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "Appointment-booking data is stored in one authoritative database. A scheduling service must find available intervals for one resource and date range. The query is: `SELECT starts_at, ends_at FROM bookings WHERE resource_id = ? AND starts_at < ? AND ends_at > ?`. Availability reads are frequent, and each resource has a long booking history. The database already atomically rejects overlapping confirmed bookings for the same resource. Booking inserts and cancellations are frequent, so each candidate lookup index also adds work to the confirmation write path. The read must meet its latency target within the confirmation-write budget. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
     "questionId": "besd-n03-b04-i035",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",
@@ -1408,7 +1408,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Search-indexing data is stored in one authoritative database. A discovery service must fetch changed canonical records after a committed change sequence. The query is: `SELECT record_id, version FROM records WHERE account_id = ? AND changed_seq > ? ORDER BY changed_seq LIMIT 200`. EXPLAIN shows a selective account/sequence range and stable repeated scans; writes are moderate and the index is lag-monitored. Separate domain controls remain in place: Source-of-truth updates and index watermark are maintained by the separate indexing pipeline. Canonical records update at a moderate rate; each indexed change updates the account/sequence watermark access path. The changefeed assigns a monotonically increasing committed changed_seq and independently persists replay/cursor state. This query selects a bounded ordered batch for one account; the database index is not the durable cursor. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "A discovery service fetches changed records for search indexing with `SELECT record_id, version FROM records WHERE account_id = ? AND changed_seq > ? ORDER BY changed_seq LIMIT 200`. The changed_seq value is assigned at commit and only increases. Records change at a moderate rate, the same batches are read repeatedly, and EXPLAIN shows far more rows examined than returned. The indexer must be able to restart and continue where it stopped. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
     "questionId": "besd-n03-b04-i036",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",

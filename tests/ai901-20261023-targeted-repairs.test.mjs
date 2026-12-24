@@ -161,13 +161,12 @@ test("P02: seven Q001 scenarios, accepted decisions and explanations agree witho
     const question = bank.byId.get(`AI901-N01-${unit}-Q001`);
     assert.ok(question, unit);
     assert.equal(question.prompt, prompt);
-    assert.equal(question.constraints.length, 1);
+    assert.equal(question.constraints, undefined);
     assert.equal(question.answer.optionId, "a");
     assert.equal(question.interaction.options.find(({ optionId }) => optionId === "a").text, optionText);
     assert.equal(question.feedback.reason, reason);
     assert.equal(validateQuestion(question).valid, true);
-    assert.doesNotMatch(JSON.stringify({ prompt: question.prompt, constraints: question.constraints, optionText, reason }), /auditable by a reviewer/i);
-    assert.doesNotMatch(JSON.stringify(question.constraints), /Primary mental unit|Choose one answer/i);
+    assert.doesNotMatch(JSON.stringify({ prompt: question.prompt, optionText, reason }), /auditable by a reviewer/i);
   }
   // 2026-12-05 (round 3): the stem no longer hands over the answer (which candidate is cheapest); it keeps the cost objective.
   assert.match(bank.byId.get("AI901-N01-B10-Q101").prompt, /must minimize resource cost/i);

@@ -76,7 +76,7 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The four-minute computation cannot fit the one-second request budget, and the period cutoff must remain pinned. A durable job ID separates quick acceptance from artifact completion and gives retries a stable target.",
-      "details": "The unary submission records one export intent, its period cutoff, and the rules revision, then returns an exportId. Workers can recover that job; clients poll its status without holding a connection for four minutes. When complete, a unary artifact read returns the immutable output for that ID. A restarted request must resolve to the same pinned export rather than recalculating against newer payroll data. A cache or a thread in the API process cannot stand in for the job record, because either can be lost while the export is still owed.",
+      "details": "The submission records one export intent, its period cutoff, and the rules revision, then returns an exportId. Workers can recover that job; clients poll its status without holding a connection for four minutes. When complete, reading the artifact returns the immutable output for that ID. A restarted request must resolve to the same pinned export rather than recalculating against newer payroll data. A cache or a thread in the API process cannot stand in for the job record, because either can be lost while the export is still owed.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -351,7 +351,7 @@
     "difficulty": "advanced",
     "feedback": {
       "type": "choice_single",
-      "reason": "The endpoint’s success meaning is a durable, attributed append. A unary call naturally returns that commit result for one small event; streaming is an optional bulk interaction, not a durability guarantee.",
+      "reason": "The endpoint’s success meaning is a durable, attributed append. An ordinary request and response returns that commit result for one small event; streaming is an optional bulk interaction, not a durability guarantee.",
       "details": "Authenticate the principal at the append boundary, bind that identity and event ID into the record, and wait for durable commit before returning success. If persistence is unavailable, return a failure/pending result that does not claim the append is complete. A stream can transport many events efficiently, but the same durable acknowledgment rule applies to each item. For this single-record path, a long-lived stream adds state without improving the required contract.",
       "messages": [
         {
@@ -419,7 +419,7 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "The workload is discrete unary webhook delivery plus on-demand reads, not a continuous consumer feed. Revision comparison at the receiver’s state write is the ordering guarantee; stream choice cannot supply it.",
+      "reason": "The workload is separate webhook deliveries plus on-demand reads, not a continuous consumer feed. Revision comparison at the receiver’s state write is the ordering guarantee; stream choice cannot supply it.",
       "details": "For each update, compare its source-defined revision with the shipment’s current revision in the same conditional write that changes status. Accept a greater revision, no-op a duplicate event, and reject or quarantine a lower revision. The dashboard reads the current projection when requested. Transport ordering, delivery timestamps and buffering windows do not replace that check: the authoritative writer must still enforce revision monotonicity.",
       "messages": [
         {
@@ -488,7 +488,7 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "Unary acceptance fits a short request while work continues beyond it. A stable operation ID and durable status separate accepted work from completion; deduplication at the billable owner prevents a lost response from becoming a second charge.",
+      "reason": "A short request can accept the work, which then continues after the response. A stable operation ID and durable status separate accepted work from completion; deduplication at the billable owner prevents a lost response from becoming a second charge.",
       "details": "Bind the client intent ID to the extraction parameters and persist the job before returning its jobId. Reuse that identity on retry, and reject parameter changes under the same key. The worker can update status independently; GET reports it without starting work. Carry the same identity to the provider or billable side-effect owner and reconcile an unknown result before a retry. A stream may later carry progress, but it is not the durable operation record.",
       "messages": [
         {
@@ -559,7 +559,7 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The short caller budget and multi-second allocation require a durable asynchronous operation. Stable intent identity and status preserve the outcome across a lost response; the seat claim remains the condition for confirmation.",
-      "details": "A unary accept call should persist the allocation request and return an operation ID within the caller’s budget. Repeating the same intent finds that record rather than creating another allocation. A read-only status call reports pending, confirmed, failed, or unknown/reconciling. Only after the authoritative inventory owner commits the seat may the state become confirmed. The intent record must exist before the work starts and live in shared durable storage.",
+      "details": "The accept call should persist the allocation request and return an operation ID within the caller’s budget. Repeating the same intent finds that record rather than creating another allocation. A read-only status call reports pending, confirmed, failed, or unknown/reconciling. Only after the authoritative inventory owner commits the seat may the state become confirmed. The intent record must exist before the work starts and live in shared durable storage.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -628,7 +628,7 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "The result is a bounded interactive read and authorization must precede data access. A typed unary page with tenant-bound cursor expresses the workload while enforcing scope at the server-side owner.",
+      "reason": "The result is a bounded interactive read and authorization must precede data access. A single page with a tenant-bound cursor fits that, and the server enforces the scope on every page.",
       "details": "Derive the tenant scope from the authenticated identity and authorize access to the requested case before querying its history. Return at most 25 messages in deterministic order and bind any continuation cursor to the tenant, case, and query parameters. A token check, a tenant filter or a signed link does not replace that membership check, and a cached page must not be served before it.",
       "messages": [
         {
@@ -697,7 +697,7 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "type": "choice_single",
-      "reason": "The operation is a single lookup with bounded staleness, not an ingestion request. Unary result semantics need to separate source absence, projection lag, and dependency unavailability.",
+      "reason": "The operation is a single lookup with bounded staleness, not an ingestion request. The response needs to separate source absence, projection lag, and dependency unavailability.",
       "details": "Return the asset value with an as-of timestamp or age so the caller can evaluate the 20-second bound. Confirm source absence before returning 404; if the projection is behind, surface stale/not-yet-indexed, and if the source/projection cannot answer within policy, return unavailable. GET remains read-only. A validator such as an ETag or a row’s modification time describes the value, not how far the projection is behind, so freshness needs the projection’s own watermark.",
       "messages": [
         {

@@ -18,22 +18,22 @@
         {
           "kind": "wrong_option",
           "targetId": "sync_fanout",
-          "text": "The commit and the search write can fail separately, so a crash between them loses the update, and inline retries tie request completion to search availability."
+          "text": "The commit and the search write can fail separately, so a crash between them loses the update. Inline retries tie requests to search availability, and an error rate does not say how far the index is behind."
         },
         {
           "kind": "wrong_option",
           "targetId": "search_owns_fields",
-          "text": "Search is a derived read model; reconciliation from two writable owners creates competing versions instead of preserving one canonical record."
+          "text": "Search is a derived read model. Letting it own editable fields creates two writers with competing versions, so it is no longer clear which store holds the authoritative fact."
         },
         {
           "kind": "wrong_option",
           "targetId": "cache_on_miss",
-          "text": "This is a reasonable cache behavior, but it does not explain or repair a stale search projection; source versions and a replayable projection stream are the relevant controls."
+          "text": "Timestamp polling can skip rows that commit late with an earlier updated_at and does not see hard deletes, and the time since the last poll does not show which changes reached search."
         },
         {
           "kind": "wrong_option",
           "targetId": "nightly_rebuild",
-          "text": "A periodic rebuild may repair drift, but it does not provide timely incremental updates or an auditable position for replaying changes."
+          "text": "A periodic rebuild may repair drift, but documents stay stale between runs and there is no auditable position from which to replay changes."
         }
       ],
       "reason": "The outbox makes source change and projection work discoverable across crashes; versioned idempotent application and a watermark make lag measurable while preserving an authoritative source.",
@@ -47,19 +47,19 @@
         },
         {
           "optionId": "sync_fanout",
-          "text": "Commit canonical data, then synchronously update search in the request path and retry projection failures inline."
+          "text": "Commit the canonical record, then write the search document synchronously in the request path, retry failed writes inline, and treat the indexing error rate as index lag."
         },
         {
           "optionId": "search_owns_fields",
-          "text": "Store editable business fields in search and periodically reconcile them back to the database."
+          "text": "Let search own the fields that editors change on its documents, reconcile them back to the database on a timer, and track the oldest unreconciled edit as index lag."
         },
         {
           "optionId": "cache_on_miss",
-          "text": "Treat a cache miss as a trigger to query the source and repopulate the cache."
+          "text": "Poll the database for rows whose updated_at is newer than the previous run, overwrite their search documents, and use the time since the last poll as the lag figure."
         },
         {
           "optionId": "nightly_rebuild",
-          "text": "Rebuild the search index from current database rows on a schedule after drift is detected."
+          "text": "Rebuild the search index from current database rows on a nightly schedule, swap the new index in when it is complete, and show the age of the last rebuild as the lag."
         }
       ],
       "scoringMethod": "exact_selected_set",

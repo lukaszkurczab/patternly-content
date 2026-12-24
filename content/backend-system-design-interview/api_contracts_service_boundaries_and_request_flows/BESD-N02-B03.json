@@ -76,22 +76,22 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The four-minute computation cannot fit the one-second request budget, and the period cutoff must remain pinned. A durable job ID separates quick acceptance from artifact completion and gives retries a stable target.",
-      "details": "The unary submission records one export intent, its period cutoff, and the rules revision, then returns an exportId. Workers can recover that job; clients poll its status without holding a connection for four minutes. When complete, a unary artifact read returns the immutable output for that ID. A restarted request must resolve to the same pinned export rather than recalculating against newer payroll data. Streaming bytes is useful only if resumable stream semantics are the actual product contract; they are not needed here.",
+      "details": "The unary submission records one export intent, its period cutoff, and the rules revision, then returns an exportId. Workers can recover that job; clients poll its status without holding a connection for four minutes. When complete, a unary artifact read returns the immutable output for that ID. A restarted request must resolve to the same pinned export rather than recalculating against newer payroll data. A cache or a thread in the API process cannot stand in for the job record, because either can be lost while the export is still owed.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "payroll_long_unary",
-          "text": "The execution time exceeds the caller deadline; losing the response leaves the client unsure whether an export exists."
+          "text": "A thread in the API process dies with a restart or deploy, leaving an ID whose export never finishes and that nothing recovers."
         },
         {
           "kind": "wrong_option",
           "targetId": "payroll_stream_generated_bytes",
-          "text": "A stream interruption provides no stable artifact boundary, and recalculation from latest data can change bytes for the same requested period."
+          "text": "A cache is not a durable record: repeated calls can start several renders, and an evicted file may not come out the same again."
         },
         {
           "kind": "wrong_option",
           "targetId": "payroll_ack_no_job_id",
-          "text": "Without a durable operation identity, a retry cannot find the original work or distinguish it from a second export."
+          "text": "A retry after a lost response arrives at another time, so it starts a second export instead of finding the first, and the two files can differ."
         },
         {
           "kind": "wrong_option",
@@ -110,15 +110,15 @@
         },
         {
           "optionId": "payroll_long_unary",
-          "text": "Run the entire four-minute export in the submission RPC and require the caller to keep its one-second request open."
+          "text": "Return an export ID at once, and render in a background thread of the API process that took it."
         },
         {
           "optionId": "payroll_stream_generated_bytes",
-          "text": "Stream rows as they are computed and let a reconnecting client resume by asking the server to recalculate from the latest payroll state."
+          "text": "Render on the first call into a cache keyed by the cutoff, and have the client call again later."
         },
         {
           "optionId": "payroll_ack_no_job_id",
-          "text": "Return a generic accepted response but do not persist an addressable export ID or status."
+          "text": "Persist a new export job for each submission, keyed by its arrival time, and let the client poll it."
         },
         {
           "optionId": "payroll_status_starts_export",
@@ -357,22 +357,22 @@
         {
           "kind": "wrong_option",
           "targetId": "audit_stream_early_ack",
-          "text": "Receipt on a stream is not the durable append the response promises; a failure before commit would lose an acknowledged record."
+          "text": "A queued event is not yet in the ledger, so success would claim an append that may still fail or be delayed."
         },
         {
           "kind": "wrong_option",
           "targetId": "audit_unary_shared_identity",
-          "text": "The endpoint authenticates a caller, so replacing that identity with a shared account or unverified field loses provenance."
+          "text": "A value in the body is a claim by the caller, not the authenticated principal, so a record can name the wrong administrator."
         },
         {
           "kind": "wrong_option",
           "targetId": "audit_async_ack",
-          "text": "The user explicitly expects success to mean durable append; an async queue would require a pending result instead."
+          "text": "With asynchronous commit the reply can go out before the data is on disk, and a crash then loses an acknowledged record."
         },
         {
           "kind": "wrong_option",
           "targetId": "audit_stream_required",
-          "text": "The scenario is an individual bounded append and has no sustained batch or feed requirement."
+          "text": "A validated event has not been stored, so a crash before the append loses a record the caller was told exists, and single events do not need a stream."
         }
       ]
     },
@@ -386,19 +386,19 @@
         },
         {
           "optionId": "audit_stream_early_ack",
-          "text": "Accept an open stream and acknowledge each event as soon as it is received, before durable storage commits."
+          "text": "Return success once the event is on a durable queue from which a worker appends it."
         },
         {
           "optionId": "audit_unary_shared_identity",
-          "text": "Use unary append but store every event under one service principal, trusting an optional actor field supplied by the caller."
+          "text": "Return success after the commit, taking the actor from an ID field in the request body."
         },
         {
           "optionId": "audit_async_ack",
-          "text": "Queue each event for later persistence and return success immediately, without distinguishing accepted from committed."
+          "text": "Insert with asynchronous commit and return success, leaving the disk flush to the database."
         },
         {
           "optionId": "audit_stream_required",
-          "text": "Require every caller to maintain a long-lived stream even for a single small record."
+          "text": "Keep a session stream open, and reply to each event on it once the server has validated it."
         }
       ]
     },
@@ -766,22 +766,22 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The device can be offline much longer than a request. Durable acceptance and a stable command identity survive disconnects, while device-side replay protection establishes whether the physical action ran.",
-      "details": "Persist the command and its parameters before returning an accepted/pending response. Keep the same command ID through every delivery attempt and reconnect; the device or effect owner records that identity and does not repeat an already-applied unsafe action. Status reports accepted, delivered, executed, failed, or unknown as facts become available. A stream may carry the command when connected, but it is only a delivery channel and cannot prove execution.",
+      "details": "Persist the command and its parameters before returning an accepted/pending response. Keep the same command ID through every delivery attempt and reconnect; the device or effect owner records that identity and does not repeat an already-applied unsafe action. Status reports accepted, delivered, executed, failed, or unknown as facts become available. Receipt by the device shows that the command was delivered, not that it was executed.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "iot_stream_is_delivery",
-          "text": "The device may be offline for hours, and transport delivery is not evidence of actuation or durable acceptance."
+          "text": "Receipt shows that the message arrived, not that the physical action happened; execution has to be reported by the device that performs it."
         },
         {
           "kind": "wrong_option",
           "targetId": "iot_retry_new_id",
-          "text": "Each new identity authorizes another physical action, so reconnect retries can repeat the unsafe effect."
+          "text": "Redelivery happens on reconnect, after the command has left the queue, so the device itself has to recognise an ID it has already applied."
         },
         {
           "kind": "wrong_option",
           "targetId": "iot_ack_execution",
-          "text": "Queue acceptance is not device execution; it must remain pending until the actuation owner reports completion."
+          "text": "Silence from an offline device is an unknown outcome, not a failure; a caller told it failed may send the action again and repeat it."
         },
         {
           "kind": "wrong_option",
@@ -800,15 +800,15 @@
         },
         {
           "optionId": "iot_stream_is_delivery",
-          "text": "Keep a stream open to the device and treat successful message send as proof the physical command executed."
+          "text": "Store the command, return its ID, and mark it executed once the device acknowledges receipt."
         },
         {
           "optionId": "iot_retry_new_id",
-          "text": "Issue a new command ID each time the device reconnects and replay the requested action until a response arrives."
+          "text": "Queue the command under its ID, and drop duplicate queue entries before each send to the device."
         },
         {
           "optionId": "iot_ack_execution",
-          "text": "Return completed to the caller as soon as the control service accepts the command into a queue."
+          "text": "Save the command, return its ID, and report it failed if no result arrives within a timeout."
         },
         {
           "optionId": "iot_get_resends",

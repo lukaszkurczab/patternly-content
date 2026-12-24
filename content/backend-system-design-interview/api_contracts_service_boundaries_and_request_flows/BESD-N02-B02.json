@@ -77,22 +77,22 @@
     "feedback": {
       "type": "choice_single",
       "reason": "Acceptance and completion are separate states. A stable operation identity and durable job record make the acknowledgement recoverable; the worker lease recovers execution, and a read-only job resource reports progress without creating another job.",
-      "details": "The HTTP response should acknowledge only a durable job record, typically with an operation ID and Location for a status resource. Persist the client intent and job state before returning 202; use the same client idempotency identity to resolve a lost response to the same job, and reject reuse with different parameters. A worker lease lets another worker resume after a crash. The request ACK does not claim the rendition is complete. GET reads the recorded job state and never schedules work. A long unary request can time out while processing continues, while an in-memory queue loses acknowledged work on process death.",
+      "details": "The HTTP response should acknowledge only a durable job record, typically with an operation ID and Location for a status resource. Persist the client intent and job state before returning 202; use the same client idempotency identity to resolve a lost response to the same job, and reject reuse with different parameters. A worker lease lets another worker resume after a crash. The request ACK does not claim the rendition is complete. GET reads the recorded job state and never schedules work. A record saved after the reply can be lost, and a claim with no expiry leaves a crashed worker’s job stuck.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "long_unary_execution",
-          "text": "The 20-minute operation exceeds the caller’s 200 ms budget; a timed-out request does not reveal whether the original work continues, and a fresh submission can duplicate it."
+          "text": "A retry after a lost response would create a second job and transcode the video twice; the same client request has to resolve to the same job ID."
         },
         {
           "kind": "wrong_option",
           "targetId": "ack_before_persist",
-          "text": "A crash between the early response and durable persistence loses work that the service already claimed to accept."
+          "text": "If the worker crashes between the 202 and its save, the service has promised work that nothing records."
         },
         {
           "kind": "wrong_option",
           "targetId": "volatile_queue_ack",
-          "text": "A process-local queue cannot recover an acknowledged job after that process disappears; polling cannot reconstruct missing durable intent."
+          "text": "A crashed worker keeps the assignment, so the job stays stuck; a claim needs a lease that expires and lets another worker take over."
         },
         {
           "kind": "wrong_option",
@@ -107,19 +107,19 @@
       "options": [
         {
           "optionId": "durable_job_resource",
-          "text": "Create a durable job ID at acceptance and expose status and result through that resource."
+          "text": "Create a durable job record and ID at acceptance, and expose status and result through that job resource."
         },
         {
           "optionId": "long_unary_execution",
-          "text": "Hold the request open through all rendition work; if its 200 ms caller deadline expires, ask the caller to submit a new job with a fresh request identity."
+          "text": "Persist the job and reply 202 with its ID, issuing a new job and ID when the caller sends the same request again."
         },
         {
           "optionId": "ack_before_persist",
-          "text": "Return 202 when a process-local worker receives the request, then persist job state after the worker starts; retry a lost response by submitting again."
+          "text": "Return 202 with a job ID once a worker takes the request, and have that worker save the job record as it starts."
         },
         {
           "optionId": "volatile_queue_ack",
-          "text": "Put the job only in a process-local queue and return its ID; if the worker process dies, recreate the job from the client’s next poll."
+          "text": "Store the job and return its ID, then leave it assigned to the first worker that claims it until that worker reports back."
         },
         {
           "optionId": "get_starts_work",
@@ -565,22 +565,22 @@
         {
           "kind": "wrong_option",
           "targetId": "latest_recompute",
-          "text": "A period URL identifies the subject period but not the approved snapshot; recomputation can return different bytes after the correction."
+          "text": "The rows are frozen but the rules are not, so a download after revision 18 takes effect can differ from the approved file."
         },
         {
           "kind": "wrong_option",
           "targetId": "period_only_key",
-          "text": "Overwriting by period erases the originally approved output and makes an old retry silently refer to new data."
+          "text": "The rules are frozen but the rows are not: the later correction changes the payroll rows, so the rebuilt file differs."
         },
         {
           "kind": "wrong_option",
           "targetId": "mutable_job_record",
-          "text": "Updating inputs changes the meaning of an accepted exportId, so a retry may no longer reproduce the result first approved."
+          "text": "After the window the retry is treated as a new request and recomputed from corrected data; the approved file needs its own lasting identity."
         },
         {
           "kind": "wrong_option",
           "targetId": "cache_latest_output",
-          "text": "A cache keyed only by period can serve either old or new bytes without identifying which source cutoff and rules produced them."
+          "text": "A checksum reveals that a regenerated file differs but cannot bring back the approved bytes."
         }
       ]
     },
@@ -594,19 +594,19 @@
         },
         {
           "optionId": "latest_recompute",
-          "text": "Use a stable URL such as /exports/2026-09 and regenerate its response from current payroll rows and rules on every GET."
+          "text": "Pin the source cutoff and render the file from it with the tax rules in force at download."
         },
         {
           "optionId": "period_only_key",
-          "text": "Use the payroll period as the only export identity, overwriting the artifact whenever corrections arrive for that period."
+          "text": "Pin rules revision 17 and render the file from the period's payroll rows at each download."
         },
         {
           "optionId": "mutable_job_record",
-          "text": "Keep one export job row whose input snapshot and rules revision are updated to the latest values whenever a retry starts."
+          "text": "Keep the client's idempotency key for 24 hours, and replay the stored response to retries."
         },
         {
           "optionId": "cache_latest_output",
-          "text": "Cache the latest export response by period and rely on cache expiry to eventually replace it with corrected payroll data."
+          "text": "Record a checksum of the published file, and verify each regenerated download against it."
         }
       ]
     },
@@ -702,22 +702,22 @@
         {
           "kind": "wrong_option",
           "targetId": "shared_unbounded_pool",
-          "text": "An unbounded shared pool allows the 40,000-event burst to occupy connections needed to keep queries under 250 ms."
+          "text": "Per-producer limits do not cap the total, and with one shared pool the combined burst can still take the connections that queries need."
         },
         {
           "kind": "wrong_option",
           "targetId": "query_priority_only",
-          "text": "Priority applied after producers take every connection cannot protect the query path; capacity must be reserved at admission."
+          "text": "A queue absorbs the burst, but growing the drain with the backlog pushes that load into the database the queries use."
         },
         {
           "kind": "wrong_option",
           "targetId": "drop_silently",
-          "text": "Silent loss contradicts an explicit overload contract and gives producers no signal to slow down or retry safely."
+          "text": "Scaling reacts when queries are already slow and takes time to add capacity, while the unlimited burst keeps taking it."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_durable_buffer",
-          "text": "Durable buffering protects events from loss but a shared drain/query budget still lets ingestion consume interactive capacity."
+          "text": "Timeouts cancel work, analyst queries included, but reserve no capacity, so ingest can still occupy the database."
         }
       ]
     },
@@ -727,23 +727,23 @@
       "options": [
         {
           "optionId": "bounded_ingest_isolation",
-          "text": "Bound and isolate telemetry ingestion so analyst queries retain their own capacity."
+          "text": "Cap telemetry admission and give analyst queries their own connection and worker budget."
         },
         {
           "optionId": "shared_unbounded_pool",
-          "text": "Let producers and analyst queries share an unbounded connection pool and rely on database autoscaling to absorb bursts."
+          "text": "Rate-limit each telemetry producer, and serve ingest and analyst queries from one shared pool."
         },
         {
           "optionId": "query_priority_only",
-          "text": "Keep one shared pool and prioritize query statements after ingest producers have already acquired all connections."
+          "text": "Queue ingest events durably, and add drain workers on the database as the backlog grows."
         },
         {
           "optionId": "drop_silently",
-          "text": "Discard telemetry whenever the database is busy, while returning success to producers and tracking only aggregate event counts."
+          "text": "Scale the database up when query latency passes 200 ms, and admit incoming events meanwhile."
         },
         {
           "optionId": "unbounded_durable_buffer",
-          "text": "Persist every burst into an unlimited buffer but give buffer draining and interactive queries the same workers and database connections."
+          "text": "Set a 250 ms statement timeout on ingest and analyst work alike, cutting off slow statements."
         }
       ]
     },
@@ -835,27 +835,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The append ACK must mean the attributed event is durable and tamper-evident. Access stays restricted, and after seven years removal follows an authorized audited purge rather than a silent edit.",
-      "details": "Bind each record to the authenticated principal and a stable event identity, then persist it with integrity protection before returning success. Corrections are additional attributed events, not edits to the accepted record. Restrict read/write privileges. Preserve the record unchanged for seven years; after that, only the authorized audited purge process may remove it. A memory-buffer ACK does not prove durability, while indefinite retention and unrestricted deletion both violate the stated policy.",
+      "details": "Bind each record to the authenticated principal and a stable event identity, then persist it with integrity protection before returning success. Corrections are additional attributed events, not edits to the accepted record. Restrict read/write privileges. Preserve the record unchanged for seven years; after that, only the authorized audited purge process may remove it. Encryption at rest is not tamper evidence, neither is a hash that the same writer can replace, and a general application log is not a ledger.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "mutable_audit_row",
-          "text": "A mutable row can erase the history of prior actions, so the ledger cannot prove what was originally recorded."
+          "text": "A signature over a client-supplied actor shows that the record was not changed, not who acted; the actor has to come from the authenticated principal."
         },
         {
           "kind": "wrong_option",
           "targetId": "ack_before_commit",
-          "text": "A process failure before the background flush can lose an entry that the API already acknowledged."
+          "text": "Encryption at rest keeps outsiders from reading the stored bytes; someone with write access through the database can still change a record and leave no evidence."
         },
         {
           "kind": "wrong_option",
           "targetId": "unattributed_service_account",
-          "text": "A client note is not trustworthy provenance; the authenticated principal must be bound by the append authority."
+          "text": "Whoever can rewrite the row can also recompute the hash beside it; tamper evidence needs a key, chain or anchor held outside that reach."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_retention",
-          "text": "Immutability applies during the seven-year retention period; unrestricted access/deletion or retaining beyond the declared period without the audited purge violates the policy."
+          "text": "An application log is usually best-effort and open to filtering or editing by operators, so a success reply would not mean a tamper-evident record exists."
         }
       ]
     },
@@ -869,19 +869,19 @@
         },
         {
           "optionId": "mutable_audit_row",
-          "text": "Store the latest audit action in a mutable row keyed by administrator and allow later updates to correct its text."
+          "text": "Persist a signed append that names the actor given in the request body; permit purge only after seven years."
         },
         {
           "optionId": "ack_before_commit",
-          "text": "Acknowledge the append when a logger accepts it in memory, then flush records to durable storage in the background."
+          "text": "Persist an attributed audit append, encrypted at rest, before acknowledgment; permit purge only after seven years."
         },
         {
           "optionId": "unattributed_service_account",
-          "text": "Write all actions under one shared service account and keep the original actor only in an optional client-supplied note."
+          "text": "Store each attributed append beside a hash of its content in one row; permit purge only after seven years."
         },
         {
           "optionId": "unbounded_retention",
-          "text": "Keep every immutable record forever and allow unrestricted administrators to read or delete any entry without a retention or purge audit."
+          "text": "Write each attributed action to the central application log, and set that log's retention to seven years."
         }
       ]
     },
@@ -973,27 +973,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The client intent must keep one stable identity across queue delivery and worker replacement. The processing record and side-effect owner use that same identity so an unknown result is reconciled before another billable call.",
-      "details": "Persist the intent key with a hash of its parameters and an accepted/pending/complete/failed state. Reusing the key with different parameters is a conflict. Pass that identity to the billable provider when it supports idempotency, and keep the effect owner’s durable record so a retry can query or reconcile the original result. Queue deduplication and worker leases reduce duplicate attempts, but only an identity carried to the side-effect boundary prevents a fresh job ID from becoming a second charge.",
+      "details": "Persist the intent key with a hash of its parameters and an accepted/pending/complete/failed state. Reusing the key with different parameters is a conflict. Pass that identity to the billable provider when it supports idempotency, and keep the effect owner’s durable record so a retry can query or reconcile the original result. Queue deduplication, locks and worker leases reduce duplicate attempts, but only an identity carried to the side-effect boundary prevents a fresh job ID from becoming a second charge.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "new_job_each_retry",
-          "text": "A new job ID turns recovery of the same client intent into a second operation, so the provider may bill for the extraction twice."
+          "text": "A retry runs in a new job process, so the key changes and the provider treats the second call as new, billable work."
         },
         {
           "kind": "wrong_option",
           "targetId": "queue_dedup_only",
-          "text": "Queue-level dedup does not protect the external billable effect when the provider receives a new identity on each retry."
+          "text": "A lock limits overlap, but after a crash it expires and the retry calls again, with nothing recording that the first call may have been billed."
         },
         {
           "kind": "wrong_option",
           "targetId": "record_after_charge",
-          "text": "If the process fails after charging but before recording the result, the retry sees no ledger entry and may charge again."
+          "text": "If the response is lost or the worker dies, no record exists, and the next attempt calls the provider and pays again."
         },
         {
           "kind": "wrong_option",
           "targetId": "assume_worker_once",
-          "text": "Worker restarts and lost responses are compatible with duplicate delivery; an exactly-once framework assumption does not bind the external side effect."
+          "text": "The comparison happens after the second call has already run and been billed."
         }
       ]
     },
@@ -1007,19 +1007,19 @@
         },
         {
           "optionId": "new_job_each_retry",
-          "text": "Assign a fresh job ID whenever the worker restarts and treat each job as a distinct extraction request."
+          "text": "Persist a provider key derived from the job process ID before the call, and send it with the call."
         },
         {
           "optionId": "queue_dedup_only",
-          "text": "Deduplicate messages in the queue but send a fresh provider request identity whenever delivery is repeated."
+          "text": "Take a lock on the document with an expiry, and make the provider call while holding that lock."
         },
         {
           "optionId": "record_after_charge",
-          "text": "Charge the extraction provider first and write the operation record only after a successful response is received."
+          "text": "Write the operation record when the provider responds, and look for that record before each call."
         },
         {
           "optionId": "assume_worker_once",
-          "text": "Assume the worker framework executes each accepted job exactly once and omit a durable side-effect ledger."
+          "text": "Store a hash of each extraction result, and discard a later result that matches a stored one."
         }
       ]
     },

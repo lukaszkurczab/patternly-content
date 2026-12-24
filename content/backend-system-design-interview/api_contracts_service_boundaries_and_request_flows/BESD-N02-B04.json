@@ -423,7 +423,7 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "The update is bounded and the caller needs an immediate conflict result. A synchronous conditional write makes revision checking atomic with mutation; queuing or transport ordering cannot replace the precondition.",
+      "reason": "The update is bounded and the caller needs an immediate conflict result. A synchronous conditional write makes revision checking atomic with mutation; queuing, locking or numbering the writes cannot replace the precondition.",
       "details": "The document owner compares expectedRevision with the stored value in the same transaction that writes the content and increments the revision. One update commits; a later write still carrying 12 receives conflict and can reload or merge. An earlier read leaves a race window, and asynchronous work only changes when the conflict becomes visible.",
       "messages": [
         {
@@ -434,17 +434,17 @@
         {
           "kind": "wrong_option",
           "targetId": "document_pre_read",
-          "text": "A competing edit can commit between check and write; the precondition must be atomic with the mutation."
+          "text": "The other editor can commit between this comparison and the new transaction, so a stale edit that passed the check still overwrites revision 13."
         },
         {
           "kind": "wrong_option",
           "targetId": "document_last_write",
-          "text": "This silently discards the first successful edit instead of returning the required stale-version conflict."
+          "text": "A row lock orders the two transactions but compares no revision, so the second edit is applied over revision 13 instead of receiving a conflict."
         },
         {
           "kind": "wrong_option",
           "targetId": "document_stream_order",
-          "text": "Transport order does not make the second client’s revision 12 precondition current."
+          "text": "An atomic counter numbers the writes but does not test which revision each editor started from, so the stale edit is stored as revision 14."
         }
       ]
     },
@@ -462,15 +462,15 @@
         },
         {
           "optionId": "document_pre_read",
-          "text": "Read revision 12, check it in application code, then issue an unconditional write in a separate operation."
+          "text": "Load the stored revision in the request handler, compare it with 12, then save in a new transaction."
         },
         {
           "optionId": "document_last_write",
-          "text": "Accept the second write unconditionally and let the last request received overwrite revision 13."
+          "text": "Lock the document row in each write transaction so the two edits are applied one after the other."
         },
         {
           "optionId": "document_stream_order",
-          "text": "Send writes over an ordered stream and assume arrival order means both are based on the current revision."
+          "text": "Assign each incoming write the next revision number from an atomic counter and store both edits."
         }
       ]
     },

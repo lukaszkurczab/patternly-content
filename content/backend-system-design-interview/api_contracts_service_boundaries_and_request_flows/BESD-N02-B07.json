@@ -215,28 +215,28 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "The provider may have accepted work before the deadline. Durable identity and reconciliation preserve one billable intent while its result is unknown; the retry budget belongs to one owner.",
+      "reason": "The provider may have accepted work before the deadline. Durable identity and reconciliation preserve one billable intent while its result is unknown.",
       "details": "Persist the intent and provider idempotency key before dispatch. On timeout, report pending/unknown and query or reconcile the same provider operation. Retry only transiently eligible calls under one bounded owner and the same identity. Do not create a new job ID until the prior intent is conclusively resolved as not executed or a new user intent is submitted.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "new_billable_id",
-          "text": "The first provider job may already be running, so a fresh identity can create a second charge."
+          "text": "A longer deadline makes timeouts rarer but a lost response stays possible, and the new job can bill work the first one already did."
         },
         {
           "kind": "wrong_option",
           "targetId": "timeout_is_failure",
-          "text": "The timeout records loss of a response, not proof the provider did no work."
+          "text": "An accepted cancel does not show that the provider had not already run and billed the job, so the replacement can be a second charge."
         },
         {
           "kind": "wrong_option",
           "targetId": "retry_unbounded",
-          "text": "Unbounded retries amplify load and can repeat billable attempts if the provider lacks perfect dedup."
+          "text": "A fresh key tells the provider this is a different request, so the shared job record does not stop it from billing again."
         },
         {
           "kind": "wrong_option",
           "targetId": "status_without_identity",
-          "text": "Unknown is actionable only when the system can query and resolve the original intent."
+          "text": "Lock expiry says the worker stopped holding it, not what the provider did, so the resubmission can start a second billable job."
         }
       ]
     },
@@ -250,19 +250,19 @@
         },
         {
           "optionId": "new_billable_id",
-          "text": "Start a new provider job ID whenever the worker deadline expires."
+          "text": "Extend the worker deadline past the slowest observed run, and submit a new job when it still expires."
         },
         {
           "optionId": "timeout_is_failure",
-          "text": "Mark the job failed at the deadline and tell the client to submit a new extraction."
+          "text": "Cancel the provider job at the deadline and submit a replacement once the cancel call is accepted."
         },
         {
           "optionId": "retry_unbounded",
-          "text": "Retry the provider indefinitely at every worker and client timeout with no shared budget."
+          "text": "Keep one job record and send each retry to the provider under a fresh attempt idempotency key."
         },
         {
           "optionId": "status_without_identity",
-          "text": "Return a generic unknown response but keep no durable operation record to reconcile later."
+          "text": "Lock the document while a worker runs, and let the next retry resubmit once that lock expires."
         }
       ]
     },
@@ -1117,27 +1117,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "Retries need stable identity, while the overlap rule spans distinct intents. A timeout remains pending/unknown until reconciled; atomic reservation guards each commit.",
-      "details": "Keep the same operation ID through each caller retry and resolve it to the recorded attempt. A timeout does not cancel or fail the reservation. At the resource owner, commit only if no conflicting interval exists in the same atomic transaction. Return conflict to the losing intent and confirm only after commit. The retry budget controls attempts, not the invariant.",
+      "details": "Keep the same operation ID through each caller retry and resolve it to the recorded attempt. A timeout does not cancel or fail the reservation. At the resource owner, enforce non-overlap at commit with an exclusion constraint or equivalent serialization; a plain check inside a Read Committed transaction is not enough. Return conflict to the losing intent and confirm only after commit. The retry budget controls attempts, not the invariant.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "idempotency_is_exclusion",
-          "text": "The keys identify different intents and do not enforce the shared resource’s no-overlap invariant."
+          "text": "Deduplication works per key; two different keys are two valid intents, so nothing compares their ranges."
         },
         {
           "kind": "wrong_option",
           "targetId": "retry_new_intent",
-          "text": "A retry becomes another reservation attempt and can duplicate or obscure the original result."
+          "text": "Overlapping ranges can start at different times, so both requests obtain separate locks and both confirm."
         },
         {
           "kind": "wrong_option",
           "targetId": "timeout_is_cancel",
-          "text": "The original write may have committed before its response was lost; timeout is an unknown outcome."
+          "text": "The first attempt may already have committed, so a fresh record can book the slot twice or report failure for a booking that exists."
         },
         {
           "kind": "wrong_option",
           "targetId": "read_check_retry",
-          "text": "Concurrent requests can pass separate reads; only the atomic final write protects the invariant."
+          "text": "Under Read Committed two transactions can each see no overlap before either commits, so both insert and confirm."
         }
       ]
     },
@@ -1151,19 +1151,19 @@
         },
         {
           "optionId": "idempotency_is_exclusion",
-          "text": "Assume distinct idempotency keys make overlapping requests safe and confirm both when their retries succeed."
+          "text": "Have each caller retry under its original key and let key deduplication keep the two ranges apart."
         },
         {
           "optionId": "retry_new_intent",
-          "text": "Generate a new booking ID for each retry so the service can attempt the slot again."
+          "text": "Lock the resource and requested start time for each attempt, then confirm the request holding it."
         },
         {
           "optionId": "timeout_is_cancel",
-          "text": "Treat a caller timeout as proof the original reservation did not commit, then release the slot and accept another booking."
+          "text": "Mark a timed-out attempt failed and let the caller's next retry create a fresh reservation record."
         },
         {
           "optionId": "read_check_retry",
-          "text": "Read availability before every retry and confirm if the range looks free."
+          "text": "Check for overlap and insert inside a Read Committed transaction on the first try and each retry."
         }
       ]
     },

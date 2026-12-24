@@ -565,22 +565,22 @@
         {
           "kind": "wrong_option",
           "targetId": "arrival_only",
-          "text": "The ordering ignores the priority distinction the operator needs to see."
+          "text": "Offsets count rows in a queue that keeps changing, so a newly queued urgent plan shifts later pages and repeats or skips rows."
         },
         {
           "kind": "wrong_option",
           "targetId": "priority_only",
-          "text": "Equal priorities lack deterministic continuation and can move unpredictably between pages."
+          "text": "Many plans share a priority level, so the cursor cannot say which of them were already returned and pages skip or repeat them."
         },
         {
           "kind": "wrong_option",
           "targetId": "pagination_is_capacity",
-          "text": "A read page cap does not control the compute admission or worker capacity of those jobs."
+          "text": "The score changes as plans wait, so rows move relative to the stored cursor value between two page requests."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_list",
-          "text": "An unbounded response increases query cost and transfers server-side queue semantics to each client."
+          "text": "A ratio between bands is a scheduling fairness policy; the operator asked to list by urgency, and interleaving puts lower priority plans ahead of urgent ones."
         }
       ]
     },
@@ -594,19 +594,19 @@
         },
         {
           "optionId": "arrival_only",
-          "text": "Sort only by arrival time so a long low-priority backlog always precedes newly queued urgent plans."
+          "text": "Order by priority and arrival sequence, then page with offset and limit over the current queue."
         },
         {
           "optionId": "priority_only",
-          "text": "Sort only by priority and omit a stable sequence for equal-priority plans."
+          "text": "Sort rows by priority level and resume the next bounded page after the last priority in the cursor."
         },
         {
           "optionId": "pagination_is_capacity",
-          "text": "Assume capping the GET /jobs page also limits how much CPU queued route computations can consume."
+          "text": "Sort by a score of priority plus current waiting time, and carry the last score in a bounded cursor."
         },
         {
           "optionId": "unbounded_list",
-          "text": "Return the full route-plan queue and let the client sort it by priority and age."
+          "text": "Interleave priority bands at a fixed ratio on each page, keeping one arrival cursor per band."
         }
       ]
     },
@@ -771,22 +771,22 @@
         {
           "kind": "wrong_option",
           "targetId": "latest_rows_on_retry",
-          "text": "The retry would splice newer rows into the original artifact and break reproducibility."
+          "text": "The snapshot fixes the source rows but not the calculation; once the rules revision moves past 17, page 2 no longer matches page 1."
         },
         {
           "kind": "wrong_option",
           "targetId": "offset_current_rows",
-          "text": "Corrections can shift row positions and change which records appear on page 2."
+          "text": "Many rows share a department, so their relative order can differ between queries and an offset may repeat or skip employees."
         },
         {
           "kind": "wrong_option",
           "targetId": "period_only_cursor",
-          "text": "A period does not identify the source snapshot or calculation rules that produced the first page."
+          "text": "A corrected row disappears from page 2 altogether instead of showing the value it had in snapshot 550."
         },
         {
           "kind": "wrong_option",
           "targetId": "sort_after_download",
-          "text": "Client sorting cannot reconstruct the pinned historical snapshot after rows have changed."
+          "text": "The cache key carries no export identity and the entry can be missing or evicted, so a retry may build page 2 from newer data."
         }
       ]
     },
@@ -800,19 +800,19 @@
         },
         {
           "optionId": "latest_rows_on_retry",
-          "text": "Recompute page 2 from snapshot 557 because it is the latest payroll state for the same period."
+          "text": "Resolve the row cursor against snapshot 550, applying the payroll rules current at request time."
         },
         {
           "optionId": "offset_current_rows",
-          "text": "Use offset paging over the current payroll table without pinning a snapshot or rules revision."
+          "text": "Pin snapshot 550 and rules revision 17, and page by offset over rows sorted by department name."
         },
         {
           "optionId": "period_only_cursor",
-          "text": "Bind the cursor to period 2026-09 alone and let the export rules revision default to the current value."
+          "text": "Continue from a row cursor on the current table, leaving out rows modified after page 1 was sent."
         },
         {
           "optionId": "sort_after_download",
-          "text": "Return an unbounded set of rows and let the client sort and deduplicate after receiving all current versions."
+          "text": "Cache generated pages by period and page number, and serve retries from that cache until expiry."
         }
       ]
     },
@@ -835,27 +835,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The report total and every page must share one source cutoff. A snapshot-bound cursor gives page continuity and auditability while making freshness explicit.",
-      "details": "Create a report snapshot or cutoff before page 1 and embed its identity plus filters and continuation key in each cursor. Include the as-of watermark in responses. If the snapshot expires, return an explicit restart/expired result or create a new report ID; do not mix current page data into the old report. Separate table cutoffs are not a coherent financial snapshot.",
+      "details": "Create a report snapshot or cutoff before page 1 and embed its identity plus filters and continuation key in each cursor. Include the as-of watermark in responses. If the snapshot expires, return an explicit restart/expired result or create a new report ID; do not mix current page data into the old report. A new transaction per page request sees a new snapshot, so the isolation level alone does not carry the cutoff between pages.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "live_page_reads",
-          "text": "Page 2 may include entries absent from page 1, so the combined report no longer represents one cutoff."
+          "text": "Each request opens a new transaction with its own snapshot, so page 2 can include entries that page 1 could not see."
         },
         {
           "kind": "wrong_option",
           "targetId": "cursor_only_key",
-          "text": "A stable row key does not freeze the source state across pages."
+          "text": "The total stays at the cutoff while later rows include newer entries, so the pages no longer add up to it."
         },
         {
           "kind": "wrong_option",
           "targetId": "separate_table_cutoffs",
-          "text": "Different cutoffs can combine values that never coexisted and break reconciliation."
+          "text": "Page 1 was already delivered against the original total; revising it on page 2 leaves two different totals for one report."
         },
         {
           "kind": "wrong_option",
           "targetId": "restart_silently",
-          "text": "The same report identity would then refer to mixed or changing output without telling the caller."
+          "text": "Removing repeated IDs does not remove newly arrived entries or restore changed values, so the pages still mix two states."
         }
       ]
     },
@@ -869,19 +869,19 @@
         },
         {
           "optionId": "live_page_reads",
-          "text": "Read each page from the latest accounting state when requested and combine them under the original report ID."
+          "text": "Open a repeatable-read transaction for each page request and continue with a keyset cursor."
         },
         {
           "optionId": "cursor_only_key",
-          "text": "Store only the last row key in the cursor and read later pages from whatever snapshot is current."
+          "text": "Freeze the total at the cutoff, then serve the detail rows of later pages from the live ledger."
         },
         {
           "optionId": "separate_table_cutoffs",
-          "text": "Page each underlying table from its own newest watermark and sum the resulting aggregates."
+          "text": "Mark entries posted after page 1 as adjustments on page 2 and return a revised report total there."
         },
         {
           "optionId": "restart_silently",
-          "text": "If the cursor expires, silently restart page 2 from the latest snapshot but retain the same report ID."
+          "text": "Continue by keyset over the current ledger and have the client drop entry IDs it has already seen."
         }
       ]
     },

@@ -10,29 +10,29 @@
     "difficulty": "foundational",
     "feedback": {
       "details": {
-        "errorCorrection": "The nearest plausible alternative is “Cache the latest document by documentId and let a worker start extraction whenever the cache entry expires”. A cache entry per documentId speeds reads, but an expiry can start a second billable extraction while the first outcome is still unknown, and documentId alone collides across tenants.",
+        "errorCorrection": "A durable unique claim on (tenantId, documentId, extractionVersion) is taken before the provider call, so concurrent retries meet one operation. A lease or queue deduplication can end while the outcome is still unknown; that state has to stay recorded and be reconciled before another billable call.",
         "scenarioApplication": "Document IDs are tenant-local; workers read by tenant/document and retries can follow an ambiguous provider response."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i001_cache_retry",
-          "text": "A cache entry per documentId speeds reads, but an expiry can start a second billable extraction while the first outcome is still unknown, and documentId alone collides across tenants."
+          "text": "An expired lease shows that the worker stopped holding it, not what the provider did, so the next worker can start a second billable call."
         },
         {
           "kind": "wrong_option",
           "targetId": "i001_read_then_insert",
-          "text": "Two concurrent retries can both find no operation key before either one inserts it, so both start a billable extraction."
+          "text": "Nothing is recorded before the call, so concurrent retries, or a retry after a lost response, find no record and call the provider again."
         },
         {
           "kind": "wrong_option",
           "targetId": "i001_eventual_projection",
-          "text": "A search projection lags behind the writes, so a completed extraction can look absent and trigger another billable call."
+          "text": "Document IDs repeat across tenants, so two tenants can share one key, and the prompt does not say that the provider deduplicates."
         },
         {
           "kind": "wrong_option",
           "targetId": "i001_one_global_partition",
-          "text": "A global status partition concentrates writes on a few keys and still does not stop two retries from claiming the same extraction."
+          "text": "Queue deduplication filters repeated enqueues for a limited window; a redelivered message still reaches a worker that calls the provider again."
         }
       ],
       "reason": "Document IDs can repeat across tenants, so operation identity must include tenantId; an unknown provider outcome still needs reconciliation before another billable call.",
@@ -46,19 +46,19 @@
         },
         {
           "optionId": "i001_cache_retry",
-          "text": "Cache the latest document by documentId and let a worker start extraction whenever the cache entry expires"
+          "text": "Claim (tenantId, documentId, extractionVersion) with a short lease, and let another worker call the provider once that lease expires"
         },
         {
           "optionId": "i001_read_then_insert",
-          "text": "Read for an existing operation key and then insert in a separate unguarded write"
+          "text": "Look up an operation record by (tenantId, documentId, extractionVersion), call the provider when none exists, then save the outcome"
         },
         {
           "optionId": "i001_eventual_projection",
-          "text": "Treat a lagging search projection as the operation ledger"
+          "text": "Send documentId with the extraction version as the provider idempotency key, and let it discard repeats"
         },
         {
           "optionId": "i001_one_global_partition",
-          "text": "Partition every operation by one global status value to simplify scans"
+          "text": "Enqueue one message per (tenantId, documentId, extractionVersion) and rely on queue deduplication to stop a second provider call"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -96,17 +96,17 @@
         {
           "kind": "wrong_option",
           "targetId": "i002_read_then_decrement",
-          "text": "Two concurrent allocators can both count the same remaining seat before either decrements it, so the seat is allocated twice."
+          "text": "If the process fails between the two writes, capacity is spent with no row for this user, and a retry spends another seat."
         },
         {
           "kind": "wrong_option",
           "targetId": "i002_client_owned_status",
-          "text": "An unknown response does not mean the allocation failed, so submitting a new key can allocate a second ticket to the same user."
+          "text": "A retry can reach another instance or arrive after a restart, where the map is empty and a second seat is claimed."
         },
         {
           "kind": "wrong_option",
           "targetId": "i002_eventual_read_replica",
-          "text": "A lagging replica can miss a committed allocation, so its pending state would authorize a retry that must not happen."
+          "text": "The replica can lag behind a committed allocation, so its pending status can allow a claim that has already succeeded."
         }
       ],
       "reason": "A read of remaining capacity can be stale; the allocation claim must decide the last-seat race.",
@@ -124,15 +124,15 @@
         },
         {
           "optionId": "i002_read_then_decrement",
-          "text": "Count remaining seats, then decrement in a later unguarded write"
+          "text": "Claim a seat with an atomic capacity decrement, then create the (eventId, userId) row in a second write"
         },
         {
           "optionId": "i002_client_owned_status",
-          "text": "Let the client decide whether an unknown response means failed or succeeded and submit a new allocation key"
+          "text": "Detect retries in an in-memory map of (eventId, userId) on each app instance before decrementing capacity"
         },
         {
           "optionId": "i002_eventual_read_replica",
-          "text": "Read pending/succeeded from a lagging replica and use that value to authorize a retry"
+          "text": "Serve polling from a read replica, and let its pending status decide whether a retry may claim again"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -167,22 +167,22 @@
         {
           "kind": "wrong_option",
           "targetId": "i004_cache_as_authority",
-          "text": "If the cache is the only copy, an evicted asset is gone, and a cache miss cannot be told apart from an asset that never existed."
+          "text": "An expired entry means the copy is old; the source may still hold the asset, so existing assets are reported as missing."
         },
         {
           "kind": "wrong_option",
           "targetId": "i004_scan_all_assets",
-          "text": "Scanning the whole catalog on every playback request cannot serve 10,000 keyed reads per second and overloads the source that the question limits to 500 lookups."
+          "text": "A timeout or error also returns no asset, so a source outage gets stored as absence and reported as missing."
         },
         {
           "kind": "wrong_option",
           "targetId": "i004_projection_presence",
-          "text": "The search view is derived and can lag, so a new and valid asset would be reported as missing."
+          "text": "The filter is as old as its last rebuild, so a newly published asset is not in it and is reported as missing."
         },
         {
           "kind": "wrong_option",
           "targetId": "i004_replicate_every_write",
-          "text": "The question allows reads to be five seconds stale, so synchronous replication only couples writes to every store and still does not say what to report during a source outage."
+          "text": "If the second write fails, the read store stays behind the source, and its miss is reported as a missing asset."
         }
       ],
       "reason": "A missing copy does not establish canonical absence. Keyed source/version verification on rare misses distinguishes projection lag and source unavailability while the normal read path stays within the source budget.",
@@ -196,19 +196,19 @@
         },
         {
           "optionId": "i004_cache_as_authority",
-          "text": "Make the cache the only copy and evict an asset after its TTL"
+          "text": "Key copies by (tenantId, assetId) with a five-second TTL, drop each expired entry, and answer not found until the next publication refills it"
         },
         {
           "optionId": "i004_scan_all_assets",
-          "text": "Scan the full catalog on every playback request to avoid maintaining an assetId index"
+          "text": "Cache each source lookup by (tenantId, assetId), storing an empty negative entry when the lookup does not return an asset"
         },
         {
           "optionId": "i004_projection_presence",
-          "text": "Treat presence in the derived search view as the authoritative existence check"
+          "text": "Rebuild a Bloom filter of asset keys from the derived store, and answer not found for keys the filter does not contain"
         },
         {
           "optionId": "i004_replicate_every_write",
-          "text": "Synchronously replicate every metadata field to every read store even though the prompt permits bounded freshness"
+          "text": "Write each asset change to the source and then to the read store from one handler, and serve reads from that store"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -247,17 +247,17 @@
         {
           "kind": "wrong_option",
           "targetId": "i005_telemetry_is_authority",
-          "text": "Telemetry can arrive late or more than once, so the latest event does not prove that this particular command ran."
+          "text": "Telemetry can arrive late or more than once, and another command can produce the same state, so it does not prove this command ran."
         },
         {
           "kind": "wrong_option",
           "targetId": "i005_retry_new_command_id",
-          "text": "A new commandId on every retry makes the device treat each delivery as a different command, so it can repeat an unsafe action."
+          "text": "The device cannot match the new message ID to the action it already performed, so a redelivery can repeat an unsafe effect."
         },
         {
           "kind": "wrong_option",
           "targetId": "i005_cache_ack",
-          "text": "A broker acknowledgement only shows that the message reached the broker, not that the device applied the command."
+          "text": "A broker acknowledgement shows that the message reached the broker or session, not that the device applied it, so a lost command is suppressed."
         }
       ],
       "reason": "The device owns the physical effect: a stable commandId must be recorded before acting, while an ambiguous pending result needs reconciliation rather than automatic reapplication.",
@@ -275,15 +275,15 @@
         },
         {
           "optionId": "i005_telemetry_is_authority",
-          "text": "Infer command completion from the latest telemetry event"
+          "text": "Keep a command row per (deviceId, commandId), and mark it completed once later telemetry shows the device in the state that was requested"
         },
         {
           "optionId": "i005_retry_new_command_id",
-          "text": "Assign a fresh commandId on every delivery retry"
+          "text": "Keep a server ledger by (deviceId, commandId), but send each redelivery with a new message ID that the device uses to detect repeats"
         },
         {
           "optionId": "i005_cache_ack",
-          "text": "Treat a cached broker acknowledgement as proof that the device applied the command"
+          "text": "Record each command as applied when the broker acknowledges delivery, and suppress redelivery of commands in the applied state"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -310,13 +310,13 @@
     "difficulty": "intermediate",
     "feedback": {
       "details": {
-        "errorCorrection": "The nearest plausible alternative is “Update one document row without checking the submitted base revision”. Without checking the base revision, the later save silently overwrites a concurrent edit instead of rejecting it for a merge."
+        "errorCorrection": "The accepted revision is decided at the write: the new revision is stored if the current revision still equals the editor's base, and the save is otherwise rejected for merge. Appending revisions, caching the current number or comparing clocks does not make that comparison atomic with the write, and the lagging search view serves reads."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i007_last_write_wins",
-          "text": "Without checking the base revision, the later save silently overwrites a concurrent edit instead of rejecting it for a merge."
+          "text": "Each save gets its own number and is accepted, so two edits from one base both succeed and the later one hides the earlier instead of being rejected."
         },
         {
           "kind": "wrong_option",
@@ -326,7 +326,7 @@
         {
           "kind": "wrong_option",
           "targetId": "i007_client_clock_order",
-          "text": "Client clocks can differ, and a later timestamp says nothing about which revision the editor actually read."
+          "text": "Client clocks differ from the server's, so a stale editor with a fast clock passes the check and overwrites a newer revision."
         },
         {
           "kind": "wrong_option",
@@ -345,7 +345,7 @@
         },
         {
           "optionId": "i007_last_write_wins",
-          "text": "Update one document row without checking the submitted base revision"
+          "text": "Append each save as a new immutable revision numbered by a sequence, and serve the highest number as current"
         },
         {
           "optionId": "i007_search_view_write",
@@ -353,7 +353,7 @@
         },
         {
           "optionId": "i007_client_clock_order",
-          "text": "Accept whichever client timestamp is later"
+          "text": "Reject a save when the client's clock shows that it loaded the document before the current revision was written"
         },
         {
           "optionId": "i007_cache_revision_only",
@@ -384,13 +384,13 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "details": {
-        "errorCorrection": "The nearest plausible alternative is “Increment the completion counter on every request and rely on clients to avoid retries”. Clients do retry, so incrementing on every request counts the same submission again and inflates progress."
+        "errorCorrection": "Claiming (learnerId, eventId) and updating the (learnerId, unitId) aggregate in one transaction turns a repeated or concurrent delivery into a no-op. A short list of recent IDs forgets older ones, and deduplicating by unit would discard real new progress."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i009_increment_every_request",
-          "text": "Clients do retry, so incrementing on every request counts the same submission again and inflates progress."
+          "text": "A retry that arrives after newer events have pushed its ID out of the list is applied again and inflates the count."
         },
         {
           "kind": "wrong_option",
@@ -400,7 +400,7 @@
         {
           "kind": "wrong_option",
           "targetId": "i009_cache_dedup_window",
-          "text": "A process-local cache loses event IDs on restart or expiry, so a later retry is counted again."
+          "text": "A later submission with a new eventId is real progress for that unit, and keying on the pair throws it away."
         },
         {
           "kind": "wrong_option",
@@ -419,7 +419,7 @@
         },
         {
           "optionId": "i009_increment_every_request",
-          "text": "Increment the completion counter on every request and rely on clients to avoid retries"
+          "text": "Keep the last few eventIds on the learner/unit row, and skip a submission whose eventId is among them"
         },
         {
           "optionId": "i009_latest_client_total",
@@ -427,7 +427,7 @@
         },
         {
           "optionId": "i009_cache_dedup_window",
-          "text": "Deduplicate only in an expiring process-local cache"
+          "text": "Deduplicate by (learnerId, unitId), and discard later submissions once that pair has a progress row"
         },
         {
           "optionId": "i009_global_event_scan",
@@ -608,19 +608,19 @@
     "difficulty": "advanced_security",
     "feedback": {
       "details": {
-        "errorCorrection": "The nearest plausible alternative is “Keep accepted jobs only in a worker’s memory and acknowledge enqueue immediately”. Jobs held only in worker memory are lost when the process is replaced, even though enqueue was already acknowledged.",
+        "errorCorrection": "An enqueue acknowledgement follows a durable job record. A claim must not delete that record, and it needs a bounded lease so that another worker can resume from the last checkpoint after a replacement.",
         "scenarioApplication": "Workers claim jobs by (queue, jobId), update durable progress/checkpoints, and acknowledge completion. Interactive requests should only enqueue and read job status; worker replacement must not erase accepted work."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i012_memory_only_queue",
-          "text": "Jobs held only in worker memory are lost when the process is replaced, even though enqueue was already acknowledged."
+          "text": "Once the record is deleted at claim time, a replaced worker takes the job's last copy with it."
         },
         {
           "kind": "wrong_option",
           "targetId": "i012_request_thread_work",
-          "text": "Running the rendition inside the request ties up interactive capacity, and retrying after a timeout can duplicate the work."
+          "text": "A broker restart drops queued jobs that were already acknowledged, and checkpoints cannot bring back a job that had not started."
         },
         {
           "kind": "wrong_option",
@@ -630,7 +630,7 @@
         {
           "kind": "wrong_option",
           "targetId": "i012_unbounded_retry",
-          "text": "Immediate retries without backoff or a limit let a failing dependency consume capacity that interactive requests need."
+          "text": "A replaced worker never reports done and the claim does not return to the queue, so the accepted job is stuck."
         }
       ],
       "reason": "An enqueue acknowledgement is safe only after accepted work and its resume state are durable.",
@@ -644,11 +644,11 @@
         },
         {
           "optionId": "i012_memory_only_queue",
-          "text": "Keep accepted jobs only in a worker’s memory and acknowledge enqueue immediately"
+          "text": "Persist the jobId before acknowledging, and delete the job record when a worker claims it for rendering"
         },
         {
           "optionId": "i012_request_thread_work",
-          "text": "Run the full rendition inside the interactive request and retry the entire request after timeout"
+          "text": "Acknowledge after publishing the job to an in-memory broker queue, and have workers checkpoint to the database"
         },
         {
           "optionId": "i012_status_projection_authority",
@@ -656,7 +656,7 @@
         },
         {
           "optionId": "i012_unbounded_retry",
-          "text": "Retry every failed job immediately without backoff or a retry limit"
+          "text": "Keep the job in a durable store, and leave each claim with its worker ID until that same worker reports done"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -695,17 +695,17 @@
         {
           "kind": "wrong_option",
           "targetId": "i013_client_only_flag",
-          "text": "Stale clients can keep running the new path after the server setting is disabled."
+          "text": "Running clients keep the enabled path after the server disables it, so rollback waits for restarts and new-path writes continue."
         },
         {
           "kind": "wrong_option",
           "targetId": "i013_one_way_schema",
-          "text": "Disabling the flag does not restore compatibility: the old application still cannot read the new schema."
+          "text": "Removing the old fields ends the rollback window: after disabling, the previous version no longer finds the data it reads."
         },
         {
           "kind": "wrong_option",
           "targetId": "i013_global_unscoped_flag",
-          "text": "One global value can enable the capability for tenants outside the intended cohort."
+          "text": "A deployed build serves the tenants routed to it regardless of cohort, so redeploying cannot disable one tenant cohort."
         }
       ],
       "reason": "Keeping rollout state separate from customer rows lets one tenant cohort be disabled without rewriting customer data, so the previous application version can still read it.",
@@ -723,15 +723,15 @@
         },
         {
           "optionId": "i013_client_only_flag",
-          "text": "Let each client cache an independent flag value and assume disabling the server setting immediately reverses behavior"
+          "text": "Keep the cohort's flag in each client's local storage, and refresh it from the server at the next app restart"
         },
         {
           "optionId": "i013_one_way_schema",
-          "text": "Make the new capability require a schema that the old application cannot read"
+          "text": "Store rollout state by tenant and cohort, and drop the old fields from that cohort's rows once it is enabled"
         },
         {
           "optionId": "i013_global_unscoped_flag",
-          "text": "Use one global flag value for all tenants even though the read path and rollout cohort are tenant-scoped"
+          "text": "Select the code path by application version, and roll a cohort back by redeploying the previous build"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1129,18 +1129,18 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "details": {
-        "errorCorrection": "The nearest plausible alternative is “Read quantity and issue an unconditional decrement afterward”. Two requests can both read the last unit and then both decrement it, which oversells the stock."
+        "errorCorrection": "The quantity condition and the reservationId claim commit together: the second request for the last unit fails the condition and records a rejection, and a retry reads the stored outcome. A check made earlier, in a cache, a replica or the service, can be stale by the time of the write."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i021_read_then_decrement",
-          "text": "Two requests can both read the last unit and then both decrement it, which oversells the stock."
+          "text": "Under Read Committed both transactions can read the last unit and each writes its own result, so two reservations succeed."
         },
         {
           "kind": "wrong_option",
           "targetId": "i021_cache_quantity_guard",
-          "text": "A cached positive quantity can be stale, and without a conditional guard the database accepts the write and oversells."
+          "text": "An atomic update applies both subtractions but has no lower bound, so the second reservation succeeds and stock goes below zero."
         },
         {
           "kind": "wrong_option",
@@ -1164,11 +1164,11 @@
         },
         {
           "optionId": "i021_read_then_decrement",
-          "text": "Read quantity and issue an unconditional decrement afterward"
+          "text": "Read the quantity in a Read Committed transaction, check it in the service, then write the new value"
         },
         {
           "optionId": "i021_cache_quantity_guard",
-          "text": "Reject only when a cached quantity is zero, then write to the database without a conditional guard"
+          "text": "Claim reservationId under a unique constraint, then subtract the requested quantity with an atomic counter update"
         },
         {
           "optionId": "i021_reservation_after_decrement",
@@ -1203,13 +1203,13 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "details": {
-        "errorCorrection": "The nearest plausible alternative is “Check for an open interval, then insert the booking in a later write”. Both requests can see the interval as free before either inserts, so two overlapping bookings are confirmed."
+        "errorCorrection": "The store has to reject the second overlapping row at commit, for example with an exclusion constraint on resourceId and the time range. A prior lookup, locks on existing bookings or snapshot isolation do not stop two transactions from each inserting a new overlapping row, and unique start times miss partial overlaps."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i022_availability_precheck",
-          "text": "Both requests can see the interval as free before either inserts, so two overlapping bookings are confirmed."
+          "text": "Each snapshot misses the other's uncommitted row, and the two inserts touch different rows, so both overlapping bookings commit."
         },
         {
           "kind": "wrong_option",
@@ -1219,12 +1219,12 @@
         {
           "kind": "wrong_option",
           "targetId": "i022_cache_slot_lock",
-          "text": "Overlapping intervals can have different start times, so they take different locks and both get confirmed."
+          "text": "Overlapping intervals can start at different times, so uniqueness on the start time accepts both."
         },
         {
           "kind": "wrong_option",
           "targetId": "i022_async_conflict_cleanup",
-          "text": "Until the background process runs, both users hold a confirmed booking for the same time, which breaks the rule."
+          "text": "A row lock holds rows that exist; when neither request finds an overlap there is nothing to lock, so both insert."
         }
       ],
       "reason": "Two availability reads may both see an open interval; the booking write must reject overlap at commit.",
@@ -1238,7 +1238,7 @@
         },
         {
           "optionId": "i022_availability_precheck",
-          "text": "Check for an open interval, then insert the booking in a later write"
+          "text": "Check for an overlap inside a snapshot isolation transaction, and insert the booking in that same transaction"
         },
         {
           "optionId": "i022_resource_index_only",
@@ -1246,11 +1246,11 @@
         },
         {
           "optionId": "i022_cache_slot_lock",
-          "text": "Acquire an expiring cache lock for the exact start time before inserting a booking"
+          "text": "Add a unique constraint on (resourceId, startTime), and use the same index to serve availability reads"
         },
         {
           "optionId": "i022_async_conflict_cleanup",
-          "text": "Confirm requests immediately and let a background process find conflicts and cancel one later"
+          "text": "Take row locks on the existing bookings that overlap the interval, then insert the new booking in that transaction"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1288,17 +1288,17 @@
         {
           "kind": "wrong_option",
           "targetId": "i023_local_txn_provider_atomic",
-          "text": "The provider call is outside the local database transaction, so a rollback cannot reverse a charge that the provider has made."
+          "text": "With nothing stored before the call, a lost response leaves no intent to reconcile, and amount plus customer can match another charge."
         },
         {
           "kind": "wrong_option",
           "targetId": "i023_reuse_key_forever",
-          "text": "After the retention window the provider may have forgotten the key, so reusing it can create a second charge."
+          "text": "The end of retention means the provider may forget the key; the first charge may still have succeeded, so this can bill twice."
         },
         {
           "kind": "wrong_option",
           "targetId": "i023_mark_failed_on_timeout",
-          "text": "A delayed response leaves the outcome unknown, so allowing a new charge immediately can bill the customer twice."
+          "text": "The second provider knows nothing about the first request, so the same operationId there does not stop a second charge."
         }
       ],
       "reason": "A timeout is an unknown provider outcome; reconcile the same intent and reuse its key only within the supported retention.",
@@ -1316,15 +1316,15 @@
         },
         {
           "optionId": "i023_local_txn_provider_atomic",
-          "text": "Wrap the provider call in a local database transaction and use a rollback to reverse the charge if the response is lost"
+          "text": "Persist the intent after the provider responds, and recover a lost response by matching amount and customer"
         },
         {
           "optionId": "i023_reuse_key_forever",
-          "text": "Continue using the same provider key after its documented retention window and assume it will still deduplicate"
+          "text": "Persist the intent, and once the provider's retention window passes, issue a new key and charge again"
         },
         {
           "optionId": "i023_mark_failed_on_timeout",
-          "text": "Mark a delayed response as failed and allow the customer to submit a new charge immediately"
+          "text": "Send a timed-out charge to a second payment provider, passing the same operationId as its idempotency key"
         }
       ],
       "scoringMethod": "exact_selected_set",

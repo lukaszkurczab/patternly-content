@@ -487,28 +487,28 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "Mapping pending to false triggers old callers to create another delivery; mapping it to true falsely claims provider success. A stable delivery identity and a nonterminal resolution path avoid both errors.",
+      "reason": "Old callers treat false as final and resend, and a pending delivery cannot be reported as success. A stable delivery identity and a nonterminal resolution path avoid both errors.",
       "details": "Keep one deliveryId for the notification across retries. New readers can use RETRY_PENDING; old readers need a documented nonterminal response and status location so they can query the same delivery rather than resubmit it as new. Do not claim delivered before provider acceptance or convert an in-progress delivery to terminal failure. If an old request cannot be matched to a stable deliveryId, fail closed without creating another provider delivery; do not guess that the old request is new.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "pending_as_false",
-          "text": "Old clients interpret false as final failure and may create a second notification while the original is retrying."
+          "text": "Old clients read the boolean and do not know the new field, so they still treat false as final and create a second delivery."
         },
         {
           "kind": "wrong_option",
           "targetId": "new_status_unversioned",
-          "text": "The described readers do not have that behavior; unversioned expansion may trigger unsafe retry logic."
+          "text": "A provider retry can outlast the client or proxy timeout, leaving the old client to resend with no answer about the original delivery."
         },
         {
           "kind": "wrong_option",
           "targetId": "pending_as_true",
-          "text": "That falsely claims the provider delivered the notification before confirmation."
+          "text": "The resends arrive while the original is still RETRY_PENDING, before a confirmation exists, so they pass through as new deliveries."
         },
         {
           "kind": "wrong_option",
           "targetId": "client_retry_local",
-          "text": "Local state cannot reconcile the sender and provider. If a legacy request cannot be matched to a stable deliveryId, fail closed rather than create another delivery."
+          "text": "A delayed resend is still a second delivery request; throttling changes its timing without linking it to the original deliveryId."
         }
       ]
     },
@@ -522,19 +522,19 @@
         },
         {
           "optionId": "pending_as_false",
-          "text": "Map RETRY_PENDING to delivered=false in v1 and let old clients submit a new delivery."
+          "text": "Keep delivered=false in v1 and add an optional status field that reports RETRY_PENDING beside it."
         },
         {
           "optionId": "new_status_unversioned",
-          "text": "Add RETRY_PENDING to v1 and assume old clients will handle the unknown status safely."
+          "text": "Hold each v1 request open until the provider reports a final result, then return that boolean."
         },
         {
           "optionId": "pending_as_true",
-          "text": "Map RETRY_PENDING to delivered=true so old clients do not retry."
+          "text": "Reject a v1 resend as a duplicate once the provider has confirmed the original delivery."
         },
         {
           "optionId": "client_retry_local",
-          "text": "Keep the server boolean unchanged and store pending state only in the current client’s local cache."
+          "text": "Throttle old clients' v1 sends, delaying an immediate resend until the provider retry has ended."
         }
       ]
     },

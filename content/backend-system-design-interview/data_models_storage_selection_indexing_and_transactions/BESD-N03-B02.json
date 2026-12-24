@@ -319,7 +319,7 @@
         {
           "kind": "wrong_option",
           "targetId": "i005_request_thread_work",
-          "text": "Running the rendition inside the interactive request blocks capacity, and repeating it after a timeout duplicates the work."
+          "text": "The row describes a worker, not a job: accepted jobs waiting for a worker have no record, and new work overwrites old checkpoints."
         },
         {
           "kind": "wrong_option",
@@ -329,7 +329,7 @@
         {
           "kind": "wrong_option",
           "targetId": "i005_unbounded_retry",
-          "text": "Immediate retries of every failed rendition occupy the workers and can starve other jobs."
+          "text": "Loading a payload renders nothing; a worker replaced after that leaves a job marked complete that no one resumes."
         }
       ],
       "reason": "Accepted jobs and checkpoints must survive worker replacement; large rendition payloads can be stored separately.",
@@ -347,7 +347,7 @@
         },
         {
           "optionId": "i005_request_thread_work",
-          "text": "Run the full rendition inside the interactive request and repeat it after a timeout"
+          "text": "Keep one durable row per worker with its current jobId and checkpoint, overwritten for each new job"
         },
         {
           "optionId": "i005_status_projection_authority",
@@ -355,7 +355,7 @@
         },
         {
           "optionId": "i005_unbounded_retry",
-          "text": "Retry every failed rendition immediately while the worker remains available"
+          "text": "Record each job durably by jobId, and mark it complete once a worker has loaded its rendition payload"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -457,13 +457,13 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "details": {
-        "errorCorrection": "The nearest plausible alternative is “Treat the search index as the only record store and declare a record absent when its hit is missing”. The search index can lag, so a missing hit would wrongly declare that a source record does not exist."
+        "errorCorrection": "The source owns existence, and the projection answers text queries as of the source position it has applied. Publishing that position shows the lag. A dual write, a serving-time stamp or a check of returned hits does not tell a caller what the index has yet to receive."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i008_search_is_source",
-          "text": "The search index can lag, so a missing hit would wrongly declare that a source record does not exist."
+          "text": "Either write can fail or apply later than the other, so the index can miss records while nothing shows that it is behind."
         },
         {
           "kind": "wrong_option",
@@ -473,12 +473,12 @@
         {
           "kind": "wrong_option",
           "targetId": "i008_silent_projection_lag",
-          "text": "An empty result without freshness metadata hides index lag, so callers cannot tell it from a true no-match."
+          "text": "The serving time says when the query ran, not which source changes the index had applied, so lag stays hidden."
         },
         {
           "kind": "wrong_option",
           "targetId": "i008_delete_on_no_hit",
-          "text": "A record may be missing from the projection only because of lag, so deleting it loses valid source data."
+          "text": "Checking returned hits can drop stale ones, but a record the index has not received is not in the list to be checked."
         }
       ],
       "reason": "Search absence is ambiguous until compared with the source and its projection watermark.",
@@ -492,7 +492,7 @@
         },
         {
           "optionId": "i008_search_is_source",
-          "text": "Treat the search index as the only record store and declare a record absent when its hit is missing"
+          "text": "Write each record to the source and the search index in one request, and treat both as equally current"
         },
         {
           "optionId": "i008_scan_source_for_all_search",
@@ -500,11 +500,11 @@
         },
         {
           "optionId": "i008_silent_projection_lag",
-          "text": "Return an empty result without freshness metadata whenever indexing falls behind"
+          "text": "Report freshness as the time the query was served, attached to each response from the tenant text index"
         },
         {
           "optionId": "i008_delete_on_no_hit",
-          "text": "Delete or expire a source record when the projection returns no hit"
+          "text": "Verify each returned hit against the source, and treat the index's hit list as the full set of matches"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -680,29 +680,29 @@
     "difficulty": "advanced_security",
     "feedback": {
       "details": {
-        "errorCorrection": "The nearest plausible alternative is “Recompute the period using the current time on every retry”. Using the current time moves the source cutoff on each retry, so the same run produces different output.",
+        "errorCorrection": "A logical run is reproducible when its manifest pins what can change: the source record versions at the cutoff, the correction rules and the output format. Attempts write run-specific output that is published once complete, so a retry neither picks up later data nor exposes a partial file.",
         "scenarioApplication": "Upstream records, correction rules, and export format can change after a run; a retry must reconstruct the same logical artifact."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i012_now_each_retry",
-          "text": "Using the current time moves the source cutoff on each retry, so the same run produces different output."
+          "text": "The cutoff limits which source data is read, but changed correction rules or format versions make the retry produce different output."
         },
         {
           "kind": "wrong_option",
           "targetId": "i012_overwrite_shared_file",
-          "text": "Writing over a shared path before completion exposes partial files and lets one attempt damage another."
+          "text": "Rows written to the published path are visible before the run finishes, so a failed attempt leaves a partial file that looks like the export."
         },
         {
           "kind": "wrong_option",
           "targetId": "i012_client_claimed_actor",
-          "text": "An actor name taken from the request is not tied to an authenticated identity, so the audit trail can name the wrong person."
+          "text": "Replacing the stored file removes the earlier run's output, so retrying that logical run can no longer reproduce it."
         },
         {
           "kind": "wrong_option",
           "targetId": "i012_dedup_by_period_only",
-          "text": "Reusing one export per period ignores a different cutoff or parameters, so a legitimate corrected export cannot be produced."
+          "text": "A creation-time filter selects rows but reads their present values, so rows edited after the cutoff change the output."
         }
       ],
       "reason": "Reproduction requires pinning the input snapshot and rules/format version; run-specific output keeps partial retries separate from the completed artifact.",
@@ -716,19 +716,19 @@
         },
         {
           "optionId": "i012_now_each_retry",
-          "text": "Recompute the period using the current time on every retry"
+          "text": "Store tenant, period, source cutoff and requester in the run record, and regenerate on retry with the correction rules and output format deployed at that moment"
         },
         {
           "optionId": "i012_overwrite_shared_file",
-          "text": "Write each attempt directly over one shared export path and expose it before completion"
+          "text": "Pin source record, rule and format versions in a run manifest, and have each attempt write its rows straight into the run's published file path"
         },
         {
           "optionId": "i012_client_claimed_actor",
-          "text": "Accept an actor name from the export request as audit attribution without binding it to authenticated identity"
+          "text": "Use an export ledger keyed by tenant and period that keeps the latest run's file, replacing it when a corrected cutoff or rule set is requested"
         },
         {
           "optionId": "i012_dedup_by_period_only",
-          "text": "Allow one export per period forever and silently reuse it even when source cutoff or run parameters differ"
+          "text": "Re-run the source query for rows created before the cutoff, then render the result with the rule and format versions pinned in the run record"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -995,12 +995,12 @@
         {
           "kind": "wrong_option",
           "targetId": "i017_discard_old_events",
-          "text": "Deleting out-of-order events loses valid carrier evidence that is needed for audit and reconciliation."
+          "text": "A carrier timestamp is not the source's ordering: clock differences between scanners can make a late, lower-sequence event look newer."
         },
         {
           "kind": "wrong_option",
           "targetId": "i017_client_sequence",
-          "text": "The browsing client is not the source of carrier events, so its sequence value cannot establish their order."
+          "text": "A late event receives the newest arrival number, so it replaces the state that a higher sourceSequence had set."
         }
       ],
       "reason": "A late event cannot replace newer state; destination search is only a projection.",
@@ -1022,11 +1022,11 @@
         },
         {
           "optionId": "i017_discard_old_events",
-          "text": "Delete every event that arrives out of order without preserving it for audit or reconciliation"
+          "text": "Update the parcel row when an event's carrier timestamp is newer than the timestamp stored on it"
         },
         {
           "optionId": "i017_client_sequence",
-          "text": "Trust a sequence value supplied by the browsing client rather than the carrier-authenticated event"
+          "text": "Number events by server arrival at ingest, and project parcel state from the highest number"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1053,29 +1053,29 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "details": {
-        "errorCorrection": "The nearest plausible alternative is “Store every large payload inline in the hot job-status row”. Large payloads in the hot status row make every status read move unneeded bytes and increase write amplification.",
+        "errorCorrection": "A retried request has to resolve to the job it already created. A unique (tenantId, requestKey) on the durable ledger does that atomically, which a server-generated jobId, a cache entry or a lagging regional copy cannot. An unknown provider outcome stays on that job until it is reconciled.",
         "scenarioApplication": "The tenant-scoped requestKey survives lost responses; status reads and large payload placement have separate access needs."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i018_payload_in_job_row",
-          "text": "Large payloads in the hot status row make every status read move unneeded bytes and increase write amplification."
+          "text": "An unknown outcome can mean the provider already ran and billed the work, so a new job after a deadline can bill it twice."
         },
         {
           "kind": "wrong_option",
           "targetId": "i018_region_replica_solves_retry",
-          "text": "Replication copies job state but does not deduplicate a retried request, so a second billable extraction is still possible."
+          "text": "A retry can reach a region before the first row has been replicated, so two jobs are created and both call the provider."
         },
         {
           "kind": "wrong_option",
           "targetId": "i018_new_job_after_timeout",
-          "text": "A delayed response does not mean the job failed, so a new jobId can start and bill the same extraction twice."
+          "text": "A retried request arrives as a new submission with a new jobId, so workers comparing jobIds see two different jobs."
         },
         {
           "kind": "wrong_option",
           "targetId": "i018_cache_job_status",
-          "text": "An evictable cache as the only record can lose accepted work, leaving the job untraceable and open to being billed again."
+          "text": "A cache entry can be evicted or lost, after which the retry is treated as new and can start a second billable extraction."
         }
       ],
       "reason": "A generated jobId cannot deduplicate a retried request; a tenant-scoped requestKey must atomically resolve to the same job, and ambiguous provider work needs reconciliation before another billable call.",
@@ -1089,19 +1089,19 @@
         },
         {
           "optionId": "i018_payload_in_job_row",
-          "text": "Store every large payload inline in the hot job-status row"
+          "text": "Keep jobs in a durable ledger with payloads stored apart, and open a replacement job with a new key when the provider outcome stays unknown past a deadline"
         },
         {
           "optionId": "i018_region_replica_solves_retry",
-          "text": "Replicate job state across regions and assume replication itself prevents a duplicate billable extraction"
+          "text": "Replicate job rows across regions asynchronously, and let the region that receives a retry create the job when its local copy holds no row yet for that requestKey"
         },
         {
           "optionId": "i018_new_job_after_timeout",
-          "text": "Create a new jobId whenever a worker response is delayed"
+          "text": "Generate the jobId on the server for each submission, and have workers deduplicate by jobId before they send the stored payload to the extraction provider"
         },
         {
           "optionId": "i018_cache_job_status",
-          "text": "Use an evictable status cache as the only record of accepted work"
+          "text": "Record requestKey and jobId in a long-TTL cache ahead of the ledger write, and treat a cache miss as a request that has not been accepted before"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1128,28 +1128,28 @@
     "difficulty": "intermediate",
     "feedback": {
       "details": {
-        "errorCorrection": "The nearest plausible alternative is “Check for a free interval and insert in a separate operation without a range constraint”. Two transactions can both find the interval free and insert, so overlapping bookings are both confirmed."
+        "errorCorrection": "Non-overlap is a rule across rows, so the store has to compare ranges at commit: an exclusion constraint on resourceId and the time range does that, while the resource and time index serves availability reads. A Read Committed overlap query, a row version or uniqueness on exact boundaries does not catch a concurrent overlapping insert."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i019_read_then_insert",
-          "text": "Two transactions can both find the interval free and insert, so overlapping bookings are both confirmed."
+          "text": "At Read Committed neither transaction sees the other's uncommitted row, so both queries come back clean and both commit."
         },
         {
           "kind": "wrong_option",
           "targetId": "i019_ordinary_range_index",
-          "text": "A normal index speeds up the lookup but does not reject overlapping ranges at write time."
+          "text": "A version protects one row from lost updates; two overlapping bookings are separate rows, so neither write is stale."
         },
         {
           "kind": "wrong_option",
           "targetId": "i019_cache_slot_mutex",
-          "text": "Ranges that overlap can have different start times, so locking the exact start lets both bookings pass."
+          "text": "Uniqueness on both boundaries rejects an identical range, while ranges that overlap in part differ and are both accepted."
         },
         {
           "kind": "wrong_option",
           "targetId": "i019_cleanup_after_confirm",
-          "text": "Both bookings stay confirmed until the later process runs, so users hold conflicting reservations in the meantime."
+          "text": "Each instance has its own queue, so two instances can process overlapping requests for one resource at the same time."
         }
       ],
       "reason": "A normal availability read cannot prevent concurrent confirmations; the booking write must enforce non-overlap.",
@@ -1163,19 +1163,19 @@
         },
         {
           "optionId": "i019_read_then_insert",
-          "text": "Check for a free interval and insert in a separate operation without a range constraint"
+          "text": "Insert the booking, query for overlaps in the same Read Committed transaction, and roll back on a hit"
         },
         {
           "optionId": "i019_ordinary_range_index",
-          "text": "Add a normal resource/time index and assume it rejects overlapping ranges"
+          "text": "Add a version column to each booking row, and reject a write whose version is older than the stored one"
         },
         {
           "optionId": "i019_cache_slot_mutex",
-          "text": "Lock only the exact requested start time in an expiring cache"
+          "text": "Declare a unique index on (resourceId, startTime, endTime), and serve availability reads from that index"
         },
         {
           "optionId": "i019_cleanup_after_confirm",
-          "text": "Confirm both bookings and rely on a later process to find and cancel conflicts"
+          "text": "Queue bookings per resource inside each application instance, then check for overlap and insert in order"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1202,29 +1202,29 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "details": {
-        "errorCorrection": "The nearest plausible alternative is “Create a new intent and provider key after a delayed response”. It fails because the original request may still have authorized the charge.",
+        "errorCorrection": "The intent is durable before the provider call and owns the key. Within retention the same key can be resent; after it, or while the result is inconclusive, the intent stays pending until the provider outcome is reconciled. A timeout, an expired key, a rollback or a sent void does not show that no authorization exists.",
         "scenarioApplication": "Provider idempotency is bounded by documented retention, and retries can arrive after that window with an unknown authorization outcome."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i020_new_charge_on_timeout",
-          "text": "The original request may still have authorized the charge."
+          "text": "A stable key protects while the provider retains it; after the window the same key can be accepted as a new charge."
         },
         {
           "kind": "wrong_option",
           "targetId": "i020_local_txn_provider_atomic",
-          "text": "The provider is outside that local transaction, so a rollback cannot reverse its authorization."
+          "text": "The provider call is outside the transaction: a rollback drops the record of the intent and leaves the authorization in place."
         },
         {
           "kind": "wrong_option",
           "targetId": "i020_cache_intent_only",
-          "text": "A restart loses the operation identity needed to reconcile the outcome."
+          "text": "A restart or an eviction removes the entry although the charge may exist, so the retry is sent as a new charge."
         },
         {
           "kind": "wrong_option",
           "targetId": "i020_reuse_key_unbounded",
-          "text": "After the provider prunes the key, the same key may create another charge."
+          "text": "Sending a void does not show that it was applied to the earlier authorization, so the new charge can bill the customer twice."
         }
       ],
       "reason": "An expired key may no longer deduplicate; an inconclusive outcome must remain pending until reconciled, with no fresh charge based on timeout alone.",
@@ -1238,19 +1238,19 @@
         },
         {
           "optionId": "i020_new_charge_on_timeout",
-          "text": "Create a new intent and provider key after a delayed response"
+          "text": "Persist one intent per operationId, derive the provider key from it, and resend under that key on each retry for as long as checkout keeps asking"
         },
         {
           "optionId": "i020_local_txn_provider_atomic",
-          "text": "Wrap the network call in a local database transaction and rely on rollback to reverse provider-side authorization"
+          "text": "Insert the intent in a transaction that spans the provider call, committing on a response and rolling back on a timeout"
         },
         {
           "optionId": "i020_cache_intent_only",
-          "text": "Keep the operation state only in a process cache until the provider responds"
+          "text": "Keep the key and outcome in the service cache for the retention window, and treat an absent entry as a new charge"
         },
         {
           "optionId": "i020_reuse_key_unbounded",
-          "text": "Reuse one provider key indefinitely without regard to provider retention"
+          "text": "When the window expires, send a void for the unanswered charge and submit a new one as soon as the void is sent"
         }
       ],
       "scoringMethod": "exact_selected_set",

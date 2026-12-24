@@ -148,27 +148,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "Quota and fairness govern resource access; conditional write governs document correctness. Keep both controls at their respective boundaries.",
-      "details": "Cap concurrent write work per tenant/user and schedule fairly across tenants. Every mutation still carries expectedRevision and performs atomic compare-and-swap at the document owner. If admission is deferred, return an explicit result; do not weaken CAS to increase throughput. A global queue can become a noisy-neighbor bottleneck.",
+      "details": "Cap concurrent write work per tenant/user and schedule fairly across tenants. Every mutation still carries expectedRevision and performs atomic compare-and-swap at the document owner. If admission is deferred, return an explicit result; compare the revision at commit, not when the write is queued. Limits set per document do not make tenants share capacity fairly.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "global_quota_bypass_cas",
-          "text": "Admission does not replace the revision invariant; admitted stale writes can still overwrite one another."
+          "text": "Another write can commit while this one waits in the queue, so a check made on entry lets a stale edit overwrite it."
         },
         {
           "kind": "wrong_option",
           "targetId": "largest_tenant_priority",
-          "text": "This systematically starves smaller tenants rather than providing tenant fairness."
+          "text": "A tenant with many documents gets many separate limits, so the enterprise burst can still crowd out smaller tenants."
         },
         {
           "kind": "wrong_option",
           "targetId": "quota_after_commit",
-          "text": "Late admission cannot bound the write load and may already have caused contention or data loss."
+          "text": "Arrival order compares no revision, so a later edit made from a stale base replaces the earlier one instead of receiving a conflict."
         },
         {
           "kind": "wrong_option",
           "targetId": "serial_all_tenants",
-          "text": "Global serialization can let one tenant’s backlog block all others and still needs CAS for stale edits."
+          "text": "Conflicts arise between edits of one document; a burst across many documents meets few of them and keeps taking capacity."
         }
       ]
     },
@@ -182,19 +182,19 @@
         },
         {
           "optionId": "global_quota_bypass_cas",
-          "text": "Apply a global quota and let admitted writes use unconditional updates to reduce transaction overhead."
+          "text": "Use per-tenant fair queues and compare each write's base revision as it enters the queue."
         },
         {
           "optionId": "largest_tenant_priority",
-          "text": "Give the highest-volume tenant the largest share of all write slots to keep its throughput high."
+          "text": "Limit the write rate of each document and apply compare-and-swap at its revision owner."
         },
         {
           "optionId": "quota_after_commit",
-          "text": "Commit every write first and calculate tenant quota violations asynchronously."
+          "text": "Give each tenant a bounded queue, and let arrival order in that queue decide which edit of a document wins."
         },
         {
           "optionId": "serial_all_tenants",
-          "text": "Put every tenant behind one global serial queue with no per-tenant fairness or bounded wait."
+          "text": "Admit writes as they arrive and let compare-and-swap conflicts push the busiest tenant to back off."
         }
       ]
     },
@@ -285,28 +285,28 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "The quota belongs to the account and must be checked before side effects. Stable identity preserves convergence while an explicit 429/deferred response communicates admission.",
-      "details": "Track request budget per account, calculate it before mutation, and define whether excess work is rejected or durably deferred. Return 429 with a retry policy when not accepted. Reuse the same submission ID for retries and store completion as idempotent state. Never return success for dropped work or 429 after the update has already committed.",
+      "reason": "The quota belongs to the account. A stable submission identity that outlives the rate window keeps retries from counting twice, and deferred work counts as accepted once it is durable.",
+      "details": "Track request budget per account, calculate it before mutation, and define whether excess work is rejected or durably deferred. Return 429 with a retry policy when not accepted. Reuse the same submission ID for retries and store completion as idempotent state. Keep that ID for as long as clients may retry, independently of the rate window, and store deferred work durably before acknowledging it.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "increment_on_retry",
-          "text": "A throttled or lost-response retry can count the same completion multiple times."
+          "text": "An atomic increment is safe against concurrent updates but not against repeats; a retry after a lost response adds the completion again."
         },
         {
           "kind": "wrong_option",
           "targetId": "silent_drop_429",
-          "text": "Success claims an update was accepted even though no durable progress state exists."
+          "text": "202 tells the client the work was accepted, yet an instance restart drops the queue and the completion is lost."
         },
         {
           "kind": "wrong_option",
           "targetId": "global_quota",
-          "text": "One account’s burst can consume the shared limit and block unrelated learners."
+          "text": "A client can retry after the window resets, for example when the response was lost, and the forgotten ID is then counted again."
         },
         {
           "kind": "wrong_option",
           "targetId": "limit_after_write",
-          "text": "The side effect already happened; a retry after 429 can duplicate it."
+          "text": "A retry arrives at a later time and gets a different ID, so the server cannot recognize the completion it already stored."
         }
       ]
     },
@@ -320,19 +320,19 @@
         },
         {
           "optionId": "increment_on_retry",
-          "text": "Ask the client to retry every 429 using a new submission ID and increment progress for each attempt."
+          "text": "Apply a per-account budget and record each accepted completion with an atomic counter increment."
         },
         {
           "optionId": "silent_drop_429",
-          "text": "Return success while discarding requests that exceed the account budget."
+          "text": "Answer 202 to over-budget updates and hold them in an in-memory queue until the next minute."
         },
         {
           "optionId": "global_quota",
-          "text": "Apply one global 30-per-minute limit across all learners."
+          "text": "Limit each account's rate and keep submission IDs for deduplication until that minute window resets."
         },
         {
           "optionId": "limit_after_write",
-          "text": "Write the progress update, then return 429 if the account has exceeded quota."
+          "text": "Build each submission ID on the server from the account and arrival time, then skip stored IDs."
         }
       ]
     },

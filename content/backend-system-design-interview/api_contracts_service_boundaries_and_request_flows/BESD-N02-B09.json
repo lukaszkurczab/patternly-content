@@ -153,22 +153,22 @@
         {
           "kind": "wrong_option",
           "targetId": "split_check_commit",
-          "text": "The check and commit can race across service boundaries, allowing overlapping bookings."
+          "text": "The projection can be ten seconds behind, so two requests both pass validation and the database stores overlapping rows."
         },
         {
           "kind": "wrong_option",
           "targetId": "replicated_authority",
-          "text": "Independent authorities can both confirm the same resource range before reconciliation."
+          "text": "Two requests for one resource can land in different shards, each of which sees no conflict in its own records."
         },
         {
           "kind": "wrong_option",
           "targetId": "read_projection_confirms",
-          "text": "A 10-second-stale projection is advisory and cannot serialize competing writes."
+          "text": "A cache that confirms first and persists later becomes the real owner; a lost or divergent entry can leave a double or vanished booking."
         },
         {
           "kind": "wrong_option",
           "targetId": "one_service_all_reads",
-          "text": "This preserves ownership but ignores the stated read scaling need; a bounded-stale projection can scale independently."
+          "text": "Extra instances add service capacity, but availability reads still load the same primary, so the read path is not scaled."
         }
       ]
     },
@@ -182,19 +182,19 @@
         },
         {
           "optionId": "split_check_commit",
-          "text": "Put availability checking in a read service and reservation commit in another service without a shared atomic claim."
+          "text": "Validate overlap in the booking service using the projection, then insert the accepted row into the owner database."
         },
         {
           "optionId": "replicated_authority",
-          "text": "Allow each booking service instance to maintain its own authoritative slot ledger and reconcile later."
+          "text": "Shard bookings by request ID across services, with each shard rejecting overlaps among its own records."
         },
         {
           "optionId": "read_projection_confirms",
-          "text": "Treat a fresh-enough read projection as the owner of slot reservation and confirm directly from it."
+          "text": "Confirm reservations in a write-behind cache that serves availability and saves bookings to the database later."
         },
         {
           "optionId": "one_service_all_reads",
-          "text": "Keep all high-volume availability reads on the transactional write database to avoid a staleness contract."
+          "text": "Add more booking service instances and let them serve reads and writes from the one primary database."
         }
       ]
     },
@@ -989,17 +989,17 @@
         {
           "kind": "wrong_option",
           "targetId": "split_check_and_commit",
-          "text": "The cross-service gap allows concurrent requests to both pass the check."
+          "text": "Another buyer can claim the seat between the availability answer and presentation's write, so two reservations can hold one seat."
         },
         {
           "kind": "wrong_option",
           "targetId": "acceptance_as_confirmed",
-          "text": "A status projection cannot claim the seat before the inventory owner commits it."
+          "text": "A queued request has claimed nothing yet and can still lose to another buyer, so the reported status may be untrue."
         },
         {
           "kind": "wrong_option",
           "targetId": "status_retries_allocation",
-          "text": "A read-only status request would create repeated allocations and duplicate side effects."
+          "text": "A hold can expire and go to another buyer while presentation is confirming it, so the final decision has to stay with inventory."
         }
       ]
     },
@@ -1017,15 +1017,15 @@
         },
         {
           "optionId": "split_check_and_commit",
-          "text": "Put seat availability in one service and final reservation in another with no atomic claim protocol."
+          "text": "Have presentation ask inventory whether a seat is free, then record the reservation with the status it shows."
         },
         {
           "optionId": "acceptance_as_confirmed",
-          "text": "Treat a pending status view as proof the seat has been reserved and issue a ticket immediately."
+          "text": "Let presentation report a seat as reserved once inventory has accepted the claim request onto its queue."
         },
         {
           "optionId": "status_retries_allocation",
-          "text": "Have every status refresh call the allocator again when state is pending."
+          "text": "Have inventory place expiring seat holds, and let presentation decide which holds become confirmed."
         }
       ]
     },
@@ -1127,17 +1127,17 @@
         {
           "kind": "wrong_option",
           "targetId": "stale_as_missing",
-          "text": "Projection lag is not proof that the source asset does not exist."
+          "text": "The two writes can fail independently, so the projection can silently diverge while callers treat it as current."
         },
         {
           "kind": "wrong_option",
           "targetId": "split_no_result_contract",
-          "text": "Callers cannot distinguish source absence from projection or dependency failure."
+          "text": "The first answer may come from the lagging side, and a common shape hides whether it means stale, missing or failed."
         },
         {
           "kind": "wrong_option",
           "targetId": "copy_all_to_one",
-          "text": "This ignores the established read load; projections can help if their freshness and result semantics are explicit."
+          "text": "A change event that has not arrived makes an existing asset look missing, because the search service cannot know what it has not received."
         }
       ]
     },
@@ -1155,15 +1155,15 @@
         },
         {
           "optionId": "stale_as_missing",
-          "text": "Return confirmed missing whenever a separate projection has no current entry."
+          "text": "Dual-write each change to the source and the projection, and treat the projection as current for reads."
         },
         {
           "optionId": "split_no_result_contract",
-          "text": "Create separate source and cache services but let each return its own undocumented 404/503 behavior."
+          "text": "Put a gateway over source and projection that returns whichever answers first in one common response shape."
         },
         {
           "optionId": "copy_all_to_one",
-          "text": "Force every read through the source database despite independent cache/search scaling needs."
+          "text": "Give the search service ownership of metadata lookups, including existence, fed by source change events."
         }
       ]
     },
@@ -1190,17 +1190,17 @@
         {
           "kind": "wrong_option",
           "targetId": "gateway_only_dedup",
-          "text": "The gateway cannot know the physical effect completed when its response was lost; replay protection must reach the actuation boundary."
+          "text": "A device that acted and lost its reply looks the same as one that never received the command, so redelivery repeats the action."
         },
         {
           "kind": "wrong_option",
           "targetId": "transport_is_execution",
-          "text": "Delivery acknowledgment proves transport progress, not actuator state."
+          "text": "Expiry limits how long redelivery runs, but a redelivery inside that window still repeats an action the device has performed."
         },
         {
           "kind": "wrong_option",
           "targetId": "device_new_identity",
-          "text": "A replay becomes a new action and can repeat the unsafe physical effect."
+          "text": "Protocol-level exactly-once covers the message handshake within a session; it does not record whether the actuator moved before a crash or a new session."
         },
         {
           "kind": "wrong_option",
@@ -1219,15 +1219,15 @@
         },
         {
           "optionId": "gateway_only_dedup",
-          "text": "Deduplicate only at the gateway and assume a device that acted before a lost response will not act again."
+          "text": "Record executed command IDs at the gateway when the device replies, and redeliver commands that have no reply."
         },
         {
           "optionId": "transport_is_execution",
-          "text": "Treat successful message delivery as proof the device performed the physical action."
+          "text": "Give each command a short expiry at the gateway, and redeliver it to the device until that time passes."
         },
         {
           "optionId": "device_new_identity",
-          "text": "Generate a new command identity on every reconnect so each delivery attempt is independently accepted."
+          "text": "Use MQTT QoS 2 between gateway and device, and let the device actuate each message the session hands it."
         },
         {
           "optionId": "two_effect_owners",

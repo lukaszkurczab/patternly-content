@@ -18,7 +18,7 @@
         {
           "kind": "wrong_option",
           "targetId": "no_deadline",
-          "text": "The provider is slower than the 700 ms budget, so an unbounded wait consumes shared request capacity."
+          "text": "Three attempts of 700 ms can hold the caller and its slot for over two seconds, far past the point where the caller gave up."
         },
         {
           "kind": "wrong_option",
@@ -28,7 +28,7 @@
         {
           "kind": "wrong_option",
           "targetId": "global_failure_domain",
-          "text": "A provider-specific failure would block unrelated healthy dependencies."
+          "text": "The slow provider fills the shared pool and trips the shared breaker, so calls to healthy providers are delayed or stopped."
         }
       ]
     },
@@ -46,7 +46,7 @@
         },
         {
           "optionId": "no_deadline",
-          "text": "Wait indefinitely for the provider and hold the gateway request worker until it returns."
+          "text": "Give each attempt a 700 ms timeout and let the delivery worker make three attempts while the caller waits."
         },
         {
           "optionId": "retry_permanent",
@@ -54,13 +54,13 @@
         },
         {
           "optionId": "global_failure_domain",
-          "text": "Use one shared circuit breaker for all providers so repeated timeouts here stop calls to healthy providers."
+          "text": "Let the delivery worker own bounded retries, and share one concurrency pool and breaker across providers."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B07",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A notification provider has a 700 ms caller SLA and usually responds in 1.5 seconds. Only one layer may retry, with at most three attempts and jittered backoff; other providers must keep serving requests. What timeout/retry contract fits?",
+    "prompt": "A notification provider usually answers in 1.5 seconds, but the caller gives up after 700 ms. The SDK, the gateway and the delivery worker can each retry, and the same service also calls other, healthy providers. A delivery may get at most three attempts, with jittered backoff. What timeout and retry contract fits?",
     "questionId": "besd-n02-b07-i018",
     "sourceRefs": [
       "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",
@@ -499,7 +499,7 @@
         {
           "kind": "wrong_option",
           "targetId": "fresh_id_on_timeout",
-          "text": "The prior command may already have executed; a new identity can repeat the unsafe effect."
+          "text": "A gateway that accepts a cancel has not undone an action the device may already have performed, so the new command can repeat it."
         },
         {
           "kind": "wrong_option",
@@ -509,7 +509,7 @@
         {
           "kind": "wrong_option",
           "targetId": "gateway_only_dedup",
-          "text": "The gateway may not know whether the device acted before a response was lost; dedup belongs at the effect boundary too."
+          "text": "A device restart clears working memory, so a later retry of an already performed command looks new and actuates again."
         },
         {
           "kind": "wrong_option",
@@ -528,15 +528,15 @@
         },
         {
           "optionId": "fresh_id_on_timeout",
-          "text": "Create a new command ID after every timeout so the device can retry the physical action."
+          "text": "Send a cancel at the timeout and, once the gateway accepts it, issue the command again under a new ID."
         },
         {
           "optionId": "cancel_means_not_run",
-          "text": "Treat client cancellation as proof that the device never received or executed the command."
+          "text": "Treat client cancellation as proof that the device did not receive or execute the command."
         },
         {
           "optionId": "gateway_only_dedup",
-          "text": "Deduplicate sends at the gateway and assume the device cannot execute a repeated delivery."
+          "text": "Retry with the same device sequence ID, and have the device keep performed IDs in working memory."
         },
         {
           "optionId": "retry_until_ack",
@@ -546,7 +546,7 @@
     },
     "mentalUnitId": "BESD-N02-B07",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "An IoT command request times out after delivery may have reached the device. Canceling the client’s wait must not imply the physical action did not occur. What retry contract prevents repeating the unsafe command?",
+    "prompt": "An IoT command request times out after delivery may have reached the device, and the client stops waiting. The command moves a physical actuator, so running it twice is unsafe. What retry contract fits?",
     "questionId": "besd-n02-b07-i025",
     "sourceRefs": [
       "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",
@@ -615,7 +615,7 @@
     },
     "mentalUnitId": "BESD-N02-B07",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A webhook sender receives no acknowledgment before its deadline. Delivery is at-least-once; the receiver deduplicates by event ID. Only one component may own retries, with exponential backoff and a maximum attempt window. What policy should be used?",
+    "prompt": "A webhook sender gets no acknowledgment before its deadline and cannot tell whether the receiver processed the event. Delivery is at-least-once. Both the sender's HTTP library and its delivery worker are able to retry, and the receiver may be recovering from an outage. What policy should be used?",
     "questionId": "besd-n02-b07-i026",
     "sourceRefs": [
       "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",
@@ -781,7 +781,7 @@
         {
           "kind": "wrong_option",
           "targetId": "retry_each_layer",
-          "text": "Multiple owners can create more than two attempts and duplicate completion state."
+          "text": "A restart or another instance has no memory of the submission ID, so the retry adds the progress a second time."
         },
         {
           "kind": "wrong_option",
@@ -791,7 +791,7 @@
         {
           "kind": "wrong_option",
           "targetId": "no_status_record",
-          "text": "Without durable state, the service cannot know whether to repeat or report the prior result."
+          "text": "A retry can read the flag as unset between the two writes, or a crash can leave them apart, so progress is added twice."
         }
       ]
     },
@@ -805,11 +805,11 @@
         },
         {
           "optionId": "increment_each_attempt",
-          "text": "Send incrementCompletion on every attempt and let the client ignore duplicate response messages."
+          "text": "Send incrementCompletion on each attempt and let the client ignore duplicate response messages."
         },
         {
           "optionId": "retry_each_layer",
-          "text": "Let the SDK and progress service each retry twice with independent identities."
+          "text": "Let the progress service retry twice and skip repeats using IDs held in its process memory."
         },
         {
           "optionId": "new_submission_id",
@@ -817,13 +817,13 @@
         },
         {
           "optionId": "no_status_record",
-          "text": "Retry a timeout but keep no record of whether the original completion committed."
+          "text": "Check the completion flag before each of two retries, then write flag and progress separately."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B07",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A learner submission marks a module complete. The response can be lost, and only the progress service may retry, at most twice. Repeating the same completion must not add progress twice. What retry rule should apply?",
+    "prompt": "A learner submission marks a module complete and raises a progress total. The response can be lost, the system may retry at most twice, and both the client SDK and the progress service are able to retry. Repeating the same completion must not add progress twice. What retry rule should apply?",
     "questionId": "besd-n02-b07-i029",
     "sourceRefs": [
       "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",
@@ -1058,12 +1058,12 @@
         {
           "kind": "wrong_option",
           "targetId": "flag_is_rollback",
-          "text": "Changing the flag does not restore incompatible persisted records."
+          "text": "Until the job finishes, old clients still meet new-shape records, and reversing a migration with an unknown outcome can damage data."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_rule_wait",
-          "text": "The required read budget is violated, and waiting does not provide a safe outcome."
+          "text": "Records that the migration or earlier requests already changed stay in the new shape, so old clients may still fail to read them."
         },
         {
           "kind": "wrong_option",
@@ -1082,15 +1082,15 @@
         },
         {
           "optionId": "retry_migration_forever",
-          "text": "Retry the schema mutation after every timeout until it reports success, without checking whether the first attempt committed."
+          "text": "Retry the schema mutation after each timeout until it reports success, without checking whether the first attempt committed."
         },
         {
           "optionId": "flag_is_rollback",
-          "text": "Return rollback success when the flag write is accepted, even though old readers may no longer read persisted data."
+          "text": "Report rollback done once the flag write commits, and restore old record shapes with a background job."
         },
         {
           "optionId": "unbounded_rule_wait",
-          "text": "Wait beyond the 100 ms deadline until the rule service responds and keep the request open."
+          "text": "Treat the disabled flag as a completed rollback, since new code then stops writing the new shape."
         },
         {
           "optionId": "no_rollback_state",
@@ -1100,7 +1100,7 @@
     },
     "mentalUnitId": "BESD-N02-B07",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A rollout rule read has a 100 ms deadline. Disabling the feature must produce an explicit rollback result, while persisted records remain readable by old clients. A timeout must not blindly repeat an irreversible schema migration. What retry contract fits?",
+    "prompt": "An operator disables a feature. Rule reads have a 100 ms deadline, a schema migration call has just timed out with its outcome unknown, and old clients read the same persisted records. Operators need to know whether the rollback took effect. What retry contract fits?",
     "questionId": "besd-n02-b07-i033",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/design/api-design",

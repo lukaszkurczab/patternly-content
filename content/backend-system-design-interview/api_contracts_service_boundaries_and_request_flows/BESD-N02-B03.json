@@ -224,7 +224,7 @@
         {
           "kind": "wrong_option",
           "targetId": "telemetry_stream_no_window",
-          "text": "A streaming transport without flow control does not slow the 50,000-event burst when the two-second buffer is full."
+          "text": "TCP slows a sender when the receiver stops reading. A handler that keeps draining the socket into memory lets producers continue at burst rate while the queue grows."
         },
         {
           "kind": "wrong_option",
@@ -248,15 +248,15 @@
         },
         {
           "optionId": "telemetry_unary_per_event",
-          "text": "Send each measurement as an independent unary call and let the server accept requests without a shared in-flight limit."
+          "text": "Send each measurement as its own unary call, and accept requests with no shared in-flight limit."
         },
         {
           "optionId": "telemetry_stream_no_window",
-          "text": "Open a stream but allow producers to send at full burst rate without acknowledgments or a bounded receive window."
+          "text": "Open a stream, rely on TCP to slow producers, and have the handler read events into a memory queue."
         },
         {
           "optionId": "telemetry_ack_before_buffer",
-          "text": "Acknowledge every event when it reaches the stream handler, before it is added to the durable bounded buffer."
+          "text": "Acknowledge each event when it reaches the stream handler, before it is put in the durable buffer."
         },
         {
           "optionId": "telemetry_shared_query_pool",
@@ -266,7 +266,7 @@
     },
     "mentalUnitId": "BESD-N02-B03",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Telemetry producers send measurements continuously at 10,000 events per second, with bursts to 50,000. The ingestion owner can buffer at most two seconds of data, and producers must slow down when that buffer fills so query-serving capacity remains available. Which producer interaction provides the needed flow control?",
+    "prompt": "Telemetry producers send measurements continuously at 10,000 events per second, with bursts to 50,000. The ingestion owner can buffer at most two seconds of data, and producers must slow down when that buffer fills so query-serving capacity remains available. Which producer interaction fits?",
     "questionId": "besd-n02-b03-i021",
     "sourceRefs": [
       "https://grpc.io/docs/guides/flow-control/",
@@ -404,7 +404,7 @@
     },
     "mentalUnitId": "BESD-N02-B03",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "An authenticated administrator submits one audit event and expects the API response to mean the record has been durably appended with the administrator’s identity. Events are normally small individual records; bulk import is a separate path. What interaction contract should the append endpoint provide?",
+    "prompt": "An authenticated administrator submits one audit event. Months later, auditors will treat the API's success reply as proof of what happened and who did it. Events are normally small individual records; bulk import is a separate path. What interaction contract should the append endpoint provide?",
     "questionId": "besd-n02-b03-i023",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/design/api-design"
@@ -494,7 +494,7 @@
         {
           "kind": "wrong_option",
           "targetId": "extraction_stream_only",
-          "text": "The caller may lose its connection during long work; reconnecting as a new request can duplicate the provider charge."
+          "text": "A crash after the provider call, or two retries arriving together, finds no saved job and calls the provider again, so the work is billed twice."
         },
         {
           "kind": "wrong_option",
@@ -509,7 +509,7 @@
         {
           "kind": "wrong_option",
           "targetId": "extraction_status_only",
-          "text": "Without an addressable identity, retries cannot resolve to the original work and status cannot be queried reliably."
+          "text": "A worker that crashes after the provider accepted the call retries under a new ID, which the provider treats as separate billable work."
         }
       ]
     },
@@ -523,7 +523,7 @@
         },
         {
           "optionId": "extraction_stream_only",
-          "text": "Keep a stream open until extraction completes and treat reconnect as a new extraction request if the stream drops."
+          "text": "Look up the intent ID, call the provider if no job is found, then save the job and return its ID."
         },
         {
           "optionId": "extraction_new_job_retry",
@@ -535,7 +535,7 @@
         },
         {
           "optionId": "extraction_status_only",
-          "text": "Return only a generic pending response with no stable operation ID or persisted intent record."
+          "text": "Save the job under the intent ID, and let each worker attempt call the provider with a new request ID."
         }
       ]
     },
@@ -1122,7 +1122,7 @@
         {
           "kind": "wrong_option",
           "targetId": "price_unconditional_write",
-          "text": "Unconditional last-arrival writes can roll the published price backward."
+          "text": "Two publications can both pass the read before either writes, so revision 41 can still be written after 42 and roll the price back."
         },
         {
           "kind": "wrong_option",
@@ -1146,11 +1146,11 @@
         },
         {
           "optionId": "price_stream_is_authority",
-          "text": "Broadcast revision 42 on a stream and let checkout treat receipt of that event as proof every read path has applied it."
+          "text": "Broadcast revision 42 on a stream, and let checkout treat its receipt as proof that read paths have applied it."
         },
         {
           "optionId": "price_unconditional_write",
-          "text": "Accept any incoming revision and overwrite the current price, even if a delayed revision 41 arrives after 42."
+          "text": "Read the current revision, and if the new one is higher, write the price in a second statement."
         },
         {
           "optionId": "price_cache_ack",
@@ -1158,7 +1158,7 @@
         },
         {
           "optionId": "price_long_stream_request",
-          "text": "Hold the publish RPC open until every checkout instance acknowledges the revision notification."
+          "text": "Hold the publish RPC open until each checkout instance acknowledges the revision notification."
         }
       ]
     },

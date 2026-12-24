@@ -13,7 +13,7 @@
         {
           "kind": "wrong_option",
           "targetId": "global_rate_only",
-          "text": "A noisy device can consume the shared budget and delay urgent commands from other devices."
+          "text": "Front placement helps a command already queued. A queue filled with ordinary commands still rejects a new safety command."
         },
         {
           "kind": "wrong_option",
@@ -23,7 +23,7 @@
         {
           "kind": "wrong_option",
           "targetId": "quota_is_dedup",
-          "text": "Admission limits request volume but do not deduplicate repeated actuation intent."
+          "text": "A device that used its quota on ordinary traffic then has its urgent safety command rejected, despite that command's priority."
         },
         {
           "kind": "wrong_option",
@@ -42,7 +42,7 @@
         },
         {
           "optionId": "global_rate_only",
-          "text": "Use one global rate limit for all devices and return the same response regardless of command priority."
+          "text": "Apply per-device quotas and put urgent safety commands at the front of one shared bounded queue."
         },
         {
           "optionId": "quota_after_enqueue",
@@ -50,11 +50,11 @@
         },
         {
           "optionId": "quota_is_dedup",
-          "text": "Assume that a device within quota cannot replay the same physical command more than once."
+          "text": "Count safety commands within each device's quota, and reject the excess with a retry time."
         },
         {
           "optionId": "silent_drop",
-          "text": "Return success to every device and drop commands that arrive after queue capacity is exhausted."
+          "text": "Return success to each device and drop commands that arrive after queue capacity is exhausted."
         }
       ]
     },
@@ -221,7 +221,7 @@
         {
           "kind": "wrong_option",
           "targetId": "quota_confirms_stock",
-          "text": "Quota controls request volume; it does not establish that a unit remains available."
+          "text": "A queue place is not a stock claim: places free up as requests leave, so later requests are admitted and confirmed beyond the stock."
         },
         {
           "kind": "wrong_option",
@@ -231,7 +231,7 @@
         {
           "kind": "wrong_option",
           "targetId": "read_then_claim",
-          "text": "Several requests can pass the same read and overbook the last unit."
+          "text": "Workers on different instances can read the same last unit before either writes, so both confirm it and the SKU is oversold."
         },
         {
           "kind": "wrong_option",
@@ -250,15 +250,15 @@
         },
         {
           "optionId": "quota_confirms_stock",
-          "text": "Confirm a reservation whenever the buyer passes the per-SKU rate quota."
+          "text": "Bound each SKU queue to the units in stock, and confirm each request that obtains a place."
         },
         {
           "optionId": "unbounded_sku_queue",
-          "text": "Accept every request into an unbounded per-SKU queue and let workers process it later."
+          "text": "Accept each request into an unbounded per-SKU queue and let workers process it later."
         },
         {
           "optionId": "read_then_claim",
-          "text": "Read stock before admission and let each admitted request decrement based on that stale count."
+          "text": "Give each API instance a bounded SKU queue and one worker that reads stock, then writes it."
         },
         {
           "optionId": "global_reject",
@@ -429,7 +429,7 @@
         {
           "kind": "wrong_option",
           "targetId": "throttle_success",
-          "text": "The old credential remains usable after the API claims revocation succeeded."
+          "text": "Requests spread across instances each meet a fresh counter, so the real budget grows with the number of instances."
         },
         {
           "kind": "wrong_option",
@@ -439,7 +439,7 @@
         {
           "kind": "wrong_option",
           "targetId": "fail_open_throttle",
-          "text": "Unbounded sensitive operations invite abuse and overload the security path."
+          "text": "Someone holding a stolen token can use up the shared budget with reads, which blocks the owner from revoking that token."
         },
         {
           "kind": "wrong_option",
@@ -458,15 +458,15 @@
         },
         {
           "optionId": "throttle_success",
-          "text": "Return success for a revocation that exceeded quota and apply it later when capacity is available."
+          "text": "Apply per-user budgets counted separately on each API instance, checked before the change is made."
         },
         {
           "optionId": "global_user_limit",
-          "text": "Use a single global user-change quota shared across all accounts."
+          "text": "Use one global user-change quota that is shared across all the user accounts."
         },
         {
           "optionId": "fail_open_throttle",
-          "text": "Skip rate checks for password reset and revocation because a 429 might frustrate users."
+          "text": "Apply one per-user budget shared with ordinary API reads, checked before each change."
         },
         {
           "optionId": "429_after_change",
@@ -476,7 +476,7 @@
     },
     "mentalUnitId": "BESD-N02-B08",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Credential changes include revocations and password resets. A user-specific budget is needed to resist abuse, but a throttled revocation must never leave an old credential authorized while returning success. What rate-limit contract is safe?",
+    "prompt": "Credential changes include revocations and password resets. A per-user budget is needed to resist abuse, and people revoking a leaked credential act on what the reply tells them. What rate-limit contract is safe?",
     "questionId": "besd-n02-b08-i023",
     "sourceRefs": [
       "https://firebase.google.com/docs/auth/admin/manage-sessions"
@@ -703,12 +703,12 @@
         {
           "kind": "wrong_option",
           "targetId": "drop_source_on_index_limit",
-          "text": "Index capacity should not decide whether source-of-truth data is accepted or retained."
+          "text": "Index throttling then delays or fails source writes, so data the source could safely store depends on index capacity."
         },
         {
           "kind": "wrong_option",
           "targetId": "silent_index_throttle",
-          "text": "This hides overload and mislabels projection lag as source absence."
+          "text": "A burst of expensive queries can still take the capacity of the cluster and starve indexing and other indices."
         },
         {
           "kind": "wrong_option",
@@ -732,19 +732,19 @@
         },
         {
           "optionId": "drop_source_on_index_limit",
-          "text": "Reject or delete authoritative source writes whenever the index update quota is reached."
+          "text": "Budget writes and queries separately, and hold each source write until the index has applied it."
         },
         {
           "optionId": "silent_index_throttle",
-          "text": "Throttle index updates silently and return a permanent not-found for records beyond the applied watermark."
+          "text": "Budget index writes per index, and leave queries unbudgeted because they do not change data."
         },
         {
           "optionId": "shared_global_budget",
-          "text": "Use one global query/write quota across every index and let a hot index consume it."
+          "text": "Use one global query/write quota across the indices and let a hot index consume it."
         },
         {
           "optionId": "unbounded_replay_queue",
-          "text": "Persist every source event in an unbounded index queue and report zero lag while it waits."
+          "text": "Persist each source event in an unbounded index queue and report zero lag while it waits."
         }
       ]
     },
@@ -977,12 +977,12 @@
         {
           "kind": "wrong_option",
           "targetId": "global_export_quota",
-          "text": "A global quota lacks tenant fairness and lets one tenant monopolize expensive export capacity."
+          "text": "A concurrency limit does not bound a period: a tenant can run exports back to back all day and consume large amounts of CPU."
         },
         {
           "kind": "wrong_option",
           "targetId": "recompute_retry_latest",
-          "text": "The same exportId would then return different bytes and lose historical reproducibility."
+          "text": "Late postings and corrections can be dated before the cutoff, so running the same exportId again can give different results."
         },
         {
           "kind": "wrong_option",
@@ -1006,11 +1006,11 @@
         },
         {
           "optionId": "global_export_quota",
-          "text": "Use a single global export quota so a high-volume tenant can consume all available job slots."
+          "text": "Limit each tenant's concurrent exports; pin every accepted job to one immutable snapshot."
         },
         {
           "optionId": "recompute_retry_latest",
-          "text": "When a tenant retries under load, recalculate the export from the latest payroll snapshot to save stored artifact space."
+          "text": "Limit exports per tenant and period; store each cutoff date and read the ledger at run time."
         },
         {
           "optionId": "ack_unbounded_queue",
@@ -1051,7 +1051,7 @@
         {
           "kind": "wrong_option",
           "targetId": "global_query_budget",
-          "text": "The required fairness is per tenant; global accounting leaves noisy-neighbor behavior."
+          "text": "A request count treats a cheap report and a very costly one alike, so a tenant within the rate can still exhaust query capacity."
         },
         {
           "kind": "wrong_option",
@@ -1061,7 +1061,7 @@
         {
           "kind": "wrong_option",
           "targetId": "limit_after_query",
-          "text": "Late enforcement cannot protect query resources."
+          "text": "A date filter cannot recover rows changed after the cutoff, and separate queries can see different commits, so totals disagree."
         }
       ]
     },
@@ -1079,7 +1079,7 @@
         },
         {
           "optionId": "global_query_budget",
-          "text": "Use one global budget and let a large tenant consume all query slots."
+          "text": "Apply a per-tenant request rate limit and read each report from one consistent snapshot."
         },
         {
           "optionId": "silent_stale",
@@ -1087,7 +1087,7 @@
         },
         {
           "optionId": "limit_after_query",
-          "text": "Run the expensive report and only afterward decide whether the tenant had enough remaining budget."
+          "text": "Give each tenant a cost budget, and filter each live-table query by the same cutoff date."
         }
       ]
     },

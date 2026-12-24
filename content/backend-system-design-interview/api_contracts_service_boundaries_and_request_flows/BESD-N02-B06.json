@@ -76,13 +76,13 @@
     "difficulty": "foundational",
     "feedback": {
       "type": "choice_single",
-      "reason": "Both reader behaviors are explicit: old clients ignore unknown optional fields and new clients tolerate absence. An additive optional field with a documented default preserves both directions of coexistence.",
+      "reason": "Old readers ignore unknown optional fields, and new readers can be built to fill a documented default when the field is absent. An additive optional field therefore works in both directions while versions coexist.",
       "details": "Define what missing confidence means, deploy readers that accept the field when present and absent, then allow writers to populate it. Leave duration’s existing meaning untouched. Validate old-reader behavior with the actual v1 contract. Additive syntax alone is not enough when readers reject unknown fields or new readers assume the field always exists.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "required_enum_now",
-          "text": "Old clients may reject an unknown required field, so the rollout depends on a coordinated upgrade that is unavailable."
+          "text": "Old readers look for duration at its original place. Moving it removes a field they depend on, however tidy the new shape is."
         },
         {
           "kind": "wrong_option",
@@ -92,7 +92,7 @@
         {
           "kind": "wrong_option",
           "targetId": "reader_assumes_present",
-          "text": "Old payloads omit the value during coexistence, so the new reader fails its own compatibility window."
+          "text": "A zero placeholder reads as a real judgement of no confidence, so clients cannot tell an unknown value from a very poor estimate."
         },
         {
           "kind": "wrong_option",
@@ -111,7 +111,7 @@
         },
         {
           "optionId": "required_enum_now",
-          "text": "Make etaConfidence required and deploy writers that always send it before old readers are upgraded."
+          "text": "Move duration and the new etaConfidence into an estimate object, keeping routeId where it is."
         },
         {
           "optionId": "same_name_new_meaning",
@@ -119,7 +119,7 @@
         },
         {
           "optionId": "reader_assumes_present",
-          "text": "Deploy new readers that require etaConfidence before any writer sends the optional field."
+          "text": "Add etaConfidence and send 0 until a real value exists, so that the field is present in each response."
         },
         {
           "optionId": "permanent_duplicate_fields",
@@ -129,7 +129,7 @@
     },
     "mentalUnitId": "BESD-N02-B06",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Route planning response v1 contains routeId and duration. V2 adds optional etaConfidence; old readers ignore unknown optional fields and new readers default the field when absent. No coordinated deployment is possible. What migration is safest?",
+    "prompt": "Route planning response v1 contains routeId and duration. V2 must also tell clients how confident the estimate is. Old readers ignore unknown optional fields. Old and new versions will run side by side, and no coordinated deployment is possible. What migration is safest?",
     "questionId": "besd-n02-b06-i018",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/design/api-design",
@@ -908,7 +908,7 @@
         {
           "kind": "wrong_option",
           "targetId": "empty_means_all",
-          "text": "A shared empty response erases the existing difference between 404 confirmed absence and 503 temporary failure, and still hides projection staleness."
+          "text": "Old readers ignore the optional status, so a 200 for a missing asset looks to them like a successful record."
         },
         {
           "kind": "wrong_option",
@@ -918,7 +918,7 @@
         {
           "kind": "wrong_option",
           "targetId": "stale_as_missing",
-          "text": "Treating stale projection as confirmed absence misleads clients and changes the meaning of the existing 404."
+          "text": "Old readers received usable records before and now see an outage, so their retries add load and they lose data that was acceptable to serve."
         },
         {
           "kind": "wrong_option",
@@ -937,7 +937,7 @@
         },
         {
           "optionId": "empty_means_all",
-          "text": "Return one shared empty response for missing, unavailable and stale assets to simplify clients."
+          "text": "Add optional status and as-of fields, and report confirmed absence as 200 with status missing."
         },
         {
           "optionId": "replace_with_new_enum",
@@ -945,7 +945,7 @@
         },
         {
           "optionId": "stale_as_missing",
-          "text": "Return 404 whenever the projection is stale, and keep 503 for a source that is unavailable."
+          "text": "Keep 404 for missing, and answer stale records with 503 and the as-of time so clients retry."
         },
         {
           "optionId": "optional_no_default",
@@ -955,7 +955,7 @@
     },
     "mentalUnitId": "BESD-N02-B06",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Media metadata v1 returns a record for success, HTTP 404 for confirmed absence, and HTTP 503 when the source is temporarily unavailable. V2 must also expose stale projection status and as-of time. Old readers tolerate optional response fields, and new readers can map an absent status to the old result. How should the contract evolve without changing the established 404/503 behavior?",
+    "prompt": "Media metadata v1 returns a record for success, HTTP 404 for confirmed absence, and HTTP 503 when the source is temporarily unavailable. V2 must also expose stale projection status and as-of time. Old readers tolerate optional response fields, and new readers can map an absent status to the old result. How should the contract evolve while both reader generations are in use?",
     "questionId": "besd-n02-b06-i030",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/design/api-design",

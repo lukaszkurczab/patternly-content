@@ -429,12 +429,12 @@
         {
           "kind": "wrong_option",
           "targetId": "async_lossy_handoff",
-          "text": "A message loss after the ACK makes the high-risk case disappear."
+          "text": "A crash between the commit and the publish leaves an accepted case that analysis never receives and nothing knows to resend."
         },
         {
           "kind": "wrong_option",
           "targetId": "analysis_owns_acceptance",
-          "text": "The caller was promised acceptance before an accountable owner persisted the case."
+          "text": "A worker that crashes after deleting the record loses the only proof of an accepted high-risk case and the work to analyze it."
         },
         {
           "kind": "wrong_option",
@@ -458,11 +458,11 @@
         },
         {
           "optionId": "async_lossy_handoff",
-          "text": "Return accepted from the gateway and send the case to analysis through a best-effort message."
+          "text": "Commit the case, acknowledge it, then publish it to analysis with no record that publishing is due."
         },
         {
           "optionId": "analysis_owns_acceptance",
-          "text": "Let slow analysis workers decide whether the original admission succeeded after the caller has already received success."
+          "text": "Persist the case before acknowledging it, and let an analysis worker delete it from the store on pickup."
         },
         {
           "optionId": "duplicate_case_owners",
@@ -569,7 +569,7 @@
         {
           "kind": "wrong_option",
           "targetId": "independent_service_cutoffs",
-          "text": "Different cutoffs can yield a total that never existed at one point in time."
+          "text": "Projections lag by different amounts, so a change committed before the cutoff can appear in one total and be missing from another."
         },
         {
           "kind": "wrong_option",
@@ -584,7 +584,7 @@
         {
           "kind": "wrong_option",
           "targetId": "all_reads_source_only",
-          "text": "This avoids projection lag but ignores the established read scaling/freshness contract."
+          "text": "Each projection is refreshed at its own moment, and a request timestamp does not make those different states one cutoff."
         }
       ]
     },
@@ -598,7 +598,7 @@
         },
         {
           "optionId": "independent_service_cutoffs",
-          "text": "Let each reporting service read its own latest table state and combine results under one report ID."
+          "text": "Build projections per aggregate and include the rows each one had applied by the cutoff time."
         },
         {
           "optionId": "latest_projection_no_version",
@@ -606,11 +606,11 @@
         },
         {
           "optionId": "duplicate_snapshot_owners",
-          "text": "Have every report service independently choose and label a cutoff without a shared snapshot identity."
+          "text": "Have each report service independently choose and label a cutoff without a shared snapshot identity."
         },
         {
           "optionId": "all_reads_source_only",
-          "text": "Force every scalable read through one source database despite the stated projection tolerance and independent read load."
+          "text": "Force the scalable reads through one source database despite the stated projection tolerance and read load."
         }
       ]
     },
@@ -638,12 +638,12 @@
         {
           "kind": "wrong_option",
           "targetId": "split_shared_pool",
-          "text": "The service split does not isolate the actual shared bottleneck."
+          "text": "The bursts now reach the query database through the consumer, so analyst queries still compete with up to 50,000 writes per second."
         },
         {
           "kind": "wrong_option",
           "targetId": "drop_bridge",
-          "text": "An ingest outage can lose accepted measurements before the query projection receives them."
+          "text": "A received event may not be queryable yet, so the stamp makes results look fresher than they are and hides the real lag."
         },
         {
           "kind": "wrong_option",
@@ -667,11 +667,11 @@
         },
         {
           "optionId": "split_shared_pool",
-          "text": "Deploy ingest and query as separate services but connect both to the same saturated worker and connection pool."
+          "text": "Split ingestion from queries with a durable bridge, and load the query database as fast as events arrive."
         },
         {
           "optionId": "drop_bridge",
-          "text": "Separate the services but use best-effort event delivery with no durable buffer or replay."
+          "text": "Separate the two with a durable bridge, and stamp query results with the newest event received."
         },
         {
           "optionId": "query_source_ingest",
@@ -685,7 +685,7 @@
     },
     "mentalUnitId": "BESD-N02-B09",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Telemetry producers burst to 50,000 events per second, while analysts issue interactive queries with a 250 ms target. Each workload needs separate capacity; a durable bridge may delay ingestion up to two seconds. What boundary fits?",
+    "prompt": "Telemetry producers burst to 50,000 events per second while analysts issue interactive queries with a 250 ms target. Today one service does both, and bursts make queries slow. Accepted events must not be lost, and results may trail ingestion by up to two seconds as long as callers can tell. What boundary fits?",
     "questionId": "besd-n02-b09-i028",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/model/microservice-boundaries",

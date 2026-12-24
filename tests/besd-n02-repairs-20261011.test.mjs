@@ -65,12 +65,12 @@ const expectedAnswers = {
 };
 const criticalFacts = {
   B02: ["remain unexpired for 30 minutes", "worker may crash immediately after acceptance", "old and new app versions coexist for a week", "different valid idempotency key", "processed only through 8360", "urgent route within 100 ms", "cannot tell whether it charged the customer", "must never disappear after an acceptance response", "tax-rules revision 17", "period ending at 2026-09-30", "40,000 events per second", "request deadline is 500 ms", "seven-year retention period", "different event ID", "response is lost after the provider may have started", "allocation authority may already have reserved a seat"],
-  B03: ["within 100 ms", "takes four minutes to render", "available in 150 ms", "bursts to 50,000", "request budget is 150 ms", "durably appended", "revisions may arrive out of order", "response can be lost", "within 200 ms", "partitioned by tenant", "up to 20 seconds stale", "offline for six hours", "duplicate deliveries are possible", "expectedRevision=12", "One unit remains in stock", "must not increment progress more than once", "reject a stale price"],
+  B03: ["within 100 ms", "takes four minutes to render", "available in 150 ms", "bursts to 50,000", "request budget is 150 ms", "treat the API's success reply as proof", "revisions may arrive out of order", "response can be lost", "within 200 ms", "partitioned by tenant", "up to 20 seconds stale", "offline for six hours", "duplicate deliveries are possible", "expectedRevision=12", "One unit remains in stock", "must not increment progress more than once", "reject a stale price"],
   B04: ["120 ms response budget", "times out after 300 ms", "completes in 80 ms", "20 seconds stale", "offline and may not reconnect for six hours", "at most 8 attempts over 24 hours", "revision 12", "One stock unit remains", "retry after a lost response", "cache invalidation may take two seconds", "nodes may take two seconds", "250 ms deadline", "versions coexist for a week", "overlapping appointment ranges", "indexing can lag by 15 seconds", "within 100 ms", "response times out"],
-  B05: ["another buyer may reserve stock", "share the same timestamp", "immutable revisions", "list is capped at 100 rows", "share a creation timestamp", "policy revision 72", "15 seconds stale", "watermark 812", "priority and arrival sequence", "charge outcome is unknown", "without starving routine work forever", "snapshot 550 under rules revision 17", "New entries arrive before page 2", "Multiple events share timestamps", "for one tenant", "ledger sequence 9200", "arrive out of order"],
-  B06: ["Old mobile clients remain active for a month", "optional etaConfidence", "stable paymentIntentId", "some v1 producers omit it", "download an old v1 export years later", "explicit currency", "Old producers remain active", "stable deliveryId", "source cannot prove who performed", "revisionless delivery", "no stable intent identity", "stable allocation intent ID", "reject requests missing that scope", "HTTP 404", "many devices remain on v1", "reject unknown fields"],
+  B05: ["another buyer may reserve stock", "share the same timestamp", "immutable revisions", "list is capped at 100 rows", "share a creation timestamp", "policy revision 72", "15 seconds stale", "continue to later pages for up to 10 minutes", "priority and arrival sequence", "charge outcome is unknown", "without starving routine work forever", "snapshot 550 under rules revision 17", "New entries arrive before page 2", "Multiple events share timestamps", "for one tenant", "ledger sequence 9200", "arrive out of order"],
+  B06: ["Old mobile clients remain active for a month", "no coordinated deployment is possible", "stable paymentIntentId", "some v1 producers omit it", "download an old v1 export years later", "explicit currency", "Old producers remain active", "stable deliveryId", "source cannot prove who performed", "revisionless delivery", "no stable intent identity", "stable allocation intent ID", "reject requests missing that scope", "HTTP 404", "many devices remain on v1", "reject unknown fields"],
   B07: ["at most three attempts", "response is lost", "revision 41 event is also delayed", "outcome can remain unknown", "must not allocate another seat", "300 ms deadline", "retrying a 404 cannot repair it", "may have reached the device", "at-least-once", "version conflict", "Two distinct reserve intents", "at most twice", "limited to two", "may still accept old sessions", "poll is canceled at 250 ms", "100 ms deadline", "distinct idempotency keys"],
-  B08: ["urgent safety commands take priority", "one partner’s backlog must not consume every delivery worker", "same document revision must still conflict", "one unit left", "up to 30 progress updates per minute", "within two seconds", "must never leave an old credential authorized", "interactive preview capacity must remain available", "reversible without incompatible data writes", "overlapping requests must never both be confirmed", "source writes must remain durable", "100 ms SLO", "must not be charged twice", "High-risk cases must persist", "reproducible under their exportId", "one consistent cutoff"],
+  B08: ["urgent safety commands take priority", "one partner’s backlog must not consume every delivery worker", "same document revision must still conflict", "one unit left", "up to 30 progress updates per minute", "within two seconds", "revoking a leaked credential act on what the reply tells them", "interactive preview capacity must remain available", "reversible without incompatible data writes", "overlapping requests must never both be confirmed", "source writes must remain durable", "100 ms SLO", "must not be charged twice", "High-risk cases must persist", "reproducible under their exportId", "one consistent cutoff"],
   B09: ["25 minutes and consumes GPU", "roll back within five minutes", "tolerate 10 seconds of staleness", "15 seconds of index lag", "100 ms deadline", "reconciled before a new charge", "durable before the caller receives accepted", "same bytes for the same period and rules revision", "10-second projection lag", "50,000 events per second", "500 ms request budget", "seven-year retention policy", "out-of-order updates", "charge once per user intent", "one authoritative seat inventory", "tenant-scoped", "stale or unavailable", "Duplicate physical action is unsafe"],
 };
 const nearestCounterexamples = {
@@ -171,7 +171,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "extraction_stream_only",
-      "feedbackNeedle": "The caller may lose its connection during long work; reconnecting as a new request can duplicate the provider charge."
+      "feedbackNeedle": "A crash after the provider call, or two retries arriving together, finds no saved job and calls the provider again, so the work is billed twice."
     },
     {
       "optionId": "ticket_long_rpc",
@@ -229,11 +229,11 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "iot_sync_wait",
-      "feedbackNeedle": "A six-hour offline interval cannot fit a caller-bound synchronous request."
+      "feedbackNeedle": "A reboot clears working memory, so a command redelivered afterwards looks new and the physical action is repeated."
     },
     {
       "optionId": "webhook_sync_retry",
-      "feedbackNeedle": "The 10-second or offline dependency would hold request capacity and exceeds a normal caller-bound interaction."
+      "feedbackNeedle": "If the worker crashes after deleting the queued item, the event is gone before it reaches the partner or the dead-letter state."
     },
     {
       "optionId": "document_async_queue",
@@ -311,7 +311,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "last_key_only",
-      "feedbackNeedle": "The next page would continue a different query and can skip, repeat, or expose unrelated results."
+      "feedbackNeedle": "A next request with different filters or sort continues another query from the old position, which skips or repeats results."
     },
     {
       "optionId": "arrival_only",
@@ -357,7 +357,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "required_enum_now",
-      "feedbackNeedle": "Old clients may reject an unknown required field, so the rollout depends on a coordinated upgrade that is unavailable."
+      "feedbackNeedle": "Old readers look for duration at its original place. Moving it removes a field they depend on, however tidy the new shape is."
     },
     {
       "optionId": "enum_in_boolean",
@@ -405,7 +405,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "empty_means_all",
-      "feedbackNeedle": "A shared empty response erases the existing difference between 404 confirmed absence and 503 temporary failure, and still hides projection staleness."
+      "feedbackNeedle": "Old readers ignore the optional status, so a 200 for a missing asset looks to them like a successful record."
     },
     {
       "optionId": "send_new_to_all",
@@ -447,7 +447,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "fresh_id_on_timeout",
-      "feedbackNeedle": "The prior command may already have executed; a new identity can repeat the unsafe effect."
+      "feedbackNeedle": "A gateway that accepts a cancel has not undone an action the device may already have performed, so the new command can repeat it."
     },
     {
       "optionId": "new_id_retry",
@@ -489,7 +489,7 @@ const nearestCounterexamples = {
   "B08": [
     {
       "optionId": "global_rate_only",
-      "feedbackNeedle": "A noisy device can consume the shared budget and delay urgent commands from other devices."
+      "feedbackNeedle": "Front placement helps a command already queued. A queue filled with ordinary commands still rejects a new safety command."
     },
     {
       "optionId": "global_retry_pool",
@@ -501,7 +501,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "quota_confirms_stock",
-      "feedbackNeedle": "Quota controls request volume; it does not establish that a unit remains available."
+      "feedbackNeedle": "A queue place is not a stock claim: places free up as requests leave, so later requests are admitted and confirmed beyond the stock."
     },
     {
       "optionId": "increment_on_retry",
@@ -513,7 +513,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "throttle_success",
-      "feedbackNeedle": "The old credential remains usable after the API claims revocation succeeded."
+      "feedbackNeedle": "Requests spread across instances each meet a fresh counter, so the real budget grows with the number of instances."
     },
     {
       "optionId": "one_job_one_token",
@@ -529,7 +529,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "drop_source_on_index_limit",
-      "feedbackNeedle": "Index capacity should not decide whether source-of-truth data is accepted or retained."
+      "feedbackNeedle": "Index throttling then delays or fails source writes, so data the source could safely store depends on index capacity."
     },
     {
       "optionId": "shared_fifo",
@@ -545,7 +545,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "global_export_quota",
-      "feedbackNeedle": "A global quota lacks tenant fairness and lets one tenant monopolize expensive export capacity."
+      "feedbackNeedle": "A concurrency limit does not bound a period: a tenant can run exports back to back all day and consume large amounts of CPU."
     },
     {
       "optionId": "mix_snapshots",
@@ -579,7 +579,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "async_lossy_handoff",
-      "feedbackNeedle": "A message loss after the ACK makes the high-risk case disappear."
+      "feedbackNeedle": "A crash between the commit and the publish leaves an accepted case that analysis never receives and nothing knows to resend."
     },
     {
       "optionId": "workers_latest_payroll",
@@ -587,11 +587,11 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "independent_service_cutoffs",
-      "feedbackNeedle": "Different cutoffs can yield a total that never existed at one point in time."
+      "feedbackNeedle": "Projections lag by different amounts, so a change committed before the cutoff can appear in one total and be missing from another."
     },
     {
       "optionId": "split_shared_pool",
-      "feedbackNeedle": "The service split does not isolate the actual shared bottleneck."
+      "feedbackNeedle": "The bursts now reach the query database through the consumer, so analyst queries still compete with up to 50,000 writes per second."
     },
     {
       "optionId": "provider_in_gateway",

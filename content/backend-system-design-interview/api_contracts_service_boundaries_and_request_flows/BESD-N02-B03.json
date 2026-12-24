@@ -13,22 +13,22 @@
         {
           "kind": "wrong_option",
           "targetId": "fraud_stream_only",
-          "text": "A stream disconnect can occur after delivery but before durable persistence; it cannot establish the required survival guarantee."
+          "text": "Enqueueing is durable, but auto-acknowledgment removes the message on delivery; a worker restart before the review is recorded loses an accepted case."
         },
         {
           "kind": "wrong_option",
           "targetId": "fraud_unary_complete",
-          "text": "The caller has a 100 ms response budget while human review happens later, so completion cannot fit that unary deadline."
+          "text": "A case held in worker memory disappears when the worker restarts, although the caller already has a receipt for it."
         },
         {
           "kind": "wrong_option",
           "targetId": "fraud_ack_on_send",
-          "text": "A socket write is not durable admission; restart before persistence loses a case the caller was told was accepted."
+          "text": "Acknowledging on arrival happens before the case is stored. Replay covers unacknowledged cases, so an acknowledged one lost in a restart is never resent."
         },
         {
           "kind": "wrong_option",
           "targetId": "fraud_unbounded_updates",
-          "text": "The scenario has no live progress requirement, and transient stream state is not a durable status record after disconnect."
+          "text": "A durable queue does not make a transient message durable: a broker restart keeps the queue and drops the message."
         }
       ]
     },
@@ -42,19 +42,19 @@
         },
         {
           "optionId": "fraud_stream_only",
-          "text": "Open a long-lived stream and treat successful stream delivery as durable acceptance, without first committing a recoverable case record."
+          "text": "Durably enqueue each case before returning its receipt ID, and have analyst workers auto-acknowledge on delivery."
         },
         {
           "optionId": "fraud_unary_complete",
-          "text": "Keep the unary request open until an analyst finishes the review, then return the final decision."
+          "text": "Return the receipt ID from a unary call once a worker has loaded the case into memory and begun processing it."
         },
         {
           "optionId": "fraud_ack_on_send",
-          "text": "Return accepted as soon as the gateway writes to its local socket buffer, then let a consumer persist the case when available."
+          "text": "Acknowledge each case on a bidirectional stream as it arrives and replay unacknowledged cases after a reconnect."
         },
         {
           "optionId": "fraud_unbounded_updates",
-          "text": "Stream every internal worker event to the caller and make the client maintain the review state from those transient messages."
+          "text": "Publish each case as a transient message to a durable broker queue and return its receipt ID after the publish."
         }
       ]
     },
@@ -76,22 +76,22 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The four-minute computation cannot fit the one-second request budget, and the period cutoff must remain pinned. A durable job ID separates quick acceptance from artifact completion and gives retries a stable target.",
-      "details": "The unary submission records one export intent, its period cutoff, and the rules revision, then returns an exportId. Workers can recover that job; clients poll its status without holding a connection for four minutes. When complete, a unary artifact read returns the immutable output for that ID. A restarted request must resolve to the same pinned export rather than recalculating against newer payroll data. Streaming bytes is useful only if resumable stream semantics are the actual product contract; they are not needed here.",
+      "details": "The submission records one export intent, its period cutoff, and the rules revision, then returns an exportId. Workers can recover that job; clients poll its status without holding a connection for four minutes. When complete, reading the artifact returns the immutable output for that ID. A restarted request must resolve to the same pinned export rather than recalculating against newer payroll data. A cache or a thread in the API process cannot stand in for the job record, because either can be lost while the export is still owed.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "payroll_long_unary",
-          "text": "The execution time exceeds the caller deadline; losing the response leaves the client unsure whether an export exists."
+          "text": "A thread in the API process dies with a restart or deploy, leaving an ID whose export never finishes and that nothing recovers."
         },
         {
           "kind": "wrong_option",
           "targetId": "payroll_stream_generated_bytes",
-          "text": "A stream interruption provides no stable artifact boundary, and recalculation from latest data can change bytes for the same requested period."
+          "text": "A cache is not a durable record: repeated calls can start several renders, and an evicted file may not come out the same again."
         },
         {
           "kind": "wrong_option",
           "targetId": "payroll_ack_no_job_id",
-          "text": "Without a durable operation identity, a retry cannot find the original work or distinguish it from a second export."
+          "text": "A retry after a lost response arrives at another time, so it starts a second export instead of finding the first, and the two files can differ."
         },
         {
           "kind": "wrong_option",
@@ -110,15 +110,15 @@
         },
         {
           "optionId": "payroll_long_unary",
-          "text": "Run the entire four-minute export in the submission RPC and require the caller to keep its one-second request open."
+          "text": "Return an export ID at once, and render in a background thread of the API process that took it."
         },
         {
           "optionId": "payroll_stream_generated_bytes",
-          "text": "Stream rows as they are computed and let a reconnecting client resume by asking the server to recalculate from the latest payroll state."
+          "text": "Render on the first call into a cache keyed by the cutoff, and have the client call again later."
         },
         {
           "optionId": "payroll_ack_no_job_id",
-          "text": "Return a generic accepted response but do not persist an addressable export ID or status."
+          "text": "Persist a new export job for each submission, keyed by its arrival time, and let the client poll it."
         },
         {
           "optionId": "payroll_status_starts_export",
@@ -151,12 +151,12 @@
         {
           "kind": "wrong_option",
           "targetId": "report_stream_single_value",
-          "text": "The requested result is one bounded response and no subscription is required; a long-lived stream adds lifecycle without useful interaction semantics."
+          "text": "The caller needs one bounded final value; four partial messages leave the client to add them and to handle a stream that ends early."
         },
         {
           "kind": "wrong_option",
           "targetId": "report_untyped_blob",
-          "text": "The caller needs a well-defined financial total; an untyped payload makes period and value interpretation ambiguous."
+          "text": "The caller needs a well-defined total with a known cutoff; a generic map leaves period and cutoff to client convention and invites misreading."
         },
         {
           "kind": "wrong_option",
@@ -166,7 +166,7 @@
         {
           "kind": "wrong_option",
           "targetId": "report_async_job",
-          "text": "The supplied latency fits the request budget; an asynchronous job adds state and delay without a workload reason."
+          "text": "The snapshot is ready in 150 ms, so a job ID and polling add state and delay that no requirement asks for."
         }
       ]
     },
@@ -180,11 +180,11 @@
         },
         {
           "optionId": "report_stream_single_value",
-          "text": "Open a long-lived server stream for this one total and leave it connected in case the aggregate changes later."
+          "text": "Open a server stream that sends the four snapshot aggregates as separate messages, then closes."
         },
         {
           "optionId": "report_untyped_blob",
-          "text": "Return an untyped string payload and let each client infer the period, aggregate units, and cutoff from conventions."
+          "text": "Return a generic map of aggregate names to numbers, with period and cutoff left to the client."
         },
         {
           "optionId": "report_independent_aggregate_calls",
@@ -192,7 +192,7 @@
         },
         {
           "optionId": "report_async_job",
-          "text": "Queue a durable report job and require polling even though the snapshot query finishes within 150 ms."
+          "text": "Start a durable report job and return a job ID that the client polls until the totals are ready."
         }
       ]
     },
@@ -219,12 +219,12 @@
         {
           "kind": "wrong_option",
           "targetId": "telemetry_unary_per_event",
-          "text": "At 50,000 events per second, unbounded unary calls can overwhelm ingestion and compete with the query path."
+          "text": "At 50,000 events per second, unbounded unary calls can overwhelm ingestion and compete with the query path. New receivers start too late for a two-second buffer, and producers are never told to slow down."
         },
         {
           "kind": "wrong_option",
           "targetId": "telemetry_stream_no_window",
-          "text": "A streaming transport without flow control does not slow the 50,000-event burst when the two-second buffer is full."
+          "text": "TCP slows a sender when the receiver stops reading. A handler that keeps draining the socket into memory lets producers continue at burst rate while the queue grows."
         },
         {
           "kind": "wrong_option",
@@ -248,15 +248,15 @@
         },
         {
           "optionId": "telemetry_unary_per_event",
-          "text": "Send each measurement as an independent unary call and let the server accept requests without a shared in-flight limit."
+          "text": "Send each measurement as its own unary call, and start more receivers when the buffer fills."
         },
         {
           "optionId": "telemetry_stream_no_window",
-          "text": "Open a stream but allow producers to send at full burst rate without acknowledgments or a bounded receive window."
+          "text": "Open a stream, rely on TCP to slow producers, and have the handler read events into a memory queue."
         },
         {
           "optionId": "telemetry_ack_before_buffer",
-          "text": "Acknowledge every event when it reaches the stream handler, before it is added to the durable bounded buffer."
+          "text": "Acknowledge each event when it reaches the stream handler, before it is put in the durable buffer."
         },
         {
           "optionId": "telemetry_shared_query_pool",
@@ -266,7 +266,7 @@
     },
     "mentalUnitId": "BESD-N02-B03",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Telemetry producers send measurements continuously at 10,000 events per second, with bursts to 50,000. The ingestion owner can buffer at most two seconds of data, and producers must slow down when that buffer fills so query-serving capacity remains available. Which producer interaction provides the needed flow control?",
+    "prompt": "Telemetry producers send measurements continuously at 10,000 events per second, with bursts to 50,000. The ingestion owner can buffer at most two seconds of data, and producers must slow down when that buffer fills so query-serving capacity remains available. Which producer interaction fits?",
     "questionId": "besd-n02-b03-i021",
     "sourceRefs": [
       "https://grpc.io/docs/guides/flow-control/",
@@ -283,27 +283,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The caller’s 150 ms budget is shorter than the provider delay, while delivery is allowed later. Durable async handoff meets the response budget; bounded workers preserve the provider concurrency limit.",
-      "details": "Persist an operation record before returning accepted. The worker pool owns delivery, uses a maximum of 20 in-flight provider calls, and records pending/succeeded/failed state for later query. A typed RPC can still be used between internal services, but it does not replace durable handoff or the concurrency limit. Avoid keeping the original caller connection open for provider latency, and keep one bounded retry owner.",
+      "details": "Persist an operation record before returning accepted. The worker pool owns delivery, uses a maximum of 20 in-flight provider calls, and records pending/succeeded/failed state for later query. An in-process queue does not survive a restart, a background task per request does not limit concurrency, and a short client timeout does not tell you whether the provider acted. Keep one bounded retry owner.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "notification_typed_sync",
-          "text": "The provider’s three-second delay exceeds the 150 ms request budget and can occupy gateway capacity."
+          "text": "The provider may still deliver a call abandoned at 150 ms, so the retry can duplicate it; the first calls also skip the durable handoff and the 20-call cap."
         },
         {
           "kind": "wrong_option",
           "targetId": "notification_unbounded_stream",
-          "text": "The caller is not required to wait for delivery, and an unlimited in-flight stream violates the 20-call cap."
+          "text": "Storage keeps the work, but starting a task per request puts no ceiling on concurrency: 10 new requests per second with 3-second calls means about 30 in flight."
         },
         {
           "kind": "wrong_option",
           "targetId": "notification_ack_before_queue",
-          "text": "A crash before persistence loses work already reported as accepted."
+          "text": "The queue lives in process memory, so a restart or crash loses notifications the caller was told were accepted."
         },
         {
           "kind": "wrong_option",
           "targetId": "notification_retry_all_layers",
-          "text": "Multiple retry owners can exceed the in-flight cap and amplify calls against the slow provider."
+          "text": "20 senders on each of five instances allow 100 provider calls in flight, five times the limit, even though the work is stored durably."
         }
       ]
     },
@@ -313,23 +313,23 @@
       "options": [
         {
           "optionId": "notification_durable_async_handoff",
-          "text": "Durably hand off the notification and return its delivery ID before calling the slow provider."
+          "text": "Durably hand off the notification, return its delivery ID, and let 20 shared workers call the provider."
         },
         {
           "optionId": "notification_typed_sync",
-          "text": "Make a typed RPC directly to the provider and wait for its full response before returning to the user."
+          "text": "Call the provider with a 150 ms timeout and hand the calls that time out to a durable retry queue."
         },
         {
           "optionId": "notification_unbounded_stream",
-          "text": "Keep a caller stream open until the provider responds and multiplex unlimited notifications over it."
+          "text": "Durably store the notification, return its delivery ID, and start its provider call at once in an async task."
         },
         {
           "optionId": "notification_ack_before_queue",
-          "text": "Return accepted after placing the request in a local memory queue, then persist it when a worker becomes available."
+          "text": "Queue the notification inside the gateway process, return its delivery ID, and drain it with 20 worker tasks."
         },
         {
           "optionId": "notification_retry_all_layers",
-          "text": "Let the client, gateway, and worker each retry independently whenever the provider is slow."
+          "text": "Durably queue the notification, return its ID, and run 20 sender tasks in each of five instances."
         }
       ]
     },
@@ -351,28 +351,28 @@
     "difficulty": "advanced",
     "feedback": {
       "type": "choice_single",
-      "reason": "The endpoint’s success meaning is a durable, attributed append. A unary call naturally returns that commit result for one small event; streaming is an optional bulk interaction, not a durability guarantee.",
+      "reason": "The endpoint’s success meaning is a durable, attributed append. An ordinary request and response returns that commit result for one small event; streaming is an optional bulk interaction, not a durability guarantee.",
       "details": "Authenticate the principal at the append boundary, bind that identity and event ID into the record, and wait for durable commit before returning success. If persistence is unavailable, return a failure/pending result that does not claim the append is complete. A stream can transport many events efficiently, but the same durable acknowledgment rule applies to each item. For this single-record path, a long-lived stream adds state without improving the required contract.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "audit_stream_early_ack",
-          "text": "Receipt on a stream is not the durable append the response promises; a failure before commit would lose an acknowledged record."
+          "text": "A queued event is not yet in the ledger, so success would claim an append that may still fail or be delayed."
         },
         {
           "kind": "wrong_option",
           "targetId": "audit_unary_shared_identity",
-          "text": "The endpoint authenticates a caller, so replacing that identity with a shared account or unverified field loses provenance."
+          "text": "A value in the body is a claim by the caller, not the authenticated principal, so a record can name the wrong administrator."
         },
         {
           "kind": "wrong_option",
           "targetId": "audit_async_ack",
-          "text": "The user explicitly expects success to mean durable append; an async queue would require a pending result instead."
+          "text": "With asynchronous commit the reply can go out before the data is on disk, and a crash then loses an acknowledged record."
         },
         {
           "kind": "wrong_option",
           "targetId": "audit_stream_required",
-          "text": "The scenario is an individual bounded append and has no sustained batch or feed requirement."
+          "text": "A validated event has not been stored, so a crash before the append loses a record the caller was told exists, and single events do not need a stream."
         }
       ]
     },
@@ -386,25 +386,25 @@
         },
         {
           "optionId": "audit_stream_early_ack",
-          "text": "Accept an open stream and acknowledge each event as soon as it is received, before durable storage commits."
+          "text": "Return success once the event is on a durable queue from which a worker appends it."
         },
         {
           "optionId": "audit_unary_shared_identity",
-          "text": "Use unary append but store every event under one service principal, trusting an optional actor field supplied by the caller."
+          "text": "Return success after the commit, taking the actor from an ID field in the request body."
         },
         {
           "optionId": "audit_async_ack",
-          "text": "Queue each event for later persistence and return success immediately, without distinguishing accepted from committed."
+          "text": "Insert with asynchronous commit and return success, leaving the disk flush to the database."
         },
         {
           "optionId": "audit_stream_required",
-          "text": "Require every caller to maintain a long-lived stream even for a single small record."
+          "text": "Keep a session stream open, and reply to each event on it once the server has validated it."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B03",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "An authenticated administrator submits one audit event and expects the API response to mean the record has been durably appended with the administrator’s identity. Events are normally small individual records; bulk import is a separate path. What interaction contract should the append endpoint provide?",
+    "prompt": "An authenticated administrator submits one audit event. Months later, auditors will treat the API's success reply as proof of what happened and who did it. Events are normally small individual records; bulk import is a separate path. What interaction contract should the append endpoint provide?",
     "questionId": "besd-n02-b03-i023",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/design/api-design"
@@ -419,28 +419,28 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "The workload is discrete unary webhook delivery plus on-demand reads, not a continuous consumer feed. Revision comparison at the receiver’s state write is the ordering guarantee; stream choice cannot supply it.",
-      "details": "For each update, compare its source-defined revision with the shipment’s current revision in the same conditional write that changes status. Accept a greater revision, no-op a duplicate event, and reject or quarantine a lower revision. The dashboard reads the current projection when requested; it need not hold a stream open. If live tracking is later required, a stream could notify clients, but the authoritative writer must still enforce revision monotonicity.",
+      "reason": "The workload is separate webhook deliveries plus on-demand reads, not a continuous consumer feed. Revision comparison at the receiver’s state write is the ordering guarantee; stream choice cannot supply it.",
+      "details": "For each update, compare its source-defined revision with the shipment’s current revision in the same conditional write that changes status. Accept a greater revision, no-op a duplicate event, and reject or quarantine a lower revision. The dashboard reads the current projection when requested. Transport ordering, delivery timestamps and buffering windows do not replace that check: the authoritative writer must still enforce revision monotonicity.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "parcel_stream_order_assumed",
-          "text": "A stream transports updates but does not guarantee source revision order or prevent a delayed revision from overwriting a newer one."
+          "text": "A stream preserves the order in which messages were written to it. A revision that is written late is consumed late and overwrites newer state."
         },
         {
           "kind": "wrong_option",
           "targetId": "parcel_unary_last_write",
-          "text": "Authentication proves who sent an event, not that its revision is newer than the stored state."
+          "text": "Deduplication stops repeats, but a delayed lower revision has its own unseen event ID and would still replace the newer state."
         },
         {
           "kind": "wrong_option",
           "targetId": "parcel_dashboard_subscription",
-          "text": "The dashboard has no live subscription requirement, and UI delivery order cannot protect the authoritative state writer."
+          "text": "The delivery timestamp describes the send attempt, not the shipment revision; a retried older update carries a later time and moves state backward."
         },
         {
           "kind": "wrong_option",
           "targetId": "parcel_reject_all_revisions",
-          "text": "The service must accept legitimate newer revisions; only older or duplicate revisions should be ignored or quarantined."
+          "text": "An update delayed by more than the window lands in a later batch, and sorting that batch does not compare it with revisions already applied."
         }
       ]
     },
@@ -454,19 +454,19 @@
         },
         {
           "optionId": "parcel_stream_order_assumed",
-          "text": "Use a long-lived stream and apply each message in arrival order, assuming the stream keeps carrier updates ordered."
+          "text": "Move carrier updates onto an ordered stream per shipment and apply each message in the order it is consumed."
         },
         {
           "optionId": "parcel_unary_last_write",
-          "text": "Use a unary endpoint that overwrites current shipment state with every authenticated webhook payload."
+          "text": "Deduplicate authenticated webhooks by event ID and apply each previously unseen event as it arrives."
         },
         {
           "optionId": "parcel_dashboard_subscription",
-          "text": "Maintain a permanent dashboard stream and treat stream delivery order as the source-of-truth shipment order."
+          "text": "Overwrite shipment state when a webhook’s signed delivery timestamp is later than the stored one."
         },
         {
           "optionId": "parcel_reject_all_revisions",
-          "text": "Reject every update that arrives after the first event and require an operator to manually reconstruct shipment state."
+          "text": "Buffer authenticated updates for 30 seconds, sort them by revision, and apply each batch in that order."
         }
       ]
     },
@@ -488,13 +488,13 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "Unary acceptance fits a short request while work continues beyond it. A stable operation ID and durable status separate accepted work from completion; deduplication at the billable owner prevents a lost response from becoming a second charge.",
+      "reason": "A short request can accept the work, which then continues after the response. A stable operation ID and durable status separate accepted work from completion; deduplication at the billable owner prevents a lost response from becoming a second charge.",
       "details": "Bind the client intent ID to the extraction parameters and persist the job before returning its jobId. Reuse that identity on retry, and reject parameter changes under the same key. The worker can update status independently; GET reports it without starting work. Carry the same identity to the provider or billable side-effect owner and reconcile an unknown result before a retry. A stream may later carry progress, but it is not the durable operation record.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "extraction_stream_only",
-          "text": "The caller may lose its connection during long work; reconnecting as a new request can duplicate the provider charge."
+          "text": "A crash after the provider call, or two retries arriving together, finds no saved job and calls the provider again, so the work is billed twice."
         },
         {
           "kind": "wrong_option",
@@ -509,7 +509,7 @@
         {
           "kind": "wrong_option",
           "targetId": "extraction_status_only",
-          "text": "Without an addressable identity, retries cannot resolve to the original work and status cannot be queried reliably."
+          "text": "A worker that crashes after the provider accepted the call retries under a new ID, which the provider treats as separate billable work."
         }
       ]
     },
@@ -523,7 +523,7 @@
         },
         {
           "optionId": "extraction_stream_only",
-          "text": "Keep a stream open until extraction completes and treat reconnect as a new extraction request if the stream drops."
+          "text": "Look up the intent ID, call the provider if no job is found, then save the job and return its ID."
         },
         {
           "optionId": "extraction_new_job_retry",
@@ -535,7 +535,7 @@
         },
         {
           "optionId": "extraction_status_only",
-          "text": "Return only a generic pending response with no stable operation ID or persisted intent record."
+          "text": "Save the job under the intent ID, and let each worker attempt call the provider with a new request ID."
         }
       ]
     },
@@ -559,27 +559,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The short caller budget and multi-second allocation require a durable asynchronous operation. Stable intent identity and status preserve the outcome across a lost response; the seat claim remains the condition for confirmation.",
-      "details": "A unary accept call should persist the allocation request and return an operation ID within the caller’s budget. Repeating the same intent finds that record rather than creating another allocation. A read-only status call reports pending, confirmed, failed, or unknown/reconciling. Only after the authoritative inventory owner commits the seat may the state become confirmed. A stream could optionally deliver updates, but it cannot replace the durable intent or status.",
+      "details": "The accept call should persist the allocation request and return an operation ID within the caller’s budget. Repeating the same intent finds that record rather than creating another allocation. A read-only status call reports pending, confirmed, failed, or unknown/reconciling. Only after the authoritative inventory owner commits the seat may the state become confirmed. The intent record must exist before the work starts and live in shared durable storage.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "ticket_long_rpc",
-          "text": "The work can outlast the 200 ms caller budget, and timeout does not prove that the seat claim failed."
+          "text": "Until the claim ends there is no record of the intent: a repeat sent in that window starts a second allocation, and a status check finds nothing."
         },
         {
           "kind": "wrong_option",
           "targetId": "ticket_fresh_retry",
-          "text": "A new ID can allocate a second seat even though the original request may already have succeeded."
+          "text": "Memory is lost on restart and is not shared with other instances, so a later check or repeat may find no intent and allocate again."
         },
         {
           "kind": "wrong_option",
           "targetId": "ticket_stream_no_state",
-          "text": "A disconnected stream loses the caller’s only view and does not make the allocation recoverable."
+          "text": "If the response is lost the client never learns the ID, and the repeated request gets a new operation instead of resolving to the first allocation."
         },
         {
           "kind": "wrong_option",
           "targetId": "ticket_accept_confirm",
-          "text": "Queue acceptance is pending work, not proof that the seat has been atomically allocated."
+          "text": "A cached view reserves nothing; the seat shown can be taken before the background claim, after the response has implied it is the caller’s."
         }
       ]
     },
@@ -593,19 +593,19 @@
         },
         {
           "optionId": "ticket_long_rpc",
-          "text": "Keep one RPC open until allocation completes and classify a client deadline as a failed allocation."
+          "text": "Queue the allocation under a client intent ID and record that ID with its outcome once the seat claim ends."
         },
         {
           "optionId": "ticket_fresh_retry",
-          "text": "Start a new allocation with a new intent ID whenever the first response is lost."
+          "text": "Return an intent ID promptly and track its pending/succeeded/failed status in the API instance’s memory."
         },
         {
           "optionId": "ticket_stream_no_state",
-          "text": "Send progress over a stream but do not persist the allocation intent or current status."
+          "text": "Return a new server-generated operation ID for each request and let the client poll that operation’s status."
         },
         {
           "optionId": "ticket_accept_confirm",
-          "text": "Return a confirmed ticket as soon as the request is queued, before the inventory owner reserves a seat."
+          "text": "Answer 202 with a seat picked from the cached availability view and claim that seat in a background job."
         }
       ]
     },
@@ -628,28 +628,28 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "The result is a bounded interactive read and authorization must precede data access. A typed unary page with tenant-bound cursor expresses the workload while enforcing scope at the server-side owner.",
-      "details": "Derive the tenant scope from the authenticated identity and authorize access to the requested case before querying its history. Return at most 25 messages in deterministic order and bind any continuation cursor to the tenant, case, and query parameters. A stream can be appropriate for a continuous feed, but transport typing cannot replace authorization. Filtering in the client or checking after query exposes records outside the caller’s trust boundary.",
+      "reason": "The result is a bounded interactive read and authorization must precede data access. A single page with a tenant-bound cursor fits that, and the server enforces the scope on every page.",
+      "details": "Derive the tenant scope from the authenticated identity and authorize access to the requested case before querying its history. Return at most 25 messages in deterministic order and bind any continuation cursor to the tenant, case, and query parameters. A token check, a tenant filter or a signed link does not replace that membership check, and a cached page must not be served before it.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "typed_stream_all_tenants",
-          "text": "A correct message schema does not authorize the data; cross-tenant records would already have been disclosed."
+          "text": "A valid token identifies the agent; it does not show membership in the tenant named by the request, so an agent could name another tenant and read its history."
         },
         {
           "kind": "wrong_option",
           "targetId": "authorize_after_query",
-          "text": "Reading protected records before authorization violates the required deny-before-query boundary."
+          "text": "The filter keeps rows to the case’s own tenant but never compares that tenant with the agent’s membership, so an outside agent receives the page."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_unary",
-          "text": "The request asks for a bounded interactive page; unbounded history increases cost and risks exposing unrelated records."
+          "text": "A cache hit returns the page without a check, so an agent from another tenant who knows the case ID is served data that a permitted agent loaded."
         },
         {
           "kind": "wrong_option",
           "targetId": "async_unscoped_export",
-          "text": "Moving the query into a job does not satisfy tenant authorization and increases the amount of data exposed."
+          "text": "The signature shows that the link was issued, not who holds it: a forwarded link, or one kept by an agent since removed from the tenant, still returns history."
         }
       ]
     },
@@ -663,19 +663,19 @@
         },
         {
           "optionId": "typed_stream_all_tenants",
-          "text": "Open a typed stream for all case history and let the client discard messages from other tenants."
+          "text": "Validate the access token at the gateway and filter the history query by the tenant ID sent in the request."
         },
         {
           "optionId": "authorize_after_query",
-          "text": "Run the history query first, then check whether the caller may see the tenant before serializing the response."
+          "text": "Filter the history query by the tenant stored on the case and page the result with a bounded, stable cursor."
         },
         {
           "optionId": "unbounded_unary",
-          "text": "Return every support message in one unary response and rely on the client to select the 25 it needs."
+          "text": "Cache each case’s latest page under its case ID and run the tenant authorization check on cache misses."
         },
         {
           "optionId": "async_unscoped_export",
-          "text": "Create an asynchronous export across tenants and filter it after the job completes."
+          "text": "Check membership when the case is opened, and accept its signed link for the later message pages."
         }
       ]
     },
@@ -697,13 +697,13 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "type": "choice_single",
-      "reason": "The operation is a single lookup with bounded staleness, not a subscription or ingestion request. Unary result semantics need to separate source absence, projection lag, and dependency unavailability.",
-      "details": "Return the asset value with an as-of timestamp or age so the caller can evaluate the 20-second bound. Confirm source absence before returning 404; if the projection is behind, surface stale/not-yet-indexed, and if the source/projection cannot answer within policy, return unavailable. GET remains read-only. A stream is useful for ongoing updates, while missing or stale state requires explicit result semantics independent of transport.",
+      "reason": "The operation is a single lookup with bounded staleness, not an ingestion request. The response needs to separate source absence, projection lag, and dependency unavailability.",
+      "details": "Return the asset value with an as-of timestamp or age so the caller can evaluate the 20-second bound. Confirm source absence before returning 404; if the projection is behind, surface stale/not-yet-indexed, and if the source/projection cannot answer within policy, return unavailable. GET remains read-only. A validator such as an ETag or a row’s modification time describes the value, not how far the projection is behind, so freshness needs the projection’s own watermark.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "metadata_stream_single_get",
-          "text": "The caller asks for one bounded read and no subscription; a stream adds lifecycle without satisfying the missing/stale result distinction."
+          "text": "A matching ETag shows the projection row has not changed since the last response; it says nothing about how far the projection lags the source."
         },
         {
           "kind": "wrong_option",
@@ -718,7 +718,7 @@
         {
           "kind": "wrong_option",
           "targetId": "metadata_stale_as_success",
-          "text": "Without freshness metadata the client cannot know whether the read meets its stated bound; unavailable and stale must remain explicit."
+          "text": "Last-modified records when the asset changed, not how far the projection has caught up: an asset unchanged for a week looks stale even when fully synced."
         }
       ]
     },
@@ -732,7 +732,7 @@
         },
         {
           "optionId": "metadata_stream_single_get",
-          "text": "Open a stream for one metadata lookup and keep it alive for possible future changes."
+          "text": "Return the projection row with an ETag and answer 304 on revalidation, treating a matching tag as proof of freshness."
         },
         {
           "optionId": "metadata_get_enqueues",
@@ -744,7 +744,7 @@
         },
         {
           "optionId": "metadata_stale_as_success",
-          "text": "Return whatever cached value is available with no as-of time and report success even when it exceeds the 20-second freshness bound."
+          "text": "Report the row’s last-modified time as the value’s age, for clients to compare with 20 seconds."
         }
       ]
     },
@@ -766,22 +766,22 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The device can be offline much longer than a request. Durable acceptance and a stable command identity survive disconnects, while device-side replay protection establishes whether the physical action ran.",
-      "details": "Persist the command and its parameters before returning an accepted/pending response. Keep the same command ID through every delivery attempt and reconnect; the device or effect owner records that identity and does not repeat an already-applied unsafe action. Status reports accepted, delivered, executed, failed, or unknown as facts become available. A stream may carry the command when connected, but it is only a delivery channel and cannot prove execution.",
+      "details": "Persist the command and its parameters before returning an accepted/pending response. Keep the same command ID through every delivery attempt and reconnect; the device or effect owner records that identity and does not repeat an already-applied unsafe action. Status reports accepted, delivered, executed, failed, or unknown as facts become available. Receipt by the device shows that the command was delivered, not that it was executed.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "iot_stream_is_delivery",
-          "text": "The device may be offline for hours, and transport delivery is not evidence of actuation or durable acceptance."
+          "text": "Receipt shows that the message arrived, not that the physical action happened; execution has to be reported by the device that performs it."
         },
         {
           "kind": "wrong_option",
           "targetId": "iot_retry_new_id",
-          "text": "Each new identity authorizes another physical action, so reconnect retries can repeat the unsafe effect."
+          "text": "Redelivery happens on reconnect, after the command has left the queue, so the device itself has to recognise an ID it has already applied."
         },
         {
           "kind": "wrong_option",
           "targetId": "iot_ack_execution",
-          "text": "Queue acceptance is not device execution; it must remain pending until the actuation owner reports completion."
+          "text": "Silence from an offline device is an unknown outcome, not a failure; a caller told it failed may send the action again and repeat it."
         },
         {
           "kind": "wrong_option",
@@ -796,19 +796,19 @@
       "options": [
         {
           "optionId": "iot_durable_command_status",
-          "text": "Persist the command and return its ID; expose delivery and device execution status independently."
+          "text": "Persist the command and return its ID, have the device skip IDs it has applied, and report execution separately."
         },
         {
           "optionId": "iot_stream_is_delivery",
-          "text": "Keep a stream open to the device and treat successful message send as proof the physical command executed."
+          "text": "Store the command, return its ID, and mark it executed once the device acknowledges receipt."
         },
         {
           "optionId": "iot_retry_new_id",
-          "text": "Issue a new command ID each time the device reconnects and replay the requested action until a response arrives."
+          "text": "Queue the command under its ID, and drop duplicate queue entries before each send to the device."
         },
         {
           "optionId": "iot_ack_execution",
-          "text": "Return completed to the caller as soon as the control service accepts the command into a queue."
+          "text": "Save the command, return its ID, and report it failed if no result arrives within a timeout."
         },
         {
           "optionId": "iot_get_resends",
@@ -835,28 +835,28 @@
     "difficulty": "advanced_operations",
     "feedback": {
       "type": "choice_single",
-      "reason": "Webhooks are at-least-once HTTP deliveries. A stable event identity and durable receiver deduplication make retries safe; ACK must follow durable acceptance, and one bounded retry owner controls load.",
-      "details": "The authenticated sender transmits the original event ID on each attempt. The receiver validates it, records the event/side-effect intent durably, and then returns success; repeated IDs resolve to the same accepted event. A delayed or lost response is ambiguous, so the sender retries the same event with bounded exponential backoff and an explicit terminal/dead-letter policy. A gRPC stream is not required and would not create exactly-once effects by itself.",
+      "reason": "Webhooks are at-least-once HTTP deliveries. A stable event identity and durable receiver deduplication make retries safe, and the ACK must follow durable acceptance.",
+      "details": "The authenticated sender transmits the original event ID on each attempt. The receiver validates it, records the event/side-effect intent durably, and then returns success; repeated IDs resolve to the same accepted event. A delayed or lost response is ambiguous, so the sender retries the same event with bounded exponential backoff and an explicit terminal/dead-letter policy. A signature timestamp window helps against replayed requests but does not replace the stored event ID, which must be recorded atomically with the side-effect intent.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "grpc_stream_required",
-          "text": "The partner contract is an HTTP webhook, and a stream ACK alone does not deduplicate the receiver’s side effect."
+          "text": "A replay window checks the age of a signed request, not whether the event was handled: a retry sent inside the window runs the side effect again."
         },
         {
           "kind": "wrong_option",
           "targetId": "ack_before_persist",
-          "text": "A crash after 200 but before persistence makes the sender stop retrying even though the event was lost."
+          "text": "Each retry is appended as another row, so the worker runs the side effect again unless rows are keyed by the sender's event ID."
         },
         {
           "kind": "wrong_option",
           "targetId": "new_event_id_retry",
-          "text": "A new ID turns each retry into a new logical event and bypasses deduplication."
+          "text": "Two separate events can carry identical payloads, so the second is treated as a repeat and its side effect is skipped. Identity has to come from the sender's event ID."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_sender_receiver_retry",
-          "text": "Independent unlimited retries amplify load and produce more duplicates during the receiver outage."
+          "text": "Between the side effect and the ID record, a crash or a concurrent redelivery finds no record and runs the effect a second time."
         }
       ]
     },
@@ -870,19 +870,19 @@
         },
         {
           "optionId": "grpc_stream_required",
-          "text": "Require the partner to maintain a gRPC stream and treat its transport ACK as exactly-once execution."
+          "text": "Reject a repeated webhook by checking its signed timestamp against a five-minute replay window before the ACK."
         },
         {
           "optionId": "ack_before_persist",
-          "text": "Return HTTP 200 as soon as the receiver parses the payload, then persist the event and dedup key asynchronously."
+          "text": "Append each delivery to a durable work table, return 200, and let a worker process the rows."
         },
         {
           "optionId": "new_event_id_retry",
-          "text": "Assign a new event ID for every delivery attempt so the receiver can distinguish retries."
+          "text": "Record a hash of each payload durably, and skip the side effect when a hash repeats."
         },
         {
           "optionId": "unbounded_sender_receiver_retry",
-          "text": "Let both sender and receiver retry indefinitely at every timeout with no attempt owner or backoff."
+          "text": "Look up the event ID, run the side effect, then record the ID and acknowledge once both steps complete."
         }
       ]
     },
@@ -905,17 +905,17 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The expected revision is a precondition, not just request metadata. Atomic compare-and-swap at the write owner ensures at most one revision-12 update succeeds and makes the other conflict explicit.",
-      "details": "The RPC carries the client’s expected revision. The document owner checks that value and writes the new content plus next revision in one atomic operation. If a concurrent update has already advanced the revision, return a conflict so the client can reload or merge. A stream, ordered delivery, or an earlier read does not close the race between checking and committing.",
+      "details": "The RPC carries the client’s expected revision. The document owner checks that value and writes the new content plus next revision in one atomic operation. If a concurrent update has already advanced the revision, return a conflict so the client can reload or merge. Ordering or serializing the writes does not by itself compare revisions, and a revision read before the write can be stale by the time of commit.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "document_stream_order",
-          "text": "Transport ordering cannot tell whether a write was based on stale revision 12; the second could silently overwrite newer content."
+          "text": "The second write expects 12 while the document is at 13. Since 12 does not exceed 13, the stale edit is accepted and overwrites the first."
         },
         {
           "kind": "wrong_option",
           "targetId": "document_last_write_wins",
-          "text": "The requirement explicitly says the second stale edit must receive a conflict, not silently replace the first."
+          "text": "Queueing orders the two writes, but nothing compares expectedRevision=12 with the current revision, so the second is applied over the first with no conflict."
         },
         {
           "kind": "wrong_option",
@@ -925,7 +925,7 @@
         {
           "kind": "wrong_option",
           "targetId": "document_async_merge",
-          "text": "Returning success before conflict resolution misrepresents whether each requested revision was applied."
+          "text": "The two editors have different IDs, so both rows satisfy the constraint; the second write applies and no conflict is returned."
         }
       ]
     },
@@ -939,11 +939,11 @@
         },
         {
           "optionId": "document_stream_order",
-          "text": "Send both writes through an ordered stream and apply them in arrival order without checking expectedRevision."
+          "text": "Reject a write whose expectedRevision exceeds the current one; otherwise apply it and advance."
         },
         {
           "optionId": "document_last_write_wins",
-          "text": "Accept both unary writes unconditionally and let the last request received become the current document."
+          "text": "Serialize writes per document through one queue, applying each in turn and advancing the revision."
         },
         {
           "optionId": "document_read_then_write",
@@ -951,7 +951,7 @@
         },
         {
           "optionId": "document_async_merge",
-          "text": "Queue both edits for later merge and return success before deciding whether their expected revisions conflict."
+          "text": "Insert under a unique (document, expectedRevision, editorId) constraint, then advance the revision."
         }
       ]
     },
@@ -973,22 +973,22 @@
     "feedback": {
       "type": "choice_single",
       "reason": "A unary request gives each buyer a direct outcome, but the inventory owner’s atomic claim—not the RPC transport—must enforce the last-unit invariant. Only one transaction may confirm.",
-      "details": "The reservation handler performs a conditional decrement/claim at the inventory authority and returns success only after that transaction commits. The losing concurrent request receives a conflict or unavailable result and cannot issue a confirmation. A pre-read is advisory; two requests can both see stock=1. Queueing, RPC schemas, or per-instance locks are not a cross-request transaction.",
+      "details": "The reservation handler performs a conditional decrement/claim at the inventory authority and returns success only after that transaction commits. The losing concurrent request receives a conflict or unavailable result and cannot issue a confirmation. A pre-read is advisory; two requests can both see stock=1. Queueing, event logs, or per-instance locks are not a cross-request transaction.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "inventory_rpc_implies_atomic",
-          "text": "RPC typing and transport do not serialize application writes or enforce the stock invariant."
+          "text": "Both transactions can read 1 before either commits, and writing the computed value 0 succeeds twice; READ COMMITTED does not prevent that lost update."
         },
         {
           "kind": "wrong_option",
           "targetId": "inventory_pre_read",
-          "text": "Both requests can observe one remaining unit before either decrement commits."
+          "text": "Different buyers can land in different partitions and be consumed in parallel; per-partition order gives no shared check on the single remaining unit."
         },
         {
           "kind": "wrong_option",
           "targetId": "inventory_async_confirm",
-          "text": "An accepted queue item does not own the unit, so confirmation would be false before the invariant is enforced."
+          "text": "Appending records that a request happened; it does not check the stock, so both appends can succeed and both buyers get confirmed."
         },
         {
           "kind": "wrong_option",
@@ -1003,19 +1003,19 @@
       "options": [
         {
           "optionId": "inventory_atomic_reserve",
-          "text": "Reserve the last unit with one atomic inventory claim; different intents must compete at that owner."
+          "text": "Let both requests run one atomic inventory claim in the stock database, and confirm only the one that succeeds."
         },
         {
           "optionId": "inventory_rpc_implies_atomic",
-          "text": "Use a typed unary RPC and assume the protocol serializes all calls so both reservations cannot race."
+          "text": "Read the stock count in a READ COMMITTED transaction and write the decremented value before committing."
         },
         {
           "optionId": "inventory_pre_read",
-          "text": "Read stock=1 in each handler, then issue an unconditional decrement and return success to both callers."
+          "text": "Queue the requests on a log partitioned by buyer ID and have the partition consumers confirm in order."
         },
         {
           "optionId": "inventory_async_confirm",
-          "text": "Queue both requests and return confirmed immediately; let a worker reconcile the oversell afterward."
+          "text": "Append each reservation to a durable event log and confirm the buyer once that append is acknowledged."
         },
         {
           "optionId": "inventory_cache_lock",
@@ -1042,13 +1042,13 @@
     "difficulty": "advanced_transfer",
     "feedback": {
       "type": "choice_single",
-      "reason": "The operation is one small state-setting command with immediate visibility. Stable identity makes retries idempotent, while unary request/response avoids the unnecessary lifecycle of a stream or job.",
-      "details": "Represent completion as desired state, not an unguarded increment. Bind the submission identity to the learner and module, then atomically set completed state and record the identity so a repeated request returns the same result. GET remains read-only. A stream is useful for continuous progress updates, but there is only one scalar command here and a lost response must not inflate progress.",
+      "reason": "The operation is one small state-setting command with immediate visibility. Tying the completion to the learner and module makes retries idempotent, and the unary response confirms the new state directly.",
+      "details": "Represent completion as desired state, not an unguarded increment. Bind the submission identity to the learner and module, then atomically set completed state and record the identity so a repeated request returns the same result. GET remains read-only. Counting requests or rows, even with a short deduplication window, ties progress to deliveries rather than to the learner/module pair, and a lost response must not inflate progress.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "progress_stream_scalar",
-          "text": "A single bounded state update has no continuous feed requirement, and a retry should not create an additional count."
+          "text": "A retry that arrives after the 60-second window, or a resubmission with a new request ID, increments the counter again for the same completion."
         },
         {
           "kind": "wrong_option",
@@ -1058,7 +1058,7 @@
         {
           "kind": "wrong_option",
           "targetId": "progress_async_no_id",
-          "text": "The caller needs immediate visible state and safe retry; an anonymous queue acknowledgment cannot resolve the original update."
+          "text": "Each retry gets its own server-generated ID and adds another row, so the count rises although the learner completed the module once."
         },
         {
           "kind": "wrong_option",
@@ -1077,7 +1077,7 @@
         },
         {
           "optionId": "progress_stream_scalar",
-          "text": "Require a long-lived stream for this one completion command and treat each transmitted message as another completion."
+          "text": "Increment the progress counter in the unary command and drop request IDs repeated within 60 seconds."
         },
         {
           "optionId": "progress_increment_retry",
@@ -1085,7 +1085,7 @@
         },
         {
           "optionId": "progress_async_no_id",
-          "text": "Queue an unaddressed progress update and return a generic ACK with no operation or completion status."
+          "text": "Insert a completion row with a server-generated ID per call and derive progress from the row count."
         },
         {
           "optionId": "progress_get_writes",
@@ -1122,7 +1122,7 @@
         {
           "kind": "wrong_option",
           "targetId": "price_unconditional_write",
-          "text": "Unconditional last-arrival writes can roll the published price backward."
+          "text": "Two publications can both pass the read before either writes, so revision 41 can still be written after 42 and roll the price back."
         },
         {
           "kind": "wrong_option",
@@ -1146,11 +1146,11 @@
         },
         {
           "optionId": "price_stream_is_authority",
-          "text": "Broadcast revision 42 on a stream and let checkout treat receipt of that event as proof every read path has applied it."
+          "text": "Broadcast revision 42 on a stream, and let checkout treat its receipt as proof that read paths have applied it."
         },
         {
           "optionId": "price_unconditional_write",
-          "text": "Accept any incoming revision and overwrite the current price, even if a delayed revision 41 arrives after 42."
+          "text": "Read the current revision, and if the new one is higher, write the price in a second statement."
         },
         {
           "optionId": "price_cache_ack",
@@ -1158,7 +1158,7 @@
         },
         {
           "optionId": "price_long_stream_request",
-          "text": "Hold the publish RPC open until every checkout instance acknowledges the revision notification."
+          "text": "Hold the publish RPC open until each checkout instance acknowledges the revision notification."
         }
       ]
     },

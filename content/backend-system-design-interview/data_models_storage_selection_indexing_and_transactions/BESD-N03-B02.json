@@ -4,40 +4,32 @@
       "optionId": "i001_use_a_transactional",
       "type": "choice_single"
     },
-    "constraints": [
-      "The invariant must hold at the authoritative write boundary."
-    ],
     "difficulty": "foundational",
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The chosen model follows this workload while preserving the stated business invariant: the invariant must hold at the authoritative write boundary. Any secondary index or projection is optimized separately from the authority that enforces that invariant.",
-        "errorCorrection": "The nearest plausible alternative is “Read quantity and issue the stock decrement in a later write”. competing requests can both consume the same observed unit.",
-        "mechanismOrProperty": "Use a transactional stock table keyed by skuId; guard availableQuantity >= requestedQuantity and commit decrement plus reservationId together.",
-        "ownership": "The service that owns the authoritative record enforces the specified access and write contract; callers, caches, and projections do not grant additional authority.",
-        "provenance": "Mechanism claim supported by primary documentation; scenario and answer choices are authored for this item.",
-        "scenarioApplication": "Reservations read available quantity by skuId and write one reservation by stable reservationId. Two requests can compete for the final unit, so the selected store must apply the quantity guard with the reservation record.",
-        "transfer": "Recheck the key when the dominant query or write pattern changes. If the invariant crosses rows or systems, verify the enforcement mechanism at the actual owner and state the recovery behavior."
+        "errorCorrection": "Why not “Keep a row version per skuId; read, decrement if the version is unchanged, and answer retries from the current quantity”? The version check stops overselling, but a retry finds no stored outcome and can decrement the stock again.",
+        "scenarioApplication": "Reservations read available quantity by skuId and write one reservation by stable reservationId. Two requests can compete for the final unit, so the selected store must apply the quantity guard with the reservation record."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i001_read_then_decrement",
-          "text": "competing requests can both consume the same observed unit."
+          "text": "The version check stops overselling, but a retry has no stored outcome and can decrement the stock a second time."
         },
         {
           "kind": "wrong_option",
           "targetId": "i001_cache_quantity_guard",
-          "text": "a stale positive value can oversell."
+          "text": "Two requests can compute the same last unit from the log and both append, so stock becomes negative."
         },
         {
           "kind": "wrong_option",
           "targetId": "i001_reservation_after_decrement",
-          "text": "a crash between writes consumes stock without an owner-visible reservation."
+          "text": "A crash between the two writes consumes stock with no reservation record, so a retry cannot get the original outcome."
         },
         {
           "kind": "wrong_option",
           "targetId": "i001_replica_for_capacity",
-          "text": "replication lag can provide a stale positive count."
+          "text": "A replica can lag behind the primary, so the stock write may be based on units that are already reserved."
         }
       ],
       "reason": "A stale stock read cannot authorize the final unit; decrement and reservation record need one guarded commit.",
@@ -47,15 +39,15 @@
       "options": [
         {
           "optionId": "i001_use_a_transactional",
-          "text": "Use a transactional stock table keyed by skuId; guard availableQuantity >= requestedQuantity and commit decrement plus reservationId together."
+          "text": "Use a transactional stock table keyed by skuId; guard availableQuantity >= requestedQuantity and commit decrement plus reservationId together"
         },
         {
           "optionId": "i001_read_then_decrement",
-          "text": "Read quantity and issue the stock decrement in a later write"
+          "text": "Keep a row version per skuId; read, decrement if the version is unchanged, and answer retries from the current quantity"
         },
         {
           "optionId": "i001_cache_quantity_guard",
-          "text": "Use a cached quantity to decide whether the reservation can be accepted"
+          "text": "Append each reservation to an event log keyed by reservationId, and compute the available quantity when a request arrives"
         },
         {
           "optionId": "i001_reservation_after_decrement",
@@ -84,40 +76,31 @@
       "optionId": "i002_use_an_appendable",
       "type": "choice_single"
     },
-    "constraints": [
-      "Repeated client submissions must converge without inflating progress."
-    ],
     "difficulty": "foundational",
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The chosen model follows this workload while preserving the stated business invariant: repeated client submissions must converge without inflating progress. Any secondary index or projection is optimized separately from the authority that enforces that invariant.",
-        "errorCorrection": "The nearest plausible alternative is “Increment the learner/unit total whenever the API receives a completion request”. retries can inflate the completion count.",
-        "mechanismOrProperty": "Key progress events by learnerId/eventId; deduplicate before updating learner/unit totals.",
-        "ownership": "The service that owns the authoritative record enforces the specified access and write contract; callers, caches, and projections do not grant additional authority.",
-        "provenance": "Mechanism claim supported by primary documentation; scenario and answer choices are authored for this item.",
-        "scenarioApplication": "Progress events arrive under stable eventId and profile reads request (learnerId, unitId). The source can receive retries, and the profile count must converge without counting the same completion twice.",
-        "transfer": "Recheck the key when the dominant query or write pattern changes. If the invariant crosses rows or systems, verify the enforcement mechanism at the actual owner and state the recovery behavior."
+        "errorCorrection": "Why not “Increment the learner/unit total whenever the API receives a completion request”? A retried completion request increments the total again, so the same completion is counted twice."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i002_increment_every_request",
-          "text": "retries can inflate the completion count."
+          "text": "A retried completion request increments the total again, so the same completion is counted twice."
         },
         {
           "kind": "wrong_option",
           "targetId": "i002_latest_client_total",
-          "text": "delayed submissions can move progress backward."
+          "text": "A delayed submission can carry an older total and overwrite a newer one, moving progress backward."
         },
         {
           "kind": "wrong_option",
           "targetId": "i002_process_cache_dedup",
-          "text": "restart or expiry allows the same event to count again."
+          "text": "After a restart or cache expiry the eventId is forgotten, so a repeated submission is counted again."
         },
         {
           "kind": "wrong_option",
           "targetId": "i002_scan_event_history",
-          "text": "read cost grows with the complete history."
+          "text": "Scanning all historical events on every profile read makes the cost grow with history, although reads are keyed by learner and unit."
         }
       ],
       "reason": "Stable event identity separates a retried progress submission from a new completion.",
@@ -127,7 +110,7 @@
       "options": [
         {
           "optionId": "i002_use_an_appendable",
-          "text": "Key progress events by learnerId/eventId; deduplicate before updating learner/unit totals."
+          "text": "Key progress events by learnerId/eventId; deduplicate before updating learner/unit totals"
         },
         {
           "optionId": "i002_increment_every_request",
@@ -151,7 +134,7 @@
     },
     "mentalUnitId": "BESD-N03-B02",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "In a learning progress system, a learner profile service must record progress. Access path and guard: Progress events arrive under stable eventId and profile reads request (learnerId, unitId). The source can receive retries, and the profile count must converge without counting the same completion twice. Which storage model and enforcement boundary best satisfy these access patterns and the stated invariant?",
+    "prompt": "A learner profile service records progress in a learning system. Progress events arrive under a stable eventId, the same event can be sent again after a retry, and profiles are read by (learnerId, unitId) on every screen. The profile count must converge without counting one completion twice. Which storage design meets these needs?",
     "questionId": "besd-n03-b02-i002",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",
@@ -164,40 +147,31 @@
       "optionId": "i003_use_a_versioned",
       "type": "choice_single"
     },
-    "constraints": [
-      "The new price must be visible to checkout without accepting an obsolete version."
-    ],
     "difficulty": "intermediate",
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The chosen model follows this workload while preserving the stated business invariant: the new price must be visible to checkout without accepting an obsolete version. Any secondary index or projection is optimized separately from the authority that enforces that invariant.",
-        "errorCorrection": "The nearest plausible alternative is “Replace the current price whenever an update message arrives”. a delayed older update can overwrite the newest price.",
-        "mechanismOrProperty": "Version relational prices by product/currency; reject checkout with a stale revision.",
-        "ownership": "The service that owns the authoritative record enforces the specified access and write contract; callers, caches, and projections do not grant additional authority.",
-        "provenance": "Mechanism claim supported by primary documentation; scenario and answer choices are authored for this item.",
-        "scenarioApplication": "Checkout reads price by (productId, currency) and submits the displayed version. Operators publish increasing revisions; the new price must be visible without accepting an obsolete checkout version.",
-        "transfer": "Recheck the key when the dominant query or write pattern changes. If the invariant crosses rows or systems, verify the enforcement mechanism at the actual owner and state the recovery behavior."
+        "errorCorrection": "Why not “Replace the current price whenever an update message arrives”? A delayed older update message can arrive last and overwrite the newest price."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i003_last_arrival_wins",
-          "text": "a delayed older update can overwrite the newest price."
+          "text": "A delayed older update message can arrive last and overwrite the newest price."
         },
         {
           "kind": "wrong_option",
           "targetId": "i003_cache_without_version",
-          "text": "the order cannot detect a stale displayed value."
+          "text": "Until the cache entry expires, a customer can still see and pay an amount that has already been replaced."
         },
         {
           "kind": "wrong_option",
           "targetId": "i003_client_version_only",
-          "text": "the server still accepts an obsolete amount."
+          "text": "A comparison made only in the client does not stop the order service from accepting an obsolete amount."
         },
         {
           "kind": "wrong_option",
           "targetId": "i003_global_price_scan",
-          "text": "the lookup scales with unrelated products and revisions."
+          "text": "Scanning the whole price history makes each checkout slower, although price is read by product and currency."
         }
       ],
       "reason": "Checkout must verify the displayed price revision against the authoritative current revision.",
@@ -207,7 +181,7 @@
       "options": [
         {
           "optionId": "i003_use_a_versioned",
-          "text": "Version relational prices by product/currency; reject checkout with a stale revision."
+          "text": "Version relational prices by product/currency; reject checkout with a stale revision"
         },
         {
           "optionId": "i003_last_arrival_wins",
@@ -215,7 +189,7 @@
         },
         {
           "optionId": "i003_cache_without_version",
-          "text": "Serve the price from a cache without returning its revision to checkout"
+          "text": "Serve the price from a cache with a one-minute expiry, and charge the amount shown"
         },
         {
           "optionId": "i003_client_version_only",
@@ -231,7 +205,7 @@
     },
     "mentalUnitId": "BESD-N03-B02",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "In a merchant price synchronization system, a catalog operator must publish a price revision. Access path and guard: Checkout reads price by (productId, currency) and submits the displayed version. Operators publish increasing revisions; the new price must be visible without accepting an obsolete checkout version. Which storage model and enforcement boundary best satisfy these access patterns and the stated invariant?",
+    "prompt": "In a merchant price system, checkout reads the price by (productId, currency) and submits the version it displayed. Operators publish increasing revisions. A new price must become visible quickly, and a customer must not pay an amount that has already been replaced. Which storage design meets these needs?",
     "questionId": "besd-n03-b02-i003",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",
@@ -244,40 +218,31 @@
       "optionId": "i004_use_a_server",
       "type": "choice_single"
     },
-    "constraints": [
-      "A revoked credential must not remain usable through an old session."
-    ],
     "difficulty": "intermediate",
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The chosen model follows this workload while preserving the stated business invariant: a revoked credential must not remain usable through an old session. Any secondary index or projection is optimized separately from the authority that enforces that invariant.",
-        "errorCorrection": "The nearest plausible alternative is “Cache a successful session check and reuse it for later protected requests”. revoked credentials remain effective until expiry.",
-        "mechanismOrProperty": "Store revocation state by userId; validate the session epoch on protected server requests.",
-        "ownership": "The service that owns the authoritative record enforces the specified access and write contract; callers, caches, and projections do not grant additional authority.",
-        "provenance": "Mechanism claim supported by primary documentation; scenario and answer choices are authored for this item.",
-        "scenarioApplication": "Protected requests look up a credential and current revocation epoch by userId; sessions carry the epoch at issue time. A revoked credential must stop authorizing old sessions at the server boundary.",
-        "transfer": "Recheck the key when the dominant query or write pattern changes. If the invariant crosses rows or systems, verify the enforcement mechanism at the actual owner and state the recovery behavior."
+        "errorCorrection": "Why not “Cache a successful session check and reuse it for later protected requests”? A reused successful check keeps accepting the old session after the credential has been revoked."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i004_long_lived_session_cache",
-          "text": "revoked credentials remain effective until expiry."
+          "text": "A reused successful check keeps accepting the old session after the credential has been revoked."
         },
         {
           "kind": "wrong_option",
           "targetId": "i004_opaque_id_only",
-          "text": "unguessability does not establish current authorization."
+          "text": "A random session identifier is hard to guess, but that does not show the session is still authorized after revocation."
         },
         {
           "kind": "wrong_option",
           "targetId": "i004_client_revocation_flag",
-          "text": "stolen or offline tokens remain usable at the server."
+          "text": "Clearing the token on the client does not stop a stolen or copied token from working at the server."
         },
         {
           "kind": "wrong_option",
           "targetId": "i004_async_replica_check",
-          "text": "the replica can still accept a revoked session."
+          "text": "An asynchronously refreshed replica can lag, so it may still accept a session that was just revoked."
         }
       ],
       "reason": "Protected requests must compare the session with current server-owned revocation state.",
@@ -287,7 +252,7 @@
       "options": [
         {
           "optionId": "i004_use_a_server",
-          "text": "Store revocation state by userId; validate the session epoch on protected server requests."
+          "text": "Store revocation state by userId; validate the session epoch on protected server requests"
         },
         {
           "optionId": "i004_long_lived_session_cache",
@@ -311,7 +276,7 @@
     },
     "mentalUnitId": "BESD-N03-B02",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "In an identity directory system, an account service must change a user credential. Access path and guard: Protected requests look up a credential and current revocation epoch by userId; sessions carry the epoch at issue time. A revoked credential must stop authorizing old sessions at the server boundary. Which storage model and enforcement boundary best satisfy these access patterns and the stated invariant?",
+    "prompt": "In an identity system, users sign in once and then send a session token with each protected request. A user can change a password or be locked out while sessions are still live on other devices. Once a credential is revoked, those old sessions must stop working at the server. Which storage design meets these needs?",
     "questionId": "besd-n03-b02-i004",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",
@@ -325,40 +290,31 @@
       "optionId": "i005_use_a_durable",
       "type": "choice_single"
     },
-    "constraints": [
-      "Large work must survive worker replacement without blocking interactive requests."
-    ],
     "difficulty": "intermediate",
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The chosen model follows this workload while preserving the stated business invariant: large work must survive worker replacement without blocking interactive requests. Any secondary index or projection is optimized separately from the authority that enforces that invariant.",
-        "errorCorrection": "The nearest plausible alternative is “Acknowledge a job when it enters the worker process queue”. process replacement loses accepted work.",
-        "mechanismOrProperty": "Keep a durable job ledger by jobId; store large rendition payloads separately.",
-        "ownership": "The service that owns the authoritative record enforces the specified access and write contract; callers, caches, and projections do not grant additional authority.",
-        "provenance": "Mechanism claim supported by primary documentation; scenario and answer choices are authored for this item.",
-        "scenarioApplication": "Workers load large rendition payloads by jobId and update job status/checkpoints; interactive requests only enqueue work or read status. Accepted work must resume after worker replacement.",
-        "transfer": "Recheck the key when the dominant query or write pattern changes. If the invariant crosses rows or systems, verify the enforcement mechanism at the actual owner and state the recovery behavior."
+        "errorCorrection": "Why not “Acknowledge a job when it enters the worker process queue”? A job held only in the worker process queue is lost when the worker is replaced, although it was acknowledged."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i005_memory_job_queue",
-          "text": "process replacement loses accepted work."
+          "text": "A job held only in the worker process queue is lost when the worker is replaced, although it was acknowledged."
         },
         {
           "kind": "wrong_option",
           "targetId": "i005_request_thread_work",
-          "text": "long jobs occupy request capacity and may duplicate work."
+          "text": "The row describes a worker, not a job: accepted jobs waiting for a worker have no record, and new work overwrites old checkpoints."
         },
         {
           "kind": "wrong_option",
           "targetId": "i005_status_projection_authority",
-          "text": "projection lag can hide accepted jobs."
+          "text": "The status projection is updated asynchronously, so an accepted job can be missing from it and be treated as never accepted."
         },
         {
           "kind": "wrong_option",
           "targetId": "i005_unbounded_retry",
-          "text": "repeated failures can starve other jobs."
+          "text": "Loading a payload renders nothing; a worker replaced after that leaves a job marked complete that no one resumes."
         }
       ],
       "reason": "Accepted jobs and checkpoints must survive worker replacement; large rendition payloads can be stored separately.",
@@ -368,7 +324,7 @@
       "options": [
         {
           "optionId": "i005_use_a_durable",
-          "text": "Keep a durable job ledger by jobId; store large rendition payloads separately."
+          "text": "Keep a durable job ledger by jobId; store large rendition payloads separately"
         },
         {
           "optionId": "i005_memory_job_queue",
@@ -376,7 +332,7 @@
         },
         {
           "optionId": "i005_request_thread_work",
-          "text": "Run the full rendition inside the interactive request and repeat it after a timeout"
+          "text": "Keep one durable row per worker with its current jobId and checkpoint, overwritten for each new job"
         },
         {
           "optionId": "i005_status_projection_authority",
@@ -384,7 +340,7 @@
         },
         {
           "optionId": "i005_unbounded_retry",
-          "text": "Retry every failed rendition immediately while the worker remains available"
+          "text": "Record each job durably by jobId, and mark it complete once a worker has loaded its rendition payload"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -405,40 +361,32 @@
       "optionId": "i006_store_versioned_tenant",
       "type": "choice_single"
     },
-    "constraints": [
-      "The change must be reversible without changing persisted data incompatibly."
-    ],
     "difficulty": "advanced",
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The chosen model follows this workload while preserving the stated business invariant: the change must be reversible without changing persisted data incompatibly. Any secondary index or projection is optimized separately from the authority that enforces that invariant.",
-        "errorCorrection": "The nearest plausible alternative is “Write the rollout state into every customer row and require a mass rewrite to disable it”. this increases rollout risk and makes rollback data-dependent.",
-        "mechanismOrProperty": "Store versioned tenant/cohort flags apart from customer records for reversible rollout.",
-        "ownership": "The service that owns the authoritative record enforces the specified access and write contract; callers, caches, and projections do not grant additional authority.",
-        "provenance": "Mechanism claim supported by primary documentation; scenario and answer choices are authored for this item.",
-        "scenarioApplication": "Feature reads are by tenantId and cohortId; rollout writes are infrequent and versioned, while customer records must remain readable by the previous application during rollback.",
-        "transfer": "Recheck the key when the dominant query or write pattern changes. If the invariant crosses rows or systems, verify the enforcement mechanism at the actual owner and state the recovery behavior."
+        "errorCorrection": "Why not “Write the rollout state into each customer row and update those rows whenever it changes”? Writing rollout state into every customer row means disabling it needs a mass rewrite, so rollback is slow and risky.",
+        "scenarioApplication": "Feature reads are by tenantId and cohortId; rollout writes are infrequent and versioned, while customer records must remain readable by the previous application during rollback."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i006_rewrite_all_customers",
-          "text": "this increases rollout risk and makes rollback data-dependent."
+          "text": "Writing rollout state into every customer row means disabling it needs a mass rewrite, so rollback is slow and risky."
         },
         {
           "kind": "wrong_option",
           "targetId": "i006_new_schema_old_cannot_read",
-          "text": "rely on a flag toggle as if it reverses the schema change."
+          "text": "Turning the flag off changes which code runs, but the converted records stay in a format the previous version may fail to read."
         },
         {
           "kind": "wrong_option",
           "targetId": "i006_client_only_decision",
-          "text": "the operator cannot centrally disable the capability."
+          "text": "If each client stores its own rollout state, the operator has no central way to disable the capability."
         },
         {
           "kind": "wrong_option",
           "targetId": "i006_global_flag_for_cohort",
-          "text": "one tenant’s rollout would affect all tenants."
+          "text": "A global percentage picks users across all tenants, so the operator cannot enable the capability for the intended cohort."
         }
       ],
       "reason": "A tenant/cohort flag should roll back without changing records that the prior app must still read.",
@@ -448,23 +396,23 @@
       "options": [
         {
           "optionId": "i006_store_versioned_tenant",
-          "text": "Store versioned tenant/cohort flags apart from customer records for reversible rollout."
+          "text": "Store versioned tenant/cohort flags apart from customer records for reversible rollout"
         },
         {
           "optionId": "i006_rewrite_all_customers",
-          "text": "Write the rollout state into every customer row and require a mass rewrite to disable it"
+          "text": "Write the rollout state into each customer row and update those rows whenever it changes"
         },
         {
           "optionId": "i006_new_schema_old_cannot_read",
-          "text": "Make enabled tenants depend on a schema the prior application cannot read"
+          "text": "Keep flags in their own table and convert enabled tenants' records to the new format"
         },
         {
           "optionId": "i006_client_only_decision",
-          "text": "Let each client decide and persist its own rollout state"
+          "text": "Let each client decide its rollout state and keep that choice in its own local storage"
         },
         {
           "optionId": "i006_global_flag_for_cohort",
-          "text": "Use a global configuration row when the intended decision is per tenant/cohort"
+          "text": "Keep one configuration row per capability and raise a global rollout percentage at each step"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -485,40 +433,31 @@
       "optionId": "i008_choose_an_authoritative",
       "type": "choice_single"
     },
-    "constraints": [
-      "Index lag must be measurable and must not be confused with source-of-truth loss."
-    ],
     "difficulty": "advanced_failure",
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The chosen model follows this workload while preserving the stated business invariant: index lag must be measurable and must not be confused with source-of-truth loss. Any secondary index or projection is optimized separately from the authority that enforces that invariant.",
-        "errorCorrection": "The nearest plausible alternative is “Treat the search index as the only record store and declare a record absent when its hit is missing”. delayed indexing can report false absence.",
-        "mechanismOrProperty": "Keep the source authoritative; use a rebuildable tenant/text projection with freshness watermark.",
-        "ownership": "The service that owns the authoritative record enforces the specified access and write contract; callers, caches, and projections do not grant additional authority.",
-        "provenance": "Mechanism claim supported by primary documentation; scenario and answer choices are authored for this item.",
-        "scenarioApplication": "Source records are written by recordId and changedAt; search serves queries by tenantId and text. Index lag must be visible, and a missing search hit must not be treated as deleted source data.",
-        "transfer": "Recheck the key when the dominant query or write pattern changes. If the invariant crosses rows or systems, verify the enforcement mechanism at the actual owner and state the recovery behavior."
+        "errorCorrection": "The source owns existence, and the projection answers text queries as of the source position it has applied. Publishing that position shows the lag. A dual write, a serving-time stamp or a check of returned hits does not tell a caller what the index has yet to receive."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i008_search_is_source",
-          "text": "delayed indexing can report false absence."
+          "text": "Either write can fail or apply later than the other, so the index can miss records while nothing shows that it is behind."
         },
         {
           "kind": "wrong_option",
           "targetId": "i008_scan_source_for_all_search",
-          "text": "this ignores the search workload and makes latency scale with all records."
+          "text": "A full source scan for every text query makes latency grow with all records and ignores the tenant and text search workload."
         },
         {
           "kind": "wrong_option",
           "targetId": "i008_silent_projection_lag",
-          "text": "callers cannot tell stale search from a true no-match."
+          "text": "The serving time says when the query ran, not which source changes the index had applied, so lag stays hidden."
         },
         {
           "kind": "wrong_option",
           "targetId": "i008_delete_on_no_hit",
-          "text": "lag can cause loss of valid source data."
+          "text": "Checking returned hits can drop stale ones, but a record the index has not received is not in the list to be checked."
         }
       ],
       "reason": "Search absence is ambiguous until compared with the source and its projection watermark.",
@@ -528,11 +467,11 @@
       "options": [
         {
           "optionId": "i008_choose_an_authoritative",
-          "text": "Keep the source authoritative; use a rebuildable tenant/text projection with freshness watermark."
+          "text": "Keep the source authoritative; use a rebuildable tenant/text projection with freshness watermark"
         },
         {
           "optionId": "i008_search_is_source",
-          "text": "Treat the search index as the only record store and declare a record absent when its hit is missing"
+          "text": "Write each record to the source and the search index in one request, and treat both as equally current"
         },
         {
           "optionId": "i008_scan_source_for_all_search",
@@ -540,11 +479,11 @@
         },
         {
           "optionId": "i008_silent_projection_lag",
-          "text": "Return an empty result without freshness metadata whenever indexing falls behind"
+          "text": "Report freshness as the time the query was served, attached to each response from the tenant text index"
         },
         {
           "optionId": "i008_delete_on_no_hit",
-          "text": "Delete or expire a source record when the projection returns no hit"
+          "text": "Verify each returned hit against the source, and treat the index's hit list as the full set of matches"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -552,7 +491,7 @@
     },
     "mentalUnitId": "BESD-N03-B02",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "In a search indexing system, a discovery service must find recently changed records. Access path and guard: Source records are written by recordId and changedAt; search serves queries by tenantId and text. Index lag must be visible, and a missing search hit must not be treated as deleted source data. Which storage model and enforcement boundary best satisfy these access patterns and the stated invariant?",
+    "prompt": "In a search system, source records are written by recordId and changedAt, and search serves queries by tenantId and text. Index lag must be visible, and a missing search hit must not be treated as deleted source data. Which storage design meets these needs?",
     "questionId": "besd-n03-b02-i008",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",
@@ -565,40 +504,32 @@
       "optionId": "i009_persist_route_jobs",
       "type": "choice_single"
     },
-    "constraints": [
-      "Expensive recomputation must not starve urgent dispatch requests."
-    ],
     "difficulty": "advanced_failure",
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The chosen model follows this workload while preserving the stated business invariant: expensive recomputation must not starve urgent dispatch requests. Any secondary index or projection is optimized separately from the authority that enforces that invariant.",
-        "errorCorrection": "The nearest plausible alternative is “Place urgent dispatch and bulk recalculation in one unbounded FIFO queue”. old bulk work can sit ahead of time-sensitive requests.",
-        "mechanismOrProperty": "Use a durable job store keyed by jobId and query urgent work by priority/requestedAt.",
-        "ownership": "The service that owns the authoritative record enforces the specified access and write contract; callers, caches, and projections do not grant additional authority.",
-        "provenance": "Mechanism claim supported by primary documentation; scenario and answer choices are authored for this item.",
-        "scenarioApplication": "Urgent routes use priority/readyAt access; a separate bounded worker budget already isolates bulk recalculation.",
-        "transfer": "Recheck the key when the dominant query or write pattern changes. If the invariant crosses rows or systems, verify the enforcement mechanism at the actual owner and state the recovery behavior."
+        "errorCorrection": "Why not “Keep a durable FIFO queue per priority level and serve each one in the order jobs were added”? Insertion order ignores readyAt, so a job that is not yet due can hold up a due job behind it.",
+        "scenarioApplication": "Urgent routes use priority/readyAt access; a separate bounded worker budget already isolates bulk recalculation."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i009_one_unbounded_queue",
-          "text": "old bulk work can sit ahead of time-sensitive requests."
+          "text": "Serving in insertion order ignores readyAt: a job that is not yet due blocks the head of its queue while a later job that is already due waits behind it."
         },
         {
           "kind": "wrong_option",
           "targetId": "i009_memory_only_routes",
-          "text": "restart loses accepted calculations."
+          "text": "Reading oldest first gives no priority or readyAt access path, so urgent jobs wait behind older low-priority ones and lookups slow down as jobs accumulate."
         },
         {
           "kind": "wrong_option",
           "targetId": "i009_retry_hot_loop",
-          "text": "a failing dependency consumes the capacity needed for urgent routing."
+          "text": "A log is consumed in offset order, so an urgent job appended after bulk work in the same partition waits behind it, whatever its priority or readyAt."
         },
         {
           "kind": "wrong_option",
           "targetId": "i009_cache_priority",
-          "text": "eviction can make a route request disappear."
+          "text": "After a restart the durable records remain, but jobs accepted earlier are absent from the in-memory order and are not picked up again."
         }
       ],
       "reason": "With recalculation capacity already isolated, a durable jobId record and priority/time query let urgent work resume correctly after restart.",
@@ -608,23 +539,23 @@
       "options": [
         {
           "optionId": "i009_persist_route_jobs",
-          "text": "Use a durable job store keyed by jobId and query urgent work by priority/requestedAt."
+          "text": "Use a durable job store keyed by jobId and query urgent work by priority/readyAt"
         },
         {
           "optionId": "i009_one_unbounded_queue",
-          "text": "Place urgent dispatch and bulk recalculation in one unbounded FIFO queue"
+          "text": "Keep a durable FIFO queue per priority level and serve each one in the order jobs were added"
         },
         {
           "optionId": "i009_memory_only_routes",
-          "text": "Keep route requests only in process memory and acknowledge them before durable enqueue"
+          "text": "Use a durable job store keyed by jobId and find urgent work by reading jobs oldest first"
         },
         {
           "optionId": "i009_retry_hot_loop",
-          "text": "Immediately retry failed recalculations without delay or worker limits"
+          "text": "Append jobs to a durable log partitioned by jobId and dispatch each partition in offset order"
         },
         {
           "optionId": "i009_cache_priority",
-          "text": "Use a cache for queue order but store no durable job record"
+          "text": "Persist jobs by jobId and build the priority order in worker memory from new arrivals"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -645,40 +576,31 @@
       "optionId": "i011_persist_each_case",
       "type": "choice_single"
     },
-    "constraints": [
-      "High-risk cases must not be silently dropped while low-value work is constrained."
-    ],
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The chosen model follows this workload while preserving the stated business invariant: high-risk cases must not be silently dropped while low-value work is constrained. Any secondary index or projection is optimized separately from the authority that enforces that invariant.",
-        "errorCorrection": "The nearest plausible alternative is “Drop the oldest case from one shared queue regardless of risk tier”. a high-risk case can be silently discarded behind low-value work.",
-        "mechanismOrProperty": "Use a durable case store indexed by riskTier/receivedAt; defer low-priority work only.",
-        "ownership": "The service that owns the authoritative record enforces the specified access and write contract; callers, caches, and projections do not grant additional authority.",
-        "provenance": "Mechanism claim supported by primary documentation; scenario and answer choices are authored for this item.",
-        "scenarioApplication": "Fraud review reads cases by riskTier and receivedAt; each case has a durable caseId and status. Low-priority work may be deferred under load, but high-risk cases must remain queued or visibly pending.",
-        "transfer": "Recheck the key when the dominant query or write pattern changes. If the invariant crosses rows or systems, verify the enforcement mechanism at the actual owner and state the recovery behavior."
+        "errorCorrection": "Why not “Use one durable queue in receivedAt order and let reviewers sort each fetched batch by riskTier”? Sorting a batch reorders only what was already taken, so a high-risk case can wait behind a long low-priority backlog."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i011_drop_oldest_all",
-          "text": "a high-risk case can be silently discarded behind low-value work."
+          "text": "Sorting a batch reorders what was already taken. A high-risk case behind a long low-priority backlog is not reached until that backlog has been read."
         },
         {
           "kind": "wrong_option",
           "targetId": "i011_memory_priority_queue",
-          "text": "restart can lose a high-risk case."
+          "text": "If the reviewer's session fails after the claim, the case reads as reviewed although nobody finished it, so a high-risk case leaves the pending list."
         },
         {
           "kind": "wrong_option",
           "targetId": "i011_global_scan",
-          "text": "the high-risk path becomes slower as total cases grow."
+          "text": "Cases accepted after the last snapshot are gone after a restart, so a high-risk case can vanish with no record that it was waiting."
         },
         {
           "kind": "wrong_option",
           "targetId": "i011_client_priority",
-          "text": "callers can misclassify low-risk work as urgent."
+          "text": "A request turned back at the cap is not stored. Until a retry succeeds, if it ever does, the high-risk case is neither queued nor visibly pending."
         }
       ],
       "reason": "Admission can defer low-value work, but accepted high-risk cases must remain durable and visible.",
@@ -688,23 +610,23 @@
       "options": [
         {
           "optionId": "i011_persist_each_case",
-          "text": "Use a durable case store indexed by riskTier/receivedAt; defer low-priority work only."
+          "text": "Use a durable case store indexed by riskTier/receivedAt; defer low-priority work only"
         },
         {
           "optionId": "i011_drop_oldest_all",
-          "text": "Drop the oldest case from one shared queue regardless of risk tier"
+          "text": "Use one durable queue in receivedAt order and let reviewers sort each fetched batch by riskTier"
         },
         {
           "optionId": "i011_memory_priority_queue",
-          "text": "Keep priority ordering only in memory and acknowledge case intake before durable storage"
+          "text": "Index cases by riskTier/receivedAt and mark each one reviewed as a reviewer claims it"
         },
         {
           "optionId": "i011_global_scan",
-          "text": "Scan the complete case table for every review request to derive priority"
+          "text": "Keep high-risk cases in an in-memory priority queue that is restored from periodic snapshots"
         },
         {
           "optionId": "i011_client_priority",
-          "text": "Trust a client-supplied riskTier without server validation and use it to bypass the queue"
+          "text": "Cap case creation per riskTier at the API and have clients retry the requests over the cap"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -712,7 +634,7 @@
     },
     "mentalUnitId": "BESD-N03-B02",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "In a fraud review system, a risk analyst must place a case into review. Access path and guard: Fraud review reads cases by riskTier and receivedAt; each case has a durable caseId and status. Low-priority work may be deferred under load, but high-risk cases must remain queued or visibly pending. Which storage model and enforcement boundary best satisfy these access patterns and the stated invariant?",
+    "prompt": "In a fraud review system, analysts read cases by riskTier and receivedAt, and each case has a durable caseId and status. Under load, low-risk work may be deferred, but high-risk cases must stay queued or visibly pending. Which storage design meets these needs?",
     "questionId": "besd-n03-b02-i011",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",
@@ -725,40 +647,32 @@
       "optionId": "i012_versioned_export_manifest",
       "type": "choice_single"
     },
-    "constraints": [
-      "The exported period must be reproducible and auditable after a retry."
-    ],
     "difficulty": "advanced_security",
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The chosen model follows this workload while preserving the stated business invariant: the exported period must be reproducible and auditable after a retry. Any secondary index or projection is optimized separately from the authority that enforces that invariant.",
-        "errorCorrection": "The nearest plausible alternative is “Recompute the period using the current time on every retry”. the source cutoff changes and the output is not reproducible.",
-        "mechanismOrProperty": "Use an export ledger with an immutable manifest pinning tenant/period, source cutoff/record versions, rule/schema and format versions; publish run-specific output only when complete.",
-        "ownership": "The service that owns the authoritative record enforces the specified access and write contract; callers, caches, and projections do not grant additional authority.",
-        "provenance": "Mechanism claim supported by primary documentation; scenario and answer choices are authored for this item.",
-        "scenarioApplication": "Upstream records, correction rules, and export format can change after a run; a retry must reconstruct the same logical artifact.",
-        "transfer": "Recheck the key when the dominant query or write pattern changes. If the invariant crosses rows or systems, verify the enforcement mechanism at the actual owner and state the recovery behavior."
+        "errorCorrection": "A logical run is reproducible when its manifest pins what can change: the source record versions at the cutoff, the correction rules and the output format. Attempts write run-specific output that is published once complete, so a retry neither picks up later data nor exposes a partial file.",
+        "scenarioApplication": "Upstream records, correction rules, and export format can change after a run; a retry must reconstruct the same logical artifact."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i012_now_each_retry",
-          "text": "the source cutoff changes and the output is not reproducible."
+          "text": "The cutoff limits which source data is read, but changed correction rules or format versions make the retry produce different output."
         },
         {
           "kind": "wrong_option",
           "targetId": "i012_overwrite_shared_file",
-          "text": "a partial failed run can look complete."
+          "text": "Rows written to the published path are visible before the run finishes, so a failed attempt leaves a partial file that looks like the export."
         },
         {
           "kind": "wrong_option",
           "targetId": "i012_client_claimed_actor",
-          "text": "the record can be misattributed."
+          "text": "Replacing the stored file removes the earlier run's output, so retrying that logical run can no longer reproduce it."
         },
         {
           "kind": "wrong_option",
           "targetId": "i012_dedup_by_period_only",
-          "text": "legitimate corrected exports cannot be distinguished."
+          "text": "A creation-time filter selects rows but reads their present values, so rows edited after the cutoff change the output."
         }
       ],
       "reason": "Reproduction requires pinning the input snapshot and rules/format version; run-specific output keeps partial retries separate from the completed artifact.",
@@ -768,23 +682,23 @@
       "options": [
         {
           "optionId": "i012_versioned_export_manifest",
-          "text": "Use an export ledger with an immutable manifest pinning tenant/period, source cutoff/record versions, rule/schema and format versions; publish run-specific output only when complete."
+          "text": "Use an export ledger with an immutable manifest pinning tenant/period, source cutoff/record versions, rule/schema and format versions; publish run-specific output only when complete"
         },
         {
           "optionId": "i012_now_each_retry",
-          "text": "Recompute the period using the current time on every retry"
+          "text": "Store tenant, period, source cutoff and requester in the run record, and regenerate on retry with the correction rules and output format deployed at that moment"
         },
         {
           "optionId": "i012_overwrite_shared_file",
-          "text": "Write each attempt directly over one shared export path and expose it before completion"
+          "text": "Pin source record, rule and format versions in a run manifest, and have each attempt write its rows straight into the run's published file path"
         },
         {
           "optionId": "i012_client_claimed_actor",
-          "text": "Accept an actor name from the export request as audit attribution without binding it to authenticated identity"
+          "text": "Use an export ledger keyed by tenant and period that keeps the latest run's file, replacing it when a corrected cutoff or rule set is requested"
         },
         {
           "optionId": "i012_dedup_by_period_only",
-          "text": "Allow one export per period forever and silently reuse it even when source cutoff or run parameters differ"
+          "text": "Re-run the source query for rows created before the cutoff, then render the result with the rule and format versions pinned in the run record"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -806,40 +720,31 @@
       "optionId": "i013_read_the_ledger",
       "type": "choice_single"
     },
-    "constraints": [
-      "The report must state its freshness and use a consistent cutoff."
-    ],
     "difficulty": "advanced_operations",
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The chosen model follows this workload while preserving the stated business invariant: the report must state its freshness and use a consistent cutoff. Any secondary index or projection is optimized separately from the authority that enforces that invariant.",
-        "errorCorrection": "The nearest plausible alternative is “Read each contributing table at its latest available time and combine the totals”. the report can mix different cutoffs.",
-        "mechanismOrProperty": "Read account/effectiveAt totals from one snapshot and return its cutoff.",
-        "ownership": "The service that owns the authoritative record enforces the specified access and write contract; callers, caches, and projections do not grant additional authority.",
-        "provenance": "Mechanism claim supported by primary documentation; scenario and answer choices are authored for this item.",
-        "scenarioApplication": "The report reads ledger entries by accountId and effectiveAt through a declared cutoff and shows a freshness watermark. All totals in one report must use the same consistent cutoff.",
-        "transfer": "Recheck the key when the dominant query or write pattern changes. If the invariant crosses rows or systems, verify the enforcement mechanism at the actual owner and state the recovery behavior."
+        "errorCorrection": "Why not “Filter the queries by effectiveAt up to the cutoff, then total each account in turn”? A backdated entry committed between two queries passes the date filter in the later one but is missing from the earlier one."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i013_latest_each_table",
-          "text": "the report can mix different cutoffs."
+          "text": "A backdated entry committed between two queries passes the date filter in the later one but is missing from the earlier one."
         },
         {
           "kind": "wrong_option",
           "targetId": "i013_cache_without_watermark",
-          "text": "the reader cannot assess freshness."
+          "text": "Accounts are refreshed at different moments, so the totals in one report do not share one cutoff."
         },
         {
           "kind": "wrong_option",
           "targetId": "i013_global_ledger_scan",
-          "text": "this does not improve snapshot consistency and scales poorly."
+          "text": "Scanning the entire ledger scales poorly and does not by itself give all totals the same cutoff."
         },
         {
           "kind": "wrong_option",
           "targetId": "i013_projection_as_fresh",
-          "text": "indexing delay becomes invisible."
+          "text": "The update time says when the projection last changed, not which source entries it has applied, so a lagging projection looks current."
         }
       ],
       "reason": "One report cutoff prevents totals from mixing snapshots; its watermark states freshness.",
@@ -849,23 +754,23 @@
       "options": [
         {
           "optionId": "i013_read_the_ledger",
-          "text": "Read account/effectiveAt totals from one snapshot and return its cutoff."
+          "text": "Read account/effectiveAt totals from one snapshot and return its cutoff"
         },
         {
           "optionId": "i013_latest_each_table",
-          "text": "Read each contributing table at its latest available time and combine the totals"
+          "text": "Filter the queries by effectiveAt up to the cutoff, then total each account in turn"
         },
         {
           "optionId": "i013_cache_without_watermark",
-          "text": "Serve a cached total without reporting when it was computed"
+          "text": "Serve each account's total from a cache refreshed every few minutes, with its refresh time"
         },
         {
           "optionId": "i013_global_ledger_scan",
-          "text": "Scan the entire ledger for every account report instead of using the account/time key"
+          "text": "Scan the entire ledger for each account report instead of using the account/time key"
         },
         {
           "optionId": "i013_projection_as_fresh",
-          "text": "Assume a recently updated projection is current without recording its source watermark"
+          "text": "Read totals from a projection and show the time of its last update as the watermark"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -873,7 +778,7 @@
     },
     "mentalUnitId": "BESD-N03-B02",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "In a financial reporting system, a reporting reader must read a period total. Access path and guard: The report reads ledger entries by accountId and effectiveAt through a declared cutoff and shows a freshness watermark. All totals in one report must use the same consistent cutoff. Which storage model and enforcement boundary best satisfy these access patterns and the stated invariant?",
+    "prompt": "A financial report reads ledger entries by accountId and effectiveAt up to a declared cutoff and shows a freshness watermark. All totals in one report must be consistent as of that cutoff, while new and backdated entries keep arriving. Which storage design meets these needs?",
     "questionId": "besd-n03-b02-i013",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",
@@ -886,40 +791,31 @@
       "optionId": "i014_choose_a_time",
       "type": "choice_single"
     },
-    "constraints": [
-      "Bursty producers must not make the query path unavailable."
-    ],
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The chosen model follows this workload while preserving the stated business invariant: bursty producers must not make the query path unavailable. Any secondary index or projection is optimized separately from the authority that enforces that invariant.",
-        "errorCorrection": "The nearest plausible alternative is “Append every device to one unpartitioned hot table and run all range queries against it”. burst writes contend with the same query path.",
-        "mechanismOrProperty": "Use partitioned time-series storage keyed by device/time with bounded durable ingest.",
-        "ownership": "The service that owns the authoritative record enforces the specified access and write contract; callers, caches, and projections do not grant additional authority.",
-        "provenance": "Mechanism claim supported by primary documentation; scenario and answer choices are authored for this item.",
-        "scenarioApplication": "Measurements are appended by deviceId and observedAt, and interactive queries filter by device/time range. Ingest bursts may exceed query capacity, so accepted data must be buffered without blocking reads.",
-        "transfer": "Recheck the key when the dominant query or write pattern changes. If the invariant crosses rows or systems, verify the enforcement mechanism at the actual owner and state the recovery behavior."
+        "errorCorrection": "Why not “Use time-series storage partitioned by a random reading ID to spread bursts evenly over nodes”? Writes spread well, but a device/time query must then visit all partitions, which couples the query path to the ingest load."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i014_single_hot_table",
-          "text": "burst writes contend with the same query path."
+          "text": "Writes spread well, but one device's time range is then scattered across all partitions, so each interactive query fans out and competes with the ingest burst."
         },
         {
           "kind": "wrong_option",
           "targetId": "i014_unbounded_buffer",
-          "text": "the buffer can consume unbounded storage and eventually threaten the query service."
+          "text": "Each burst lands on the tables that serve queries, and extra indexes raise the cost of each insert, so producers directly slow or stall the read path."
         },
         {
           "kind": "wrong_option",
           "targetId": "i014_drop_silently",
-          "text": "operators and users cannot distinguish missing readings from quiet devices."
+          "text": "A shared pool lets an ingest burst take all the slots or connections, so interactive device/time queries wait behind producers even though the pool is bounded."
         },
         {
           "kind": "wrong_option",
           "targetId": "i014_cache_measurements",
-          "text": "cache loss can silently erase accepted telemetry."
+          "text": "A log is read sequentially by offset and has no index for a device's time range, so interactive queries would scan large amounts of unrelated data."
         }
       ],
       "reason": "Device/time range reads and burst writes justify partitioned time-series storage plus bounded ingest.",
@@ -929,23 +825,23 @@
       "options": [
         {
           "optionId": "i014_choose_a_time",
-          "text": "Use partitioned time-series storage keyed by device/time with bounded durable ingest."
+          "text": "Use partitioned time-series storage keyed by device/time with bounded durable ingest"
         },
         {
           "optionId": "i014_single_hot_table",
-          "text": "Append every device to one unpartitioned hot table and run all range queries against it"
+          "text": "Use time-series storage partitioned by a random reading ID to spread bursts evenly over nodes"
         },
         {
           "optionId": "i014_unbounded_buffer",
-          "text": "Buffer every measurement without a capacity or retention limit"
+          "text": "Insert readings synchronously into the query tables and add indexes for device/time reads"
         },
         {
           "optionId": "i014_drop_silently",
-          "text": "Discard measurements whenever the consumer falls behind without recording loss or watermark"
+          "text": "Use partitioned storage keyed by device/time and let ingest and queries share one bounded pool"
         },
         {
           "optionId": "i014_cache_measurements",
-          "text": "Keep incoming measurements only in a cache and treat cache acceptance as durable ingestion"
+          "text": "Buffer readings in a durable partitioned log and serve device/time queries by reading that log"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -953,7 +849,7 @@
     },
     "mentalUnitId": "BESD-N03-B02",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "In a telemetry ingestion system, an observability collector must accept device measurements. Access path and guard: Measurements are appended by deviceId and observedAt, and interactive queries filter by device/time range. Ingest bursts may exceed query capacity, so accepted data must be buffered without blocking reads. Which storage model and enforcement boundary best satisfy these access patterns and the stated invariant?",
+    "prompt": "A telemetry collector appends device measurements by deviceId and observedAt, and interactive queries filter by device and time range. Ingest bursts may exceed query capacity, so accepted data must be buffered without blocking reads. Which storage design meets these needs?",
     "questionId": "besd-n03-b02-i014",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",
@@ -966,40 +862,32 @@
       "optionId": "i015_keep_preferences_in",
       "type": "choice_single"
     },
-    "constraints": [
-      "A slow provider must not consume all request capacity."
-    ],
     "difficulty": "advanced_evolution",
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The chosen model follows this workload while preserving the stated business invariant: a slow provider must not consume all request capacity. Any secondary index or projection is optimized separately from the authority that enforces that invariant.",
-        "errorCorrection": "The nearest plausible alternative is “Hold the incoming request open while calling the slow notification provider”. provider latency consumes request capacity even if preference reads are fast.",
-        "mechanismOrProperty": "Store preferences by user/channel; bound provider calls in separate workers.",
-        "ownership": "The service that owns the authoritative record enforces the specified access and write contract; callers, caches, and projections do not grant additional authority.",
-        "provenance": "Mechanism claim supported by primary documentation; scenario and answer choices are authored for this item.",
-        "scenarioApplication": "The gateway reads preferences by (userId, channel) before sending; notification delivery is handled by a separate bounded worker pool. Preference updates are modest but must remain authoritative.",
-        "transfer": "Recheck the key when the dominant query or write pattern changes. If the invariant crosses rows or systems, verify the enforcement mechanism at the actual owner and state the recovery behavior."
+        "errorCorrection": "Why not “Call the provider within the incoming request and rate-limit the sends for each user”? A per-user limit does not bound the calls in flight, so many users together can still exhaust request capacity while the provider is slow.",
+        "scenarioApplication": "The gateway reads preferences by (userId, channel) before sending; notification delivery is handled by a separate bounded worker pool."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i015_provider_call_in_request",
-          "text": "provider latency consumes request capacity even if preference reads are fast."
+          "text": "A per-user limit bounds how often one user is notified, not how many slow calls are in flight, so many users together still fill request capacity."
         },
         {
           "kind": "wrong_option",
           "targetId": "i015_cache_only_preferences",
-          "text": "eviction loses the user’s authoritative choices."
+          "text": "New instances take time to start and then fill with the same slow calls. Nothing bounds how much capacity the provider can hold."
         },
         {
           "kind": "wrong_option",
           "targetId": "i015_global_preferences_scan",
-          "text": "it ignores the user/channel access path and increases latency."
+          "text": "The breaker guards the dependency that is healthy; provider calls remain unbounded and can still take all the capacity."
         },
         {
           "kind": "wrong_option",
           "targetId": "i015_unbounded_provider_queue",
-          "text": "a prolonged provider slowdown creates unbounded backlog."
+          "text": "Workers blocked on the slow provider occupy the shared pool, so preference reads queue behind them and lose the availability they need."
         }
       ],
       "reason": "Preference lookup and notification delivery are separate workloads; a slow provider needs its own bound.",
@@ -1009,23 +897,23 @@
       "options": [
         {
           "optionId": "i015_keep_preferences_in",
-          "text": "Store preferences by user/channel; bound provider calls in separate workers."
+          "text": "Store preferences by user/channel; bound provider calls in separate workers"
         },
         {
           "optionId": "i015_provider_call_in_request",
-          "text": "Hold the incoming request open while calling the slow notification provider"
+          "text": "Call the provider within the incoming request and rate-limit the sends for each user"
         },
         {
           "optionId": "i015_cache_only_preferences",
-          "text": "Store preferences only in a cache to speed lookup"
+          "text": "Cache preferences by user/channel and add API instances as provider latency rises"
         },
         {
           "optionId": "i015_global_preferences_scan",
-          "text": "Scan every user preference for each notification"
+          "text": "Store preferences by user/channel; put a circuit breaker around preference reads"
         },
         {
           "optionId": "i015_unbounded_provider_queue",
-          "text": "Move provider calls to an unlimited queue without capacity or backpressure"
+          "text": "Queue sends for workers that share one thread pool with the preference read handlers"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1033,7 +921,7 @@
     },
     "mentalUnitId": "BESD-N03-B02",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "In a notification preferences system, a notification gateway must deliver a user notification. The gateway reads preferences by (userId, channel) before sending. Provider latency can rise sharply; preference reads must remain available during that slowdown. Which storage model and enforcement boundary best satisfy these access patterns and the stated invariant?",
+    "prompt": "A notification gateway reads preferences by (userId, channel) before it sends a message. Provider latency can rise sharply, and preference reads must stay available during such a slowdown. Which storage design meets these needs?",
     "questionId": "besd-n03-b02-i015",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",
@@ -1046,40 +934,31 @@
       "optionId": "i017_keep_an_appendable",
       "type": "choice_single"
     },
-    "constraints": [
-      "Out-of-order carrier updates must not move a parcel backwards."
-    ],
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The chosen model follows this workload while preserving the stated business invariant: out-of-order carrier updates must not move a parcel backwards. Any secondary index or projection is optimized separately from the authority that enforces that invariant.",
-        "errorCorrection": "The nearest plausible alternative is “Overwrite current status on every arrival”. a delayed lower sequence can move state backward.",
-        "mechanismOrProperty": "Append carrier events by parcelId/sequence; derive destination/date search separately.",
-        "ownership": "The service that owns the authoritative record enforces the specified access and write contract; callers, caches, and projections do not grant additional authority.",
-        "provenance": "Mechanism claim supported by primary documentation; scenario and answer choices are authored for this item.",
-        "scenarioApplication": "The current parcel view is read by parcelId and updated from carrier events carrying sourceSequence. A destination/date search is secondary; late events must not regress authoritative state.",
-        "transfer": "Recheck the key when the dominant query or write pattern changes. If the invariant crosses rows or systems, verify the enforcement mechanism at the actual owner and state the recovery behavior."
+        "errorCorrection": "Why not “Overwrite current status on every arrival”? Overwriting on every arrival lets a late event with a lower sourceSequence move the parcel back to an older state."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i017_arrival_order",
-          "text": "a delayed lower sequence can move state backward."
+          "text": "Overwriting on every arrival lets a late event with a lower sourceSequence move the parcel back to an older state."
         },
         {
           "kind": "wrong_option",
           "targetId": "i017_destination_projection_authority",
-          "text": "its lag can hide the latest update."
+          "text": "The destination and date projection is derived and can lag, so it may not show the latest shipment state."
         },
         {
           "kind": "wrong_option",
           "targetId": "i017_discard_old_events",
-          "text": "late but valid evidence is lost."
+          "text": "A carrier timestamp is not the source's ordering: clock differences between scanners can make a late, lower-sequence event look newer."
         },
         {
           "kind": "wrong_option",
           "targetId": "i017_client_sequence",
-          "text": "clients cannot establish event order."
+          "text": "A late event receives the newest arrival number, so it replaces the state that a higher sourceSequence had set."
         }
       ],
       "reason": "A late event cannot replace newer state; destination search is only a projection.",
@@ -1089,7 +968,7 @@
       "options": [
         {
           "optionId": "i017_keep_an_appendable",
-          "text": "Append carrier events by parcelId/sequence; derive destination/date search separately."
+          "text": "Append carrier events by parcelId/sequence; derive destination/date search separately"
         },
         {
           "optionId": "i017_arrival_order",
@@ -1101,11 +980,11 @@
         },
         {
           "optionId": "i017_discard_old_events",
-          "text": "Delete every event that arrives out of order without preserving it for audit or reconciliation"
+          "text": "Update the parcel row when an event's carrier timestamp is newer than the timestamp stored on it"
         },
         {
           "optionId": "i017_client_sequence",
-          "text": "Trust a sequence value supplied by the browsing client rather than the carrier-authenticated event"
+          "text": "Number events by server arrival at ingest, and project parcel state from the highest number"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1113,7 +992,7 @@
     },
     "mentalUnitId": "BESD-N03-B02",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "In a parcel tracking system, a logistics consumer must show the latest shipment state. Access path and guard: The current parcel view is read by parcelId and updated from carrier events carrying sourceSequence. A destination/date search is secondary; late events must not regress authoritative state. Which storage model and enforcement boundary best satisfy these access patterns and the stated invariant?",
+    "prompt": "A parcel tracking system reads the current parcel view by parcelId and updates it from carrier events that carry a sourceSequence. Search by destination and date is secondary, and late events must not move the parcel back to an older state. Which storage design meets these needs?",
     "questionId": "besd-n03-b02-i017",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",
@@ -1126,40 +1005,32 @@
       "optionId": "i018_tenant_requestkey_ledger",
       "type": "choice_single"
     },
-    "constraints": [
-      "A retry must not create two billable or irreversible side effects."
-    ],
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The chosen model follows this workload while preserving the stated business invariant: a retry must not create two billable or irreversible side effects. Any secondary index or projection is optimized separately from the authority that enforces that invariant.",
-        "errorCorrection": "The nearest plausible alternative is “Store every large payload inline in the hot job-status row”. status reads transfer unnecessary bytes and increase write amplification.",
-        "mechanismOrProperty": "Ledger jobs by tenant/jobId with unique (tenantId, requestKey); atomically create/reuse the job, keep payload separate, and reconcile unknown provider work before another billable call.",
-        "ownership": "The service that owns the authoritative record enforces the specified access and write contract; callers, caches, and projections do not grant additional authority.",
-        "provenance": "Mechanism claim supported by primary documentation; scenario and answer choices are authored for this item.",
-        "scenarioApplication": "The tenant-scoped requestKey survives lost responses; status reads and large payload placement have separate access needs.",
-        "transfer": "Recheck the key when the dominant query or write pattern changes. If the invariant crosses rows or systems, verify the enforcement mechanism at the actual owner and state the recovery behavior."
+        "errorCorrection": "A retried request has to resolve to the job it already created. A unique (tenantId, requestKey) on the durable ledger does that atomically, which a server-generated jobId, a cache entry or a lagging regional copy cannot. An unknown provider outcome stays on that job until it is reconciled.",
+        "scenarioApplication": "The tenant-scoped requestKey survives lost responses; status reads and large payload placement have separate access needs."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i018_payload_in_job_row",
-          "text": "status reads transfer unnecessary bytes and increase write amplification."
+          "text": "An unknown outcome can mean the provider already ran and billed the work, so a new job after a deadline can bill it twice."
         },
         {
           "kind": "wrong_option",
           "targetId": "i018_region_replica_solves_retry",
-          "text": "the retry still needs a stable operation identity and reconciliation."
+          "text": "A retry can reach a region before the first row has been replicated, so two jobs are created and both call the provider."
         },
         {
           "kind": "wrong_option",
           "targetId": "i018_new_job_after_timeout",
-          "text": "the original job may have completed and can be billed again."
+          "text": "A retried request arrives as a new submission with a new jobId, so workers comparing jobIds see two different jobs."
         },
         {
           "kind": "wrong_option",
           "targetId": "i018_cache_job_status",
-          "text": "after eviction or failover the job becomes untraceable."
+          "text": "A cache entry can be evicted or lost, after which the retry is treated as new and can start a second billable extraction."
         }
       ],
       "reason": "A generated jobId cannot deduplicate a retried request; a tenant-scoped requestKey must atomically resolve to the same job, and ambiguous provider work needs reconciliation before another billable call.",
@@ -1169,23 +1040,23 @@
       "options": [
         {
           "optionId": "i018_tenant_requestkey_ledger",
-          "text": "Ledger jobs by tenant/jobId with unique (tenantId, requestKey); atomically create/reuse the job, keep payload separate, and reconcile unknown provider work before another billable call."
+          "text": "Ledger jobs by tenant/jobId with unique (tenantId, requestKey); atomically create/reuse the job, keep payload separate, and reconcile unknown provider work before another billable call"
         },
         {
           "optionId": "i018_payload_in_job_row",
-          "text": "Store every large payload inline in the hot job-status row"
+          "text": "Keep jobs in a durable ledger with payloads stored apart, and open a replacement job with a new key when the provider outcome stays unknown past a deadline"
         },
         {
           "optionId": "i018_region_replica_solves_retry",
-          "text": "Replicate job state across regions and assume replication itself prevents a duplicate billable extraction"
+          "text": "Replicate job rows across regions asynchronously, and let the region that receives a retry create the job when its local copy holds no row yet for that requestKey"
         },
         {
           "optionId": "i018_new_job_after_timeout",
-          "text": "Create a new jobId whenever a worker response is delayed"
+          "text": "Generate the jobId on the server for each submission, and have workers deduplicate by jobId before they send the stored payload to the extraction provider"
         },
         {
           "optionId": "i018_cache_job_status",
-          "text": "Use an evictable status cache as the only record of accepted work"
+          "text": "Record requestKey and jobId in a long-TTL cache ahead of the ledger write, and treat a cache miss as a request that has not been accepted before"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1206,40 +1077,31 @@
       "optionId": "i019_booking_exclusion_store",
       "type": "choice_single"
     },
-    "constraints": [
-      "No confirmed booking may overlap another booking for the same resource."
-    ],
     "difficulty": "intermediate",
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The chosen model follows this workload while preserving the stated business invariant: no confirmed booking may overlap another booking for the same resource. Any secondary index or projection is optimized separately from the authority that enforces that invariant.",
-        "errorCorrection": "The nearest plausible alternative is “Check for a free interval and insert in a separate operation without a range constraint”. competing requests can both confirm.",
-        "mechanismOrProperty": "Use a transactional booking store with exclusion constraint and resource/time availability index.",
-        "ownership": "The service that owns the authoritative record enforces the specified access and write contract; callers, caches, and projections do not grant additional authority.",
-        "provenance": "Mechanism claim supported by primary documentation; scenario and answer choices are authored for this item.",
-        "scenarioApplication": "Availability reads bookings by resourceId and timeRange, but two transactions may confirm overlapping ranges concurrently. The authoritative store must reject overlap for the same resource.",
-        "transfer": "Recheck the key when the dominant query or write pattern changes. If the invariant crosses rows or systems, verify the enforcement mechanism at the actual owner and state the recovery behavior."
+        "errorCorrection": "Non-overlap is a rule across rows, so the store has to compare ranges at commit: an exclusion constraint on resourceId and the time range does that, while the resource and time index serves availability reads. A Read Committed overlap query, a row version or uniqueness on exact boundaries does not catch a concurrent overlapping insert."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i019_read_then_insert",
-          "text": "competing requests can both confirm."
+          "text": "At Read Committed neither transaction sees the other's uncommitted row, so both queries come back clean and both commit."
         },
         {
           "kind": "wrong_option",
           "targetId": "i019_ordinary_range_index",
-          "text": "the index speeds lookup but does not impose the invariant."
+          "text": "A version protects one row from lost updates; two overlapping bookings are separate rows, so neither write is stale."
         },
         {
           "kind": "wrong_option",
           "targetId": "i019_cache_slot_mutex",
-          "text": "partially overlapping intervals with different start times can both pass."
+          "text": "Uniqueness on both boundaries rejects an identical range, while ranges that overlap in part differ and are both accepted."
         },
         {
           "kind": "wrong_option",
           "targetId": "i019_cleanup_after_confirm",
-          "text": "the system temporarily records two valid confirmations."
+          "text": "Each instance has its own queue, so two instances can process overlapping requests for one resource at the same time."
         }
       ],
       "reason": "A normal availability read cannot prevent concurrent confirmations; the booking write must enforce non-overlap.",
@@ -1249,23 +1111,23 @@
       "options": [
         {
           "optionId": "i019_booking_exclusion_store",
-          "text": "Use a transactional booking store with exclusion constraint and resource/time availability index."
+          "text": "Use a transactional booking store with exclusion constraint and resource/time availability index"
         },
         {
           "optionId": "i019_read_then_insert",
-          "text": "Check for a free interval and insert in a separate operation without a range constraint"
+          "text": "Insert the booking, query for overlaps in the same Read Committed transaction, and roll back on a hit"
         },
         {
           "optionId": "i019_ordinary_range_index",
-          "text": "Add a normal resource/time index and assume it rejects overlapping ranges"
+          "text": "Add a version column to each booking row, and reject a write whose version is older than the stored one"
         },
         {
           "optionId": "i019_cache_slot_mutex",
-          "text": "Lock only the exact requested start time in an expiring cache"
+          "text": "Declare a unique index on (resourceId, startTime, endTime), and serve availability reads from that index"
         },
         {
           "optionId": "i019_cleanup_after_confirm",
-          "text": "Confirm both bookings and rely on a later process to find and cancel conflicts"
+          "text": "Queue bookings per resource inside each application instance, then check for overlap and insert in order"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1273,7 +1135,7 @@
     },
     "mentalUnitId": "BESD-N03-B02",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "In an appointment booking system, a scheduling service must reserve a time slot. Access path and guard: Availability reads bookings by resourceId and timeRange, but two transactions may confirm overlapping ranges concurrently. The authoritative store must reject overlap for the same resource. Which storage model and enforcement boundary best satisfy these access patterns and the stated invariant?",
+    "prompt": "An appointment system reads bookings by resourceId and time range to show availability. Two transactions may confirm overlapping ranges at the same moment, and the database that stores bookings must reject an overlap for one resource. Which storage design meets these needs?",
     "questionId": "besd-n03-b02-i019",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",
@@ -1286,40 +1148,32 @@
       "optionId": "i020_intent_reconcile_after_retention",
       "type": "choice_single"
     },
-    "constraints": [
-      "The customer must not be charged twice when the provider response is delayed."
-    ],
     "difficulty": "advanced_failure",
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The chosen model follows this workload while preserving the stated business invariant: the customer must not be charged twice when the provider response is delayed. Any secondary index or projection is optimized separately from the authority that enforces that invariant.",
-        "errorCorrection": "The nearest plausible alternative is “Create a new intent and provider key after a delayed response”. the original request may still have authorized.",
-        "mechanismOrProperty": "Persist one intent per operationId; reuse provider key only within retention. If expired or inconclusive, keep pending and reconcile before a new charge.",
-        "ownership": "The service that owns the authoritative record enforces the specified access and write contract; callers, caches, and projections do not grant additional authority.",
-        "provenance": "Mechanism claim supported by primary documentation; scenario and answer choices are authored for this item.",
-        "scenarioApplication": "Provider idempotency is bounded by documented retention, and retries can arrive after that window with an unknown authorization outcome.",
-        "transfer": "Recheck the key when the dominant query or write pattern changes. If the invariant crosses rows or systems, verify the enforcement mechanism at the actual owner and state the recovery behavior."
+        "errorCorrection": "The intent is durable before the provider call and owns the key. Within retention the same key can be resent; after it, or while the result is inconclusive, the intent stays pending until the provider outcome is reconciled. A timeout, an expired key, a rollback or a sent void does not show that no authorization exists.",
+        "scenarioApplication": "Provider idempotency is bounded by documented retention, and retries can arrive after that window with an unknown authorization outcome."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i020_new_charge_on_timeout",
-          "text": "the original request may still have authorized."
+          "text": "A stable key protects while the provider retains it; after the window the same key can be accepted as a new charge."
         },
         {
           "kind": "wrong_option",
           "targetId": "i020_local_txn_provider_atomic",
-          "text": "the provider is outside that transaction."
+          "text": "The provider call is outside the transaction: a rollback drops the record of the intent and leaves the authorization in place."
         },
         {
           "kind": "wrong_option",
           "targetId": "i020_cache_intent_only",
-          "text": "a restart loses the identity needed to reconcile."
+          "text": "A restart or an eviction removes the entry although the charge may exist, so the retry is sent as a new charge."
         },
         {
           "kind": "wrong_option",
           "targetId": "i020_reuse_key_unbounded",
-          "text": "after pruning, the same key may create another request."
+          "text": "Sending a void does not show that it was applied to the earlier authorization, so the new charge can bill the customer twice."
         }
       ],
       "reason": "An expired key may no longer deduplicate; an inconclusive outcome must remain pending until reconciled, with no fresh charge based on timeout alone.",
@@ -1329,23 +1183,23 @@
       "options": [
         {
           "optionId": "i020_intent_reconcile_after_retention",
-          "text": "Persist one intent per operationId; reuse provider key only within retention. If expired or inconclusive, keep pending and reconcile before a new charge."
+          "text": "Persist one intent per operationId; reuse provider key only within retention. If expired or inconclusive, keep pending and reconcile before a new charge"
         },
         {
           "optionId": "i020_new_charge_on_timeout",
-          "text": "Create a new intent and provider key after a delayed response"
+          "text": "Persist one intent per operationId, derive the provider key from it, and resend under that key on each retry for as long as checkout keeps asking"
         },
         {
           "optionId": "i020_local_txn_provider_atomic",
-          "text": "Wrap the network call in a local database transaction and rely on rollback to reverse provider-side authorization"
+          "text": "Insert the intent in a transaction that spans the provider call, committing on a response and rolling back on a timeout"
         },
         {
           "optionId": "i020_cache_intent_only",
-          "text": "Keep the operation state only in a process cache until the provider responds"
+          "text": "Keep the key and outcome in the service cache for the retention window, and treat an absent entry as a new charge"
         },
         {
           "optionId": "i020_reuse_key_unbounded",
-          "text": "Reuse one provider key indefinitely without regard to provider retention"
+          "text": "When the window expires, send a void for the unanswered charge and submit a new one as soon as the void is sent"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1367,40 +1221,34 @@
       "optionId": "i021_checkpointed_audit_append",
       "type": "choice_single"
     },
-    "constraints": [
-      "The record must be attributable and retained for the stated obligation."
-    ],
     "difficulty": "advanced_transfer",
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "The independent checkpoint adds write/verification cost and can delay acknowledgement. Detection covers acknowledged, anchored history; this does not prove receipt of requests that never reached or completed acceptance. Retention and authorized deletion must preserve the applicable verification evidence.",
-        "errorCorrection": "Append-only permissions do not prove that acknowledged records are still present. Local hashes alone can miss a removed suffix; compare the chain and head against independently protected signed evidence.",
+        "errorCorrection": "A hash chain or signatures inside the ledger do not prove that the newest acknowledged entries are still there, and a replica repeats changes. The chain head must be signed and stored outside the writer's reach before each acknowledgement.",
         "mechanismOrProperty": "Assign each accepted append a monotonically increasing sequence, authenticated actor, previous-entry hash and entry hash. Before acknowledging acceptance, durably append the entry and store a signed (sequence, headHash) checkpoint outside append-credential control. Verify the complete chain, sequence continuity and head against that checkpoint; preserve both under retention policy.",
-        "ownership": "The service that owns the authoritative record enforces the specified access and write contract; callers, caches, and projections do not grant additional authority.",
-        "provenance": "Mechanism claim supported by primary documentation; scenario and answer choices are authored for this item.",
-        "scenarioApplication": "An accepted append has a durable record and independently anchored head. Missing or overwritten entries break continuity/hash verification; deleting the acknowledged tail disagrees with the external checkpoint. A crash before anchoring leaves the operation pending rather than falsely acknowledged.",
-        "transfer": "Recheck the key when the dominant query or write pattern changes. If the invariant crosses rows or systems, verify the enforcement mechanism at the actual owner and state the recovery behavior."
+        "scenarioApplication": "An accepted append has a durable record and independently anchored head. Missing or overwritten entries break continuity/hash verification; deleting the acknowledged tail disagrees with the external checkpoint. A crash before anchoring leaves the operation pending rather than falsely acknowledged."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i021_mutable_current_row",
-          "text": "the history needed to attribute and investigate events is lost."
+          "text": "Someone who can rewrite the ledger database can cut the newest entries and move the stored head back, and the shorter chain still verifies."
         },
         {
           "kind": "wrong_option",
           "targetId": "i021_client_actor_field",
-          "text": "a caller can forge attribution unless identity is derived and verified server-side."
+          "text": "Removing the newest entries leaves no sequence gap and every remaining signature stays valid, so the truncation passes verification."
         },
         {
           "kind": "wrong_option",
           "targetId": "i021_index_means_immutable",
-          "text": "an index optimizes retrieval but does not make records immutable."
+          "text": "Entries acknowledged since the last hourly checkpoint can be removed before they are signed, and no outside evidence shows they existed."
         },
         {
           "kind": "wrong_option",
           "targetId": "i021_retention_is_forever",
-          "text": "this ignores deletion obligations and does not by itself detect tampering."
+          "text": "Replication copies deletions and overwrites to the replica, so the two copies still match after acknowledged history has been changed."
         }
       ],
       "reason": "Append-only access and attribution do not detect a lost suffix by themselves. A durable sequence/hash chain compared with an independently signed head checkpoint exposes gaps, rewrites, or truncation of acknowledged history.",
@@ -1410,23 +1258,23 @@
       "options": [
         {
           "optionId": "i021_checkpointed_audit_append",
-          "text": "Use an append-only ledger with server-authenticated actor and sequence/hash chain; durably store an independently signed head checkpoint before ACK, verify gaps/head hashes, and retain evidence under policy."
+          "text": "Use an append-only ledger with server-authenticated actor and sequence/hash chain; durably store an independent signed head checkpoint outside that database before ACK, verify gaps/head hashes, and retain evidence under policy"
         },
         {
           "optionId": "i021_mutable_current_row",
-          "text": "Keep only the latest audit state per actor and overwrite it on each action"
+          "text": "Keep an append-only ledger with server-authenticated actor and sequence/hash chain; keep the chain head in the same database, check all links and head during verification, and retain evidence under policy"
         },
         {
           "optionId": "i021_client_actor_field",
-          "text": "Accept actorId and event time from the caller as trusted evidence"
+          "text": "Store events in an append-only ledger with server-authenticated actor and sequence numbers; sign each entry with a separately held key, check signatures and sequence gaps, and retain the ledger under policy"
         },
         {
           "optionId": "i021_index_means_immutable",
-          "text": "Add an index on actorId and occurredAt and claim it prevents record changes or deletion"
+          "text": "Append to a ledger with server-authenticated actor and sequence/hash chain; ACK after the ledger write, sign the head into a separate store hourly, and retain evidence under policy"
         },
         {
           "optionId": "i021_retention_is_forever",
-          "text": "Retain every audit record forever as a substitute for a stated retention policy"
+          "text": "Write to an append-only ledger with server-authenticated actor and sequence numbers; copy entries to a read replica before ACK, compare both copies during verification, and retain both under policy"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1434,7 +1282,7 @@
     },
     "mentalUnitId": "BESD-N03-B02",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Compliance reads audit entries by (tenantId, actorId, occurredAt). Every acknowledged entry must be durable and attributable; overwrites, missing entries, or truncation of acknowledged history must be detectable during verification. Append credentials cannot alter a separate signed-checkpoint store, and an append may stay pending until both its record and checkpoint are durable. Retention applies to ledger and verification evidence. Which storage model meets this contract?",
+    "prompt": "Compliance reads audit entries by (tenantId, actorId, occurredAt). Each acknowledged entry must be durable and attributable to a verified actor. A later check must reveal overwritten entries, gaps, or missing newest entries, even when the person tampering can write to the ledger database itself. An append may stay pending until everything it needs is durably stored. Retention applies to the ledger and to the evidence used to check it. Which storage design meets these needs?",
     "questionId": "besd-n03-b02-i021",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",

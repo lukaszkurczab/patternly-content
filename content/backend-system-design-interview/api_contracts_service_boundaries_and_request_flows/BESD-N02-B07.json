@@ -8,7 +8,7 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The provider exceeds the request SLA, so the contract needs a bounded call deadline, one attempt owner, and local isolation. Jitter spreads eligible retries without multiplying them across layers.",
-      "details": "Set an outbound deadline shorter than 700 ms and make one layer own a maximum of three attempts with jittered backoff for transient failures only. Bound in-flight requests for this provider and report terminal/deferred outcomes. Do not retry validation/auth failures, and do not couple other providers to its breaker. This contains both waiting and retry amplification.",
+      "details": "Release the caller at its 700 ms limit and finish the delivery in the background. Give each provider attempt its own deadline above the usual 1.5 seconds, and let one layer own at most three attempts, with jittered backoff for transient failures only. Bound the in-flight requests for this provider and report terminal or deferred outcomes. Do not retry validation or authentication failures, and do not couple other providers to its breaker. This contains both waiting and retry amplification.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -18,7 +18,7 @@
         {
           "kind": "wrong_option",
           "targetId": "no_deadline",
-          "text": "The provider is slower than the 700 ms budget, so an unbounded wait consumes shared request capacity."
+          "text": "Three attempts of 700 ms can hold the caller and its slot for over two seconds, far past the point where the caller gave up."
         },
         {
           "kind": "wrong_option",
@@ -28,7 +28,7 @@
         {
           "kind": "wrong_option",
           "targetId": "global_failure_domain",
-          "text": "A provider-specific failure would block unrelated healthy dependencies."
+          "text": "The slow provider fills the shared pool and trips the shared breaker, so calls to healthy providers are delayed or stopped."
         }
       ]
     },
@@ -46,21 +46,21 @@
         },
         {
           "optionId": "no_deadline",
-          "text": "Wait indefinitely for the provider and hold the gateway request worker until it returns."
+          "text": "Give each attempt a 700 ms timeout and let the delivery worker make three attempts while the caller waits."
         },
         {
           "optionId": "retry_permanent",
-          "text": "Retry timeouts, validation errors, and authentication failures identically until an attempt succeeds."
+          "text": "Retry timeouts, validation errors, and authentication failures identically, up to three times with jitter."
         },
         {
           "optionId": "global_failure_domain",
-          "text": "Use one shared circuit breaker for all providers so repeated timeouts here stop calls to healthy providers."
+          "text": "Let the delivery worker own bounded retries, and share one concurrency pool and breaker across providers."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B07",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A notification provider has a 700 ms caller SLA and usually responds in 1.5 seconds. Only one layer may retry, with at most three attempts and jittered backoff; other providers must keep serving requests. What timeout/retry contract fits?",
+    "prompt": "A notification provider usually answers in 1.5 seconds, but the caller gives up after 700 ms. The SDK, the gateway and the delivery worker can each retry, and the same service also calls other, healthy providers. A delivery may get at most three attempts, with jittered backoff. What timeout and retry contract fits?",
     "questionId": "besd-n02-b07-i018",
     "sourceRefs": [
       "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",
@@ -92,12 +92,12 @@
         {
           "kind": "wrong_option",
           "targetId": "principal_from_client",
-          "text": "The same operation identity must not let a retry change or forge the actor attribution."
+          "text": "A committed audit event must not change, and a retry could then replace the original actor attribution."
         },
         {
           "kind": "wrong_option",
           "targetId": "dedup_memory",
-          "text": "A process restart erases the dedup record even though the durable ledger entry remains."
+          "text": "After a restart, or on another API instance, the ID is unknown and the retry appends the event a second time."
         }
       ]
     },
@@ -119,11 +119,11 @@
         },
         {
           "optionId": "principal_from_client",
-          "text": "Reuse A17 but accept the actor name from the retry payload without checking it against authentication."
+          "text": "Reuse A17 and, if the event exists, overwrite it with the actor and data from the retry."
         },
         {
           "optionId": "dedup_memory",
-          "text": "Remember A17 only in the API process memory and append again after that process restarts."
+          "text": "Remember A17 in the memory of the API process and skip the append if that process sees it again."
         }
       ]
     },
@@ -157,17 +157,17 @@
         {
           "kind": "wrong_option",
           "targetId": "arrival_time_wins",
-          "text": "Delayed revision 41 can arrive after 42 and overwrite newer shipment state."
+          "text": "Deduplication answers whether this event was seen, not whether it is newer: the delayed revision 41 has an unseen ID and would be applied after 42."
         },
         {
           "kind": "wrong_option",
           "targetId": "retry_stale_unconditionally",
-          "text": "A stale revision conflict is not transient; removing the precondition causes state regression."
+          "text": "Reloading the version lets the write succeed, so stale revision 41 is written over 42; the revision comparison must be repeated, not bypassed."
         },
         {
           "kind": "wrong_option",
           "targetId": "no_retry_any_failure",
-          "text": "The receiver may not have accepted a transiently delayed event; same-ID retries are safe when receiver dedup and revision checks exist."
+          "text": "A FIFO group keeps the order in which messages were enqueued; a delayed revision 41 enqueued after 42 is still delivered after it."
         }
       ]
     },
@@ -185,15 +185,15 @@
         },
         {
           "optionId": "arrival_time_wins",
-          "text": "Apply whichever authenticated carrier message arrives last, regardless of its revision."
+          "text": "Retry under the original event ID and rely on ID deduplication to decide which updates apply."
         },
         {
           "optionId": "retry_stale_unconditionally",
-          "text": "Retry a conditional-write conflict by dropping the revision precondition and writing the payload."
+          "text": "After a conditional-write conflict, reload the row version and write the same payload against it."
         },
         {
           "optionId": "no_retry_any_failure",
-          "text": "Drop the update after the first timeout because retries may be duplicated."
+          "text": "Queue the updates in a FIFO message group per shipment and apply them in the order the queue delivers them."
         }
       ]
     },
@@ -215,28 +215,28 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "The provider may have accepted work before the deadline. Durable identity and reconciliation preserve one billable intent while its result is unknown; the retry budget belongs to one owner.",
-      "details": "Persist the intent and provider idempotency key before dispatch. On timeout, report pending/unknown and query or reconcile the same provider operation. Retry only transiently eligible calls under one bounded owner and the same identity. Do not create a new job ID until the prior intent is conclusively resolved as not executed or a new user intent is submitted.",
+      "reason": "The provider may have accepted work before the deadline. Durable identity and reconciliation preserve one billable intent while its result is unknown.",
+      "details": "Persist the intent and provider idempotency key before dispatch. On timeout, report pending/unknown and query or reconcile the same provider operation. Retry only calls that failed for a transient reason, from one place, with a limit and the same identity. Do not create a new job ID until the prior intent is conclusively resolved as not executed or a new user intent is submitted.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "new_billable_id",
-          "text": "The first provider job may already be running, so a fresh identity can create a second charge."
+          "text": "A longer deadline makes timeouts rarer but a lost response stays possible, and the new job can bill work the first one already did."
         },
         {
           "kind": "wrong_option",
           "targetId": "timeout_is_failure",
-          "text": "The timeout records loss of a response, not proof the provider did no work."
+          "text": "An accepted cancel does not show that the provider had not already run and billed the job, so the replacement can be a second charge."
         },
         {
           "kind": "wrong_option",
           "targetId": "retry_unbounded",
-          "text": "Unbounded retries amplify load and can repeat billable attempts if the provider lacks perfect dedup."
+          "text": "A fresh key tells the provider this is a different request, so the shared job record does not stop it from billing again."
         },
         {
           "kind": "wrong_option",
           "targetId": "status_without_identity",
-          "text": "Unknown is actionable only when the system can query and resolve the original intent."
+          "text": "Lock expiry says the worker stopped holding it, not what the provider did, so the resubmission can start a second billable job."
         }
       ]
     },
@@ -246,23 +246,23 @@
       "options": [
         {
           "optionId": "extraction_unknown_reconcile",
-          "text": "Reconcile the existing extraction operation after timeout; do not create a second billable job."
+          "text": "Mark the existing extraction operation as unknown at the timeout, and reconcile it with the provider before any retry."
         },
         {
           "optionId": "new_billable_id",
-          "text": "Start a new provider job ID whenever the worker deadline expires."
+          "text": "Extend the worker deadline past the slowest observed run, and submit a new job when it still expires."
         },
         {
           "optionId": "timeout_is_failure",
-          "text": "Mark the job failed at the deadline and tell the client to submit a new extraction."
+          "text": "Cancel the provider job at the deadline and submit a replacement once the cancel call is accepted."
         },
         {
           "optionId": "retry_unbounded",
-          "text": "Retry the provider indefinitely at every worker and client timeout with no shared budget."
+          "text": "Keep one job record and send each retry to the provider under a fresh attempt idempotency key."
         },
         {
           "optionId": "status_without_identity",
-          "text": "Return a generic unknown response but keep no durable operation record to reconcile later."
+          "text": "Lock the document while a worker runs, and let the next retry resubmit once that lock expires."
         }
       ]
     },
@@ -296,17 +296,17 @@
         {
           "kind": "wrong_option",
           "targetId": "timeout_confirmed",
-          "text": "A probable outcome is not an authoritative reservation and may falsely confirm an unallocated ticket."
+          "text": "A second timeout is as ambiguous as the first; the owner may hold the claim, so a final failure can lead to a second seat."
         },
         {
           "kind": "wrong_option",
           "targetId": "retry_unbounded",
-          "text": "Repeated allocation attempts can compete for or consume multiple seats."
+          "text": "A claim still being committed is not visible yet; absence at one instant is not a final answer and invites a duplicate allocation."
         },
         {
           "kind": "wrong_option",
           "targetId": "hide_uncertain",
-          "text": "The caller cannot safely tell whether to wait, retry, or contact support when the state is discarded."
+          "text": "A provisional confirmation tells the client it has a seat before that is established; cancelling later does not make the first answer true."
         }
       ]
     },
@@ -324,15 +324,15 @@
         },
         {
           "optionId": "timeout_confirmed",
-          "text": "Return confirmed whenever the inventory call times out because the seat probably committed."
+          "text": "Resend the allocation under the same intent ID and report failed if that attempt also times out."
         },
         {
           "optionId": "retry_unbounded",
-          "text": "Repeat allocation at every poll until a success response arrives, without checking the original intent state."
+          "text": "Check the inventory owner once at the deadline and report failed if no seat claim is visible yet."
         },
         {
           "optionId": "hide_uncertain",
-          "text": "Return only a generic server error and discard the request identity so no status can resolve later."
+          "text": "Report a provisional confirmation for the intent and let reconciliation cancel it later if no claim exists."
         }
       ]
     },
@@ -356,27 +356,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "Deadline and cancellation control work lifetime, while tenant authorization is a non-negotiable query boundary. Propagate cancellation without changing the scope predicate.",
-      "details": "Derive the tenant from authenticated identity and authorize the case before starting the query. Carry the deadline/cancel signal into database operations and stop work when canceled; ignore late results. If the deadline is exceeded, return a timeout/unavailable outcome scoped to that request. Never broaden a query to meet latency or move tenant filtering to the client.",
+      "details": "Derive the tenant from authenticated identity and authorize the case before starting the query. Carry the deadline/cancel signal into database operations and stop work when canceled; ignore late results. If the deadline is exceeded, return a timeout/unavailable outcome scoped to that request. A gateway timeout, a statement timeout or checks before and after the query do not by themselves stop work when the caller cancels, and an authorization decision must not be reused across tenants to save time.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "skip_auth_on_deadline",
-          "text": "Meeting latency cannot justify crossing tenant scope; an unscoped query exposes protected data."
+          "text": "Closing the caller’s connection ends the wait, not the database work; unless the signal reaches the query, it keeps consuming capacity."
         },
         {
           "kind": "wrong_option",
           "targetId": "ignore_cancel",
-          "text": "Uncanceled backend work continues consuming capacity after the caller no longer needs it."
+          "text": "A caller who cancels at 50 ms leaves the query running for up to the full statement limit, spending capacity on a result nobody will read."
         },
         {
           "kind": "wrong_option",
           "targetId": "client_filter",
-          "text": "Other tenant data is already disclosed and the authorization decision belongs at the server."
+          "text": "Checks around the query cannot interrupt it: a cancel that arrives mid-execution leaves the expensive work running to the end."
         },
         {
           "kind": "wrong_option",
           "targetId": "retry_cancelled_new_query",
-          "text": "A canceled request is not a transient provider failure; an automatic fresh query defeats cancellation and can amplify load."
+          "text": "A decision taken once per session misses a grant revoked since and a later search for another tenant, and a caller's cancel before 300 ms still does not reach the query."
         }
       ]
     },
@@ -390,19 +390,19 @@
         },
         {
           "optionId": "skip_auth_on_deadline",
-          "text": "If authorization is slow, run the search without the tenant predicate so the 300 ms deadline is met."
+          "text": "Enforce the 300 ms deadline at the API gateway and close the caller’s connection when it expires."
         },
         {
           "optionId": "ignore_cancel",
-          "text": "Let canceled searches run to completion in the shared worker pool and return results if they eventually finish."
+          "text": "Set a 300 ms statement timeout and let a canceled caller’s query run until that limit fires."
         },
         {
           "optionId": "client_filter",
-          "text": "Return a broad result set before the deadline and rely on the client to hide other tenants’ rows."
+          "text": "Check the cancel signal before the tenant-authorized query and again before serializing its rows."
         },
         {
           "optionId": "retry_cancelled_new_query",
-          "text": "Treat cancellation as a query failure and immediately start a fresh unbounded search under a new request identity."
+          "text": "Check tenant access once per support session, reuse the result, and cancel the query at 300 ms."
         }
       ]
     },
@@ -425,27 +425,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "Retry depends on outcome class: temporary dependency errors may retry within budget, while not-found and stale states are semantically distinct. A deadline bounds the read even during source outage.",
-      "details": "Use a finite request deadline. Return metadata with its age when within the 20-second policy; return stale/not-yet-indexed if the projection exceeds it, confirmed 404 only when source absence is known, and 503 when the source cannot answer. Retry only transient failures with a bounded attempt policy. Never turn a dependency outage into absence or retry a permanent 404 forever.",
+      "details": "Use a finite request deadline. Return metadata with its age when within the 20-second policy; return stale/not-yet-indexed if the projection exceeds it, confirmed 404 only when source absence is known, and 503 when the source cannot answer. Retry only transient failures with a bounded attempt policy owned by one layer. Never turn a dependency outage into absence or present an over-age value as current.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "retry_404_forever",
-          "text": "A confirmed absent asset is not a transient failure, and unlimited retries consume capacity without changing the result."
+          "text": "Stacked retry layers multiply: four attempts at each of three layers can turn one read into 64 source calls during an outage."
         },
         {
           "kind": "wrong_option",
           "targetId": "stale_as_current",
-          "text": "The caller cannot rely on the stated freshness bound if stale age is hidden."
+          "text": "An unreachable source gives no evidence about the asset; a 404 states it is absent, and clients may drop or cache that false answer."
         },
         {
           "kind": "wrong_option",
           "targetId": "outage_as_missing",
-          "text": "Unavailable source state does not prove the asset is absent."
+          "text": "A deadline longer than the outage ties up callers and connections for minutes per read, which defeats bounding a metadata lookup."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_source_wait",
-          "text": "The read has no completion bound and can occupy resources during a two-minute outage."
+          "text": "Presenting the cached value as current hides that it may be past the 20-second bound; it has to be reported as stale or unavailable."
         }
       ]
     },
@@ -455,29 +455,29 @@
       "options": [
         {
           "optionId": "metadata_bounded_semantic_retry",
-          "text": "Retry only explicitly transient source failures; preserve stale, confirmed missing, and unavailable as distinct outcomes."
+          "text": "Retry only explicitly transient source failures within a short deadline; report stale, missing and unavailable separately."
         },
         {
           "optionId": "retry_404_forever",
-          "text": "Retry every not-found response indefinitely until an asset appears."
+          "text": "Give gateway, service and client three retries each for transient failures, keeping the three read outcomes distinct."
         },
         {
           "optionId": "stale_as_current",
-          "text": "Serve any cached value as fresh success even when its age exceeds 20 seconds."
+          "text": "Retry transient source failures briefly, then answer 404 so callers stop adding load during the outage."
         },
         {
           "optionId": "outage_as_missing",
-          "text": "Return 404 whenever the source is unreachable so clients can stop retrying."
+          "text": "Allow a 150-second deadline to outlast the outage, then report stale, missing or unavailable separately."
         },
         {
           "optionId": "unbounded_source_wait",
-          "text": "Wait indefinitely for the source to recover before returning metadata or an error."
+          "text": "Once bounded retries of a transient failure are spent, serve the last cached value as a current result."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B07",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A metadata projection can return data up to 20 seconds stale. A source outage may last 2 minutes, and retrying a 404 cannot repair it. What deadline and retry policy should a metadata read use?",
+    "prompt": "A file page reads metadata while the user waits. The metadata projection can return data up to 20 seconds stale. A source outage may last 2 minutes, and retrying a 404 cannot repair it. What deadline and retry policy should a metadata read use?",
     "questionId": "besd-n02-b07-i024",
     "sourceRefs": [
       "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",
@@ -499,7 +499,7 @@
         {
           "kind": "wrong_option",
           "targetId": "fresh_id_on_timeout",
-          "text": "The prior command may already have executed; a new identity can repeat the unsafe effect."
+          "text": "A gateway that accepts a cancel has not undone an action the device may already have performed, so the new command can repeat it."
         },
         {
           "kind": "wrong_option",
@@ -509,12 +509,12 @@
         {
           "kind": "wrong_option",
           "targetId": "gateway_only_dedup",
-          "text": "The gateway may not know whether the device acted before a response was lost; dedup belongs at the effect boundary too."
+          "text": "A device restart clears working memory, so a later retry of an already performed command looks new and actuates again."
         },
         {
           "kind": "wrong_option",
           "targetId": "retry_until_ack",
-          "text": "Repeated delivery can actuate multiple times, while unbounded attempts overload an offline device path."
+          "text": "Repeated delivery can actuate multiple times, because nothing here lets the device recognise a command that it has already performed."
         }
       ]
     },
@@ -524,29 +524,29 @@
       "options": [
         {
           "optionId": "iot_cancel_wait_dedup",
-          "text": "Cancel the caller’s wait without canceling a possibly delivered command; retry with the same device sequence ID."
+          "text": "Cancel the caller’s wait but not the command; retry with the same device sequence ID, which the device records durably."
         },
         {
           "optionId": "fresh_id_on_timeout",
-          "text": "Create a new command ID after every timeout so the device can retry the physical action."
+          "text": "Send a cancel at the timeout and, once the gateway accepts it, issue the command again under a new ID."
         },
         {
           "optionId": "cancel_means_not_run",
-          "text": "Treat client cancellation as proof that the device never received or executed the command."
+          "text": "Treat client cancellation as proof that the device did not receive or execute the command."
         },
         {
           "optionId": "gateway_only_dedup",
-          "text": "Deduplicate sends at the gateway and assume the device cannot execute a repeated delivery."
+          "text": "Retry with the same device sequence ID, and have the device keep performed IDs in working memory."
         },
         {
           "optionId": "retry_until_ack",
-          "text": "Redeliver continuously until the device responds, without a stable identity or bounded retry budget."
+          "text": "Have the gateway redeliver the command with growing delays until the device responds."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B07",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "An IoT command request times out after delivery may have reached the device. Canceling the client’s wait must not imply the physical action did not occur. What retry contract prevents repeating the unsafe command?",
+    "prompt": "An IoT command request times out after delivery may have reached the device, and the client stops waiting. The command moves a physical actuator, so running it twice is unsafe. What retry contract fits?",
     "questionId": "besd-n02-b07-i025",
     "sourceRefs": [
       "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",
@@ -615,7 +615,7 @@
     },
     "mentalUnitId": "BESD-N02-B07",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A webhook sender receives no acknowledgment before its deadline. Delivery is at-least-once; the receiver deduplicates by event ID. Only one component may own retries, with exponential backoff and a maximum attempt window. What policy should be used?",
+    "prompt": "A webhook sender gets no acknowledgment before its deadline and cannot tell whether the receiver processed the event. Delivery is at-least-once. Both the sender's HTTP library and its delivery worker are able to retry, and the receiver may be recovering from an outage. What policy should be used?",
     "questionId": "besd-n02-b07-i026",
     "sourceRefs": [
       "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",
@@ -638,17 +638,17 @@
         {
           "kind": "wrong_option",
           "targetId": "drop_precondition",
-          "text": "Removing the precondition converts a detected stale edit into a silent lost update."
+          "text": "The precondition then passes, but the saved edit was made against revision 28 and replaces the other collaborator’s changes without a merge."
         },
         {
           "kind": "wrong_option",
           "targetId": "retry_all_forever",
-          "text": "Conflicts require a user merge decision; endless attempts cannot make stale content current."
+          "text": "If-Match: * succeeds for whatever version currently exists, so a retry can overwrite a collaborator’s newer edit."
         },
         {
           "kind": "wrong_option",
           "targetId": "new_revision_guess",
-          "text": "A guessed revision may still be stale and can misrepresent the user’s intended base."
+          "text": "The send time is later than the collaborator’s change, so the condition passes and the stale edit overwrites it."
         },
         {
           "kind": "wrong_option",
@@ -667,15 +667,15 @@
         },
         {
           "optionId": "drop_precondition",
-          "text": "After a conflict, retry without If-Match so the user’s edit eventually overwrites the current document."
+          "text": "After a conflict, fetch the current revision and resend the saved edit against it, at most two times."
         },
         {
           "optionId": "retry_all_forever",
-          "text": "Retry conflicts, timeouts, and validation errors indefinitely until the write succeeds."
+          "text": "Retry a timed-out write with If-Match: * once the original attempt has checked the revision."
         },
         {
           "optionId": "new_revision_guess",
-          "text": "Guess the latest revision from a cache and resend the edit using that value without re-reading the document."
+          "text": "Condition each of the two retries on If-Unmodified-Since, using the time that retry is sent."
         },
         {
           "optionId": "client_and_gateway_retries",
@@ -702,17 +702,17 @@
     "feedback": {
       "type": "choice_single",
       "reason": "Stable IDs make each request retry-safe, but the shared stock invariant spans distinct buyer intents. The authoritative atomic claim is still required.",
-      "details": "Persist each intent ID so a retry resolves the same reservation, then atomically decrement/claim stock at the inventory owner. Only one transaction can consume the last unit; the other receives conflict or unavailable. Idempotency and deadlines address per-intent repetition and waiting, not cross-intent concurrency.",
+      "details": "Persist each intent ID so a retry resolves the same reservation, then atomically decrement/claim stock at the inventory owner. Only one transaction can consume the last unit; the other receives conflict or unavailable. Idempotency addresses per-intent repetition, not cross-intent concurrency, and cache holds or replica-local claims do not replace one authoritative atomic check.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "idempotency_equals_stock",
-          "text": "The keys prevent duplicate execution of each intent, not competition between two distinct intents."
+          "text": "Deduplication recognizes a repeat of the same intent; the two buyers hold different keys, so both claims pass and can take the one unit."
         },
         {
           "kind": "wrong_option",
           "targetId": "retry_new_key",
-          "text": "A new key may repeat a claim and creates an additional operation instead of resolving the original."
+          "text": "Each buyer writes a different cache entry, so both holds succeed; writing a hold does not check or consume the shared stock."
         },
         {
           "kind": "wrong_option",
@@ -722,7 +722,7 @@
         {
           "kind": "wrong_option",
           "targetId": "deadline_replaces_guard",
-          "text": "A time budget limits waiting; it does not make the stock mutation atomic."
+          "text": "Two replicas can each see one unit and confirm a different buyer before they synchronize; reconciling later cannot unsell a confirmed unit."
         }
       ]
     },
@@ -736,11 +736,11 @@
         },
         {
           "optionId": "idempotency_equals_stock",
-          "text": "Assume per-request idempotency keys alone prevent two different buyers from claiming the last unit."
+          "text": "Give each request a stable idempotency key and rely on key deduplication to protect the last unit."
         },
         {
           "optionId": "retry_new_key",
-          "text": "Assign a new key on timeout and retry until each buyer gets a success response."
+          "text": "Hold the unit in a cache entry keyed by buyer and intent, and confirm once that hold is written."
         },
         {
           "optionId": "read_then_retry",
@@ -748,7 +748,7 @@
         },
         {
           "optionId": "deadline_replaces_guard",
-          "text": "Use a short retry deadline as the concurrency control and accept both results if they return before expiration."
+          "text": "Let whichever inventory replica receives a retry claim the unit and reconcile the replicas afterward."
         }
       ]
     },
@@ -770,8 +770,8 @@
     "difficulty": "advanced_security",
     "feedback": {
       "type": "choice_single",
-      "reason": "The same learner intent can be delivered more than once. Stable identity and set-state semantics make retries converge, while one bounded owner prevents attempt multiplication.",
-      "details": "Persist the submission ID and learner/module binding with the completion result. Retry only transient failures under the progress service’s two-attempt budget, reusing that identity; a duplicate returns the recorded state. Do not increment on each attempt or allow another layer to create extra retries. A lost response is not evidence that no completion was stored.",
+      "reason": "The same learner intent can be delivered more than once. Stable identity and set-state semantics make retries converge, while retrying in one place, with a limit, keeps layers from multiplying the attempts.",
+      "details": "Persist the submission ID and learner/module binding with the completion result. Retry only transient failures under the progress service’s budget of two retries, reusing that identity; a duplicate returns the recorded state. Do not increment on each attempt or allow another layer to create extra retries. A lost response is not evidence that no completion was stored.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -781,7 +781,7 @@
         {
           "kind": "wrong_option",
           "targetId": "retry_each_layer",
-          "text": "Multiple owners can create more than two attempts and duplicate completion state."
+          "text": "A restart or another instance has no memory of the submission ID, so the retry adds the progress a second time."
         },
         {
           "kind": "wrong_option",
@@ -791,7 +791,7 @@
         {
           "kind": "wrong_option",
           "targetId": "no_status_record",
-          "text": "Without durable state, the service cannot know whether to repeat or report the prior result."
+          "text": "A retry can read the flag as unset between the two writes, or a crash can leave them apart, so progress is added twice."
         }
       ]
     },
@@ -805,11 +805,11 @@
         },
         {
           "optionId": "increment_each_attempt",
-          "text": "Send incrementCompletion on every attempt and let the client ignore duplicate response messages."
+          "text": "Send incrementCompletion on each attempt and let the client ignore duplicate response messages."
         },
         {
           "optionId": "retry_each_layer",
-          "text": "Let the SDK and progress service each retry twice with independent identities."
+          "text": "Let the progress service retry twice and skip repeats using IDs held in its process memory."
         },
         {
           "optionId": "new_submission_id",
@@ -817,13 +817,13 @@
         },
         {
           "optionId": "no_status_record",
-          "text": "Retry a timeout but keep no record of whether the original completion committed."
+          "text": "Check the completion flag before each of two retries, then write flag and progress separately."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B07",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A learner submission marks a module complete. The response can be lost, and only the progress service may retry, at most twice. Repeating the same completion must not add progress twice. What retry rule should apply?",
+    "prompt": "A learner submission marks a module complete and raises a progress total. The response can be lost, the system may retry at most twice, and both the client SDK and the progress service are able to retry. Repeating the same completion must not add progress twice. What retry rule should apply?",
     "questionId": "besd-n02-b07-i029",
     "sourceRefs": [
       "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",
@@ -839,18 +839,18 @@
     "difficulty": "advanced_operations",
     "feedback": {
       "type": "choice_single",
-      "reason": "The retry policy must preserve revision order. Retry only eligible transient failures under one bounded owner; a stale revision is a conflict, never an unconditional retry.",
-      "details": "Bind the operation identity and revision to the publish request. The price authority applies a conditional monotonic update, and checkout validates the committed revision. Retry transient storage failures at most twice with the same identity. If current revision is already 52, reject stale 51 and report conflict. Cache invalidation can follow but is not publication success.",
+      "reason": "The retry policy must preserve revision order. Retry only eligible transient failures in one place, so that layers do not multiply the attempts; a stale revision is a conflict, never an unconditional retry.",
+      "details": "Bind the operation identity and revision to the publish request. The price authority applies a conditional monotonic update, and checkout validates the committed revision. Retry transient storage failures at most twice with the same identity. If current revision is already 52, reject stale 51 and report conflict. Neither a later request time nor a freshly read revision makes the old price current.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "retry_stale_as_current",
-          "text": "A stale revision conflict is permanent for that payload; unconditional retry would roll the price back from 52."
+          "text": "Using 52 as the precondition lets the check pass while still writing the older price, so checkout sees the obsolete value again."
         },
         {
           "kind": "wrong_option",
           "targetId": "layered_price_retries",
-          "text": "Independent retry owners exceed the budget and can reorder updates."
+          "text": "A retried 51 request sent after 52 carries a later request timestamp, so it wins and restores the old price."
         },
         {
           "kind": "wrong_option",
@@ -860,7 +860,7 @@
         {
           "kind": "wrong_option",
           "targetId": "invalidate_is_commit",
-          "text": "Checkout may still observe the previous revision despite the success response."
+          "text": "The cached copy may still show the earlier revision after 52 committed, so the stale write passes; the precondition must be tested where the write commits."
         }
       ]
     },
@@ -874,11 +874,11 @@
         },
         {
           "optionId": "retry_stale_as_current",
-          "text": "On any failure, retry revision 51 as an unconditional overwrite so it can eventually publish."
+          "text": "On a revision conflict, re-read the stored revision and resend the 51 price with it as the precondition, within the two attempts."
         },
         {
           "optionId": "layered_price_retries",
-          "text": "Let the merchant client and gateway each retry twice with separate revision identities."
+          "text": "Retry transient failures twice, letting the price store keep whichever write carries the latest request timestamp."
         },
         {
           "optionId": "timeout_final_old",
@@ -886,7 +886,7 @@
         },
         {
           "optionId": "invalidate_is_commit",
-          "text": "Return success when an invalidation event is queued, before the conditional price update commits."
+          "text": "Check the revision against the gateway's cached price, then retry a transiently failed storage write up to two times."
         }
       ]
     },
@@ -909,17 +909,17 @@
     "feedback": {
       "type": "choice_single",
       "reason": "A gateway timeout leaves enforcement unknown. The operation must remain pending until the authorization boundary confirms old sessions are rejected; a success response cannot precede that guarantee.",
-      "details": "Use a stable revocation operation and track the epoch/status observed by each relevant enforcement path. During lag or timeout, return pending/unknown and fail closed where current revocation state cannot be verified. Query or retry that same operation; do not allow old sessions because the response was lost. Success means enforcement, not merely queue acceptance.",
+      "details": "Use a stable revocation operation and track the epoch/status observed by each relevant enforcement path. During lag or timeout, return pending/unknown and fail closed where current revocation state cannot be verified. Query or retry that same operation; do not allow old sessions because the response was lost. Success means enforcement, not merely a committed record.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "timeout_success",
-          "text": "The timeout does not prove enforcement; old sessions may remain authorized after a false success."
+          "text": "A central commit is not enforcement: nodes that have not refreshed still accept old sessions after callers were told the revocation succeeded."
         },
         {
           "kind": "wrong_option",
           "targetId": "timeout_no_revocation",
-          "text": "A revocation may have committed even though its response was lost, and fail-open behavior preserves risk."
+          "text": "The revocation may already be enforced on some nodes; rolling it back re-admits the credential, which is the fail-open outcome a security operation must avoid."
         },
         {
           "kind": "wrong_option",
@@ -929,7 +929,7 @@
         {
           "kind": "wrong_option",
           "targetId": "eventual_unobserved",
-          "text": "Unobserved propagation cannot support a success claim or a fail-closed authorization decision."
+          "text": "The pending status is honest, but nodes that cannot confirm current revocation state keep accepting old sessions, so enforcement does not fail closed."
         }
       ]
     },
@@ -943,11 +943,11 @@
         },
         {
           "optionId": "timeout_success",
-          "text": "Return success when the gateway times out so callers stop retrying and assume the old sessions are invalid."
+          "text": "Report success once the revocation is committed in the central store, and let lagging nodes pick it up on their next refresh."
         },
         {
           "optionId": "timeout_no_revocation",
-          "text": "Treat the timeout as proof nothing changed and continue allowing old sessions until a new request arrives."
+          "text": "Report failure on timeout and roll back the revocation record, leaving the credential as it was before the call."
         },
         {
           "optionId": "new_revoke_each_retry",
@@ -955,7 +955,7 @@
         },
         {
           "optionId": "eventual_unobserved",
-          "text": "Queue invalidation and provide no status or enforcement watermark, while continuing to accept sessions during lag."
+          "text": "Report pending under the same operation ID, while lagging nodes keep honoring cached sessions until those expire."
         }
       ]
     },
@@ -983,12 +983,12 @@
         {
           "kind": "wrong_option",
           "targetId": "cancel_kills_job",
-          "text": "The caller canceled waiting, not the already accepted transcoding operation."
+          "text": "The worker may be replaced during its 25 minutes; state held in its memory disappears with it, so the accepted work is lost."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_worker_retry",
-          "text": "Unbounded recovery can consume resources indefinitely and gives no observable final outcome."
+          "text": "A healthy worker would lose its lease when the caller stops polling, and another worker would start the same job again."
         },
         {
           "kind": "wrong_option",
@@ -998,7 +998,7 @@
         {
           "kind": "wrong_option",
           "targetId": "deadline_is_completion",
-          "text": "A request deadline measures waiting time and says nothing about job completion."
+          "text": "The poll deadline measures one status request; applied to a 25-minute job it expires long before completion and restarts the work repeatedly."
         }
       ]
     },
@@ -1012,11 +1012,11 @@
         },
         {
           "optionId": "cancel_kills_job",
-          "text": "Propagate cancellation of the status poll directly to the worker and delete job J8."
+          "text": "Cancel the poll and keep J8 in the memory of the worker that first took it, which runs it to completion."
         },
         {
           "optionId": "unbounded_worker_retry",
-          "text": "Retry failed transcoding forever with no lease, attempt budget, or terminal status."
+          "text": "Tie J8’s worker lease to the status request and renew it each time the caller checks progress."
         },
         {
           "optionId": "new_job_after_poll",
@@ -1024,7 +1024,7 @@
         },
         {
           "optionId": "deadline_is_completion",
-          "text": "Mark J8 complete when its request deadline ends even if the worker has not produced an artifact."
+          "text": "Propagate the 250 ms poll deadline to J8’s worker and requeue the job when that deadline passes."
         }
       ]
     },
@@ -1058,17 +1058,17 @@
         {
           "kind": "wrong_option",
           "targetId": "flag_is_rollback",
-          "text": "Changing the flag does not restore incompatible persisted records."
+          "text": "Until the job finishes, old clients still meet new-shape records, and reversing a migration with an unknown outcome can damage data."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_rule_wait",
-          "text": "The required read budget is violated, and waiting does not provide a safe outcome."
+          "text": "Records that the migration or earlier requests already changed stay in the new shape, so old clients may still fail to read them."
         },
         {
           "kind": "wrong_option",
           "targetId": "no_rollback_state",
-          "text": "Operators and callers cannot tell if the rollout is still active or safely rolled back."
+          "text": "A generic error does not say whether the rollback is pending or complete, and the log may lack the outcome of a call that timed out."
         }
       ]
     },
@@ -1078,29 +1078,29 @@
       "options": [
         {
           "optionId": "rollout_bounded_reversible",
-          "text": "Return an explicit rollback result within deadline and keep persisted data readable by both versions."
+          "text": "Return an explicit rollback result, pending until the migration outcome is known, and keep persisted data readable by both versions."
         },
         {
           "optionId": "retry_migration_forever",
-          "text": "Retry the schema mutation after every timeout until it reports success, without checking whether the first attempt committed."
+          "text": "Retry the schema migration after each timeout until it reports success, and then report the rollback."
         },
         {
           "optionId": "flag_is_rollback",
-          "text": "Return rollback success when the flag write is accepted, even though old readers may no longer read persisted data."
+          "text": "Report rollback done once the flag write commits, and restore old record shapes with a background job."
         },
         {
           "optionId": "unbounded_rule_wait",
-          "text": "Wait beyond the 100 ms deadline until the rule service responds and keep the request open."
+          "text": "Treat the disabled flag as a completed rollback, since new code then stops writing the new shape."
         },
         {
           "optionId": "no_rollback_state",
-          "text": "Return a generic error on timeout without recording whether rollback is pending or completed."
+          "text": "Return a generic error on timeout, and let operators look up the outcome in the migration log."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B07",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A rollout rule read has a 100 ms deadline. Disabling the feature must produce an explicit rollback result, while persisted records remain readable by old clients. A timeout must not blindly repeat an irreversible schema migration. What retry contract fits?",
+    "prompt": "An operator disables a feature. Rule reads have a 100 ms deadline, a schema migration call has just timed out with its outcome unknown, and old clients read the same persisted records. Operators need to know whether the rollback took effect. What retry contract fits?",
     "questionId": "besd-n02-b07-i033",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/design/api-design",
@@ -1117,27 +1117,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "Retries need stable identity, while the overlap rule spans distinct intents. A timeout remains pending/unknown until reconciled; atomic reservation guards each commit.",
-      "details": "Keep the same operation ID through each caller retry and resolve it to the recorded attempt. A timeout does not cancel or fail the reservation. At the resource owner, commit only if no conflicting interval exists in the same atomic transaction. Return conflict to the losing intent and confirm only after commit. The retry budget controls attempts, not the invariant.",
+      "details": "Keep the same operation ID through each caller retry and resolve it to the recorded attempt. A timeout does not cancel or fail the reservation. At the resource owner, enforce non-overlap at commit with an exclusion constraint or equivalent serialization; a plain check inside a Read Committed transaction is not enough. Return conflict to the losing intent and confirm only after commit. The retry budget controls attempts, not the invariant.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "idempotency_is_exclusion",
-          "text": "The keys identify different intents and do not enforce the shared resource’s no-overlap invariant."
+          "text": "Deduplication works per key; two different keys are two valid intents, so nothing compares their ranges."
         },
         {
           "kind": "wrong_option",
           "targetId": "retry_new_intent",
-          "text": "A retry becomes another reservation attempt and can duplicate or obscure the original result."
+          "text": "Overlapping ranges can start at different times, so both requests obtain separate locks and both confirm."
         },
         {
           "kind": "wrong_option",
           "targetId": "timeout_is_cancel",
-          "text": "The original write may have committed before its response was lost; timeout is an unknown outcome."
+          "text": "The first attempt may already have committed, so a fresh record can book the slot twice or report failure for a booking that exists."
         },
         {
           "kind": "wrong_option",
           "targetId": "read_check_retry",
-          "text": "Concurrent requests can pass separate reads; only the atomic final write protects the invariant."
+          "text": "Under Read Committed two transactions can each see no overlap before either commits, so both insert and confirm."
         }
       ]
     },
@@ -1151,19 +1151,19 @@
         },
         {
           "optionId": "idempotency_is_exclusion",
-          "text": "Assume distinct idempotency keys make overlapping requests safe and confirm both when their retries succeed."
+          "text": "Have each caller retry under its original key and let key deduplication keep the two ranges apart."
         },
         {
           "optionId": "retry_new_intent",
-          "text": "Generate a new booking ID for each retry so the service can attempt the slot again."
+          "text": "Lock the resource and requested start time for each attempt, then confirm the request holding it."
         },
         {
           "optionId": "timeout_is_cancel",
-          "text": "Treat a caller timeout as proof the original reservation did not commit, then release the slot and accept another booking."
+          "text": "Mark a timed-out attempt failed and let the caller's next retry create a fresh reservation record."
         },
         {
           "optionId": "read_check_retry",
-          "text": "Read availability before every retry and confirm if the range looks free."
+          "text": "Check for overlap and insert inside a Read Committed transaction on the first try and each retry."
         }
       ]
     },

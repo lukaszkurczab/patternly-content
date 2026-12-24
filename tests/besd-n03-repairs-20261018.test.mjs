@@ -44,7 +44,7 @@ const invariantCases = [
 ];
 
 function assertNoAnswerLeak(question) {
-  const visible = [question.prompt, ...question.constraints].join("\n");
+  const visible = question.prompt;
   assert.doesNotMatch(visible, /the primary decision is/i, question.questionId);
   const accepted = question.interaction.options.find((option) => option.optionId === question.answer.optionId);
   assert.ok(accepted, question.questionId);
@@ -60,7 +60,6 @@ test("all 72 current cases retain a concrete business invariant, hide the key, a
   }
   for (const question of questions) {
     assert.ok(question.prompt.length > 60, `${question.questionId}: concrete scenario`);
-    assert.ok(question.constraints.length >= 1 && question.constraints.every((constraint) => constraint.length > 20), question.questionId);
     assertNoAnswerLeak(question);
     assert.equal(validateQuestion(question).valid, true, question.questionId);
   }
@@ -73,7 +72,7 @@ test("all 72 current cases retain a concrete business invariant, hide the key, a
   }
 
   const leaked = structuredClone(get("besd-n03-b01-i019"));
-  leaked.constraints.push(leaked.interaction.options.find((option) => option.optionId === leaked.answer.optionId).text);
+  leaked.prompt += ` ${leaked.interaction.options.find((option) => option.optionId === leaked.answer.optionId).text}`;
   assert.throws(() => assertNoAnswerLeak(leaked), assert.AssertionError, "negative control catches a visible answer leak");
 });
 
@@ -100,7 +99,7 @@ test("all 18 measured index choices state both query work and write or storage t
   assert.equal(indexed.length, 18);
   for (const question of indexed) {
     assert.match(question.prompt, /query|lookup|filter|SELECT|scan|EXPLAIN/i, question.questionId);
-    assert.match([question.prompt, ...question.constraints].join(" "), /write|maintenance|update|insert|storage|index/i, question.questionId);
+    assert.match(question.prompt, /write|maintenance|update|insert|storage|index/i, question.questionId);
     const accepted = question.interaction.options.find((option) => option.optionId === question.answer.optionId);
     assert.match(accepted.text, /index|scan|access path|b-tree|\([a-z_]+(?:,|\))|resource\/time-range/i, question.questionId);
     assert.match(question.prompt, /\d|measured|plan|scan|rows|latency|selectivity|EXPLAIN (?:shows|reports)|existing .* lookup (?:meets|already uses)/i, `${question.questionId}: observed workload or plan evidence`);
@@ -121,7 +120,7 @@ test("all alternatives have their own matching diagnostic ID and scenario-specif
     assert.equal(wrong.length, 4, question.questionId);
     assert.equal(question.feedback.messages.length, 4, question.questionId);
     assert.equal(new Set(question.feedback.messages.map((message) => message.targetId)).size, 4, question.questionId);
-    assert.doesNotMatch(question.feedback.details.errorCorrection, /^The distractors either/);
+    assert.doesNotMatch(question.feedback.details.errorCorrection ?? "", /^The distractors either/);
     assert.doesNotMatch(question.feedback.reason, /through an explicit mechanism/);
     for (const option of wrong) {
       const matching = question.feedback.messages.filter((message) => message.kind === "wrong_option" && message.targetId === option.optionId);

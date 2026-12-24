@@ -336,7 +336,7 @@ const preserved = [
   }
 ];
 
-function assertCase(entry, { constraints = false } = {}) {
+function assertCase(entry, { diagnostic = false } = {}) {
   const question = byId.get(entry.questionId);
   assert.ok(question, entry.questionId);
   assert.equal(byId.has(entry.beforeQuestionId), false, `${entry.questionId}: removed identity is not an alias`);
@@ -348,10 +348,8 @@ function assertCase(entry, { constraints = false } = {}) {
   assert.deepEqual(artifact.questions.find(item => item.questionId === entry.questionId), question);
   const wrongIds = question.interaction.options.filter(option => option.optionId !== entry.acceptedOptionId).map(option => option.optionId);
   assert.deepEqual(question.feedback.messages.map(message => message.targetId).sort(), wrongIds.toSorted());
-  if (constraints) {
-    assert.ok(question.constraints.every(constraint => !/^\s*the\s+primary\s+decision\s+is\b/i.test(constraint)));
-    const answerText = question.interaction.options.find(option => option.optionId === entry.acceptedOptionId).text;
-    assert.ok(question.constraints.every(constraint => !constraint.includes(answerText)));
+  if (diagnostic) {
+    assert.equal(question.constraints, undefined);
     assert.equal(new Set(question.feedback.messages.map(message => message.text)).size, wrongIds.length);
     assert.equal(typeof question.feedback.details, "string");
     assert.ok(question.feedback.details.includes("\n\n"), "Details explain mechanism and boundary");
@@ -371,9 +369,9 @@ test("two current source cases retain independently expected answers, sources an
   for (const entry of preserved) assertCase(entry);
 });
 
-test("32 current cases retain constraints, diagnostic feedback, meaningful Details and option-stable scoring", () => {
+test("32 current cases drop constraints and retain diagnostic feedback, meaningful Details and option-stable scoring", () => {
   assert.equal(expected.length, 32);
-  for (const entry of expected) assertCase(entry, { constraints: true });
+  for (const entry of expected) assertCase(entry, { diagnostic: true });
 });
 
 test("review console exposes current cases without inventing approvals or hiding remaining warnings", async t => {

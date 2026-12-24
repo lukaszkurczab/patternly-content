@@ -13,22 +13,22 @@
         {
           "kind": "wrong_option",
           "targetId": "short_token_ttl",
-          "text": "A 30-minute residual lifetime means an old session remains usable after the endpoint reports success; expiry alone does not meet immediate revocation semantics."
+          "text": "Tokens issued earlier were signed with the old key. While that key stays trusted they keep verifying for up to 30 minutes after success."
         },
         {
           "kind": "wrong_option",
           "targetId": "refresh_only_revocation",
-          "text": "Blocking refresh prevents renewal but leaves already-issued access tokens usable until expiry."
+          "text": "Blocking refresh prevents renewal, but access tokens already issued remain usable for up to 30 minutes after success."
         },
         {
           "kind": "wrong_option",
           "targetId": "eventual_gateway_invalidation",
-          "text": "The queue write does not show that authorization checks enforce the revocation; a gateway that has not consumed the event still accepts the old session."
+          "text": "A broker acknowledgement shows the event is stored, not that authorization checks apply it; a gateway that has not consumed it still accepts the old token."
         },
         {
           "kind": "wrong_option",
           "targetId": "client_session_clear",
-          "text": "A client can be offline or malicious and cannot revoke a bearer credential at the server-side authorization boundary."
+          "text": "The confirmation covers one app instance. A copied access token still passes server checks, and an offline or malicious client may never confirm."
         }
       ]
     },
@@ -42,19 +42,19 @@
         },
         {
           "optionId": "short_token_ttl",
-          "text": "Stop issuing tokens and document the remaining 30-minute validity window for existing access tokens; let them expire naturally before treating all sessions as revoked."
+          "text": "Rotate the token signing key and publish the new public key, keeping the old key trusted until expiry."
         },
         {
           "optionId": "refresh_only_revocation",
-          "text": "Revoke refresh tokens and keep validating existing access tokens locally until they expire; force users to authenticate again only on their next refresh."
+          "text": "Revoke the user's refresh tokens and keep validating issued access tokens locally until they expire."
         },
         {
           "optionId": "eventual_gateway_invalidation",
-          "text": "Write a revocation event to a queue, return success immediately, and allow gateways to keep accepting old sessions until they consume it."
+          "text": "Publish a revocation event to a durable queue and return success once the broker acknowledges it."
         },
         {
           "optionId": "client_session_clear",
-          "text": "Return success after asking the client to clear its local session, while the server continues validating previously issued tokens."
+          "text": "Have the client app erase its stored tokens and return success once the app confirms the sign-out."
         }
       ]
     },
@@ -77,22 +77,22 @@
     "feedback": {
       "type": "choice_single",
       "reason": "Acceptance and completion are separate states. A stable operation identity and durable job record make the acknowledgement recoverable; the worker lease recovers execution, and a read-only job resource reports progress without creating another job.",
-      "details": "The HTTP response should acknowledge only a durable job record, typically with an operation ID and Location for a status resource. Persist the client intent and job state before returning 202; use the same client idempotency identity to resolve a lost response to the same job, and reject reuse with different parameters. A worker lease lets another worker resume after a crash. The request ACK does not claim the rendition is complete. GET reads the recorded job state and never schedules work. A long unary request can time out while processing continues, while an in-memory queue loses acknowledged work on process death.",
+      "details": "The HTTP response should acknowledge only a durable job record, typically with an operation ID and Location for a status resource. Persist the client intent and job state before returning 202; use the same client idempotency identity to resolve a lost response to the same job, and reject reuse with different parameters. A worker lease lets another worker resume after a crash. The request ACK does not claim the rendition is complete. GET reads the recorded job state and never schedules work. A record saved after the reply can be lost, and a claim with no expiry leaves a crashed worker’s job stuck.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "long_unary_execution",
-          "text": "The 20-minute operation exceeds the caller’s 200 ms budget; a timed-out request does not reveal whether the original work continues, and a fresh submission can duplicate it."
+          "text": "A retry after a lost response would create a second job and transcode the video twice; the same client request has to resolve to the same job ID."
         },
         {
           "kind": "wrong_option",
           "targetId": "ack_before_persist",
-          "text": "A crash between the early response and durable persistence loses work that the service already claimed to accept."
+          "text": "If the worker crashes between the 202 and its save, the service has promised work that nothing records."
         },
         {
           "kind": "wrong_option",
           "targetId": "volatile_queue_ack",
-          "text": "A process-local queue cannot recover an acknowledged job after that process disappears; polling cannot reconstruct missing durable intent."
+          "text": "A crashed worker keeps the assignment, so the job stays stuck; a claim needs a lease that expires and lets another worker take over."
         },
         {
           "kind": "wrong_option",
@@ -107,19 +107,19 @@
       "options": [
         {
           "optionId": "durable_job_resource",
-          "text": "Create a durable job ID at acceptance and expose status and result through that resource."
+          "text": "Record a durable job ID before replying, map a repeated request to that ID, and expose status and result there."
         },
         {
           "optionId": "long_unary_execution",
-          "text": "Hold the request open through all rendition work; if its 200 ms caller deadline expires, ask the caller to submit a new job with a fresh request identity."
+          "text": "Persist the job and reply 202 with its ID, issuing a new job and ID when the caller sends the same request again."
         },
         {
           "optionId": "ack_before_persist",
-          "text": "Return 202 when a process-local worker receives the request, then persist job state after the worker starts; retry a lost response by submitting again."
+          "text": "Return 202 with a job ID once a worker takes the request, and have that worker save the job record as it starts."
         },
         {
           "optionId": "volatile_queue_ack",
-          "text": "Put the job only in a process-local queue and return its ID; if the worker process dies, recreate the job from the client’s next poll."
+          "text": "Store the job and return its ID, then leave it assigned to the first worker that claims it until that worker reports back."
         },
         {
           "optionId": "get_starts_work",
@@ -156,17 +156,17 @@
         {
           "kind": "wrong_option",
           "targetId": "client_only_flag",
-          "text": "A stale client flag cannot restore server-side compatibility for persisted records or guarantee that old readers see a safe representation."
+          "text": "Records written while the flag is on lack the old field, so old app versions cannot read them, and turning the flag off does not repair them."
         },
         {
           "kind": "wrong_option",
           "targetId": "coordinated_breaking_cutover",
-          "text": "The stated one-week coexistence means old clients remain active; requiring simultaneous deployment violates that constraint and leaves no safe rollback path."
+          "text": "Old readers meet the migrated records during the week, and restoring a snapshot discards writes made since it was taken."
         },
         {
           "kind": "wrong_option",
           "targetId": "dual_write_without_read_contract",
-          "text": "Dual writes alone do not define which representation readers trust or whether a rollback preserves the old reader’s interpretation."
+          "text": "Old app versions still read the superseded field; dropping it before the coexistence window ends breaks them and leaves rollback nothing to return to."
         }
       ]
     },
@@ -184,15 +184,15 @@
         },
         {
           "optionId": "client_only_flag",
-          "text": "Ship the new write format and keep rollback solely in a client-side flag cache that may remain stale after the server turns the feature off."
+          "text": "Gate the new format on the flag: writers store the new field in place of the old one, and revert to the old one when it is off."
         },
         {
           "optionId": "coordinated_breaking_cutover",
-          "text": "Make the new field mandatory in one coordinated release and require all clients to upgrade before serving requests."
+          "text": "Snapshot affected records before rollout, migrate them in place, and restore that snapshot if the feature must be reversed."
         },
         {
           "optionId": "dual_write_without_read_contract",
-          "text": "Write both old and new fields during rollout but leave reader precedence and rollback interpretation unspecified; remove either field when the first new client launches."
+          "text": "Add the new field, then drop the superseded one once most accounts run the new app, keeping the flag available for rollback."
         }
       ]
     },
@@ -220,22 +220,22 @@
         {
           "kind": "wrong_option",
           "targetId": "idempotency_only",
-          "text": "Idempotency prevents replay of one intent; the two valid keys represent different intents, so it does not prevent their ranges from overlapping."
+          "text": "The two buyers send different keys, so both rows satisfy the constraint. It stops replays of one intent, not two intents claiming overlapping time."
         },
         {
           "kind": "wrong_option",
           "targetId": "read_then_insert",
-          "text": "Both requests can observe the same free state before either writes. Without an atomic check-and-reserve, both unconditional inserts can succeed."
+          "text": "Overlapping ranges can start at different times, for example 10:00-11:00 and 10:30-11:30, so both inserts satisfy this constraint."
         },
         {
           "kind": "wrong_option",
           "targetId": "per_instance_mutex",
-          "text": "Separate API instances have separate mutexes, so concurrent requests routed to different instances do not share the exclusion rule."
+          "text": "Separate API instances hold separate mutexes, so requests routed to different instances can both pass the check and insert."
         },
         {
           "kind": "wrong_option",
           "targetId": "compensate_after_confirmation",
-          "text": "A later cancellation cannot make the original double confirmation true; users may already have relied on both bookings."
+          "text": "Under READ COMMITTED both transactions can run the query before either insert is visible, so both find the range free and both commit."
         }
       ]
     },
@@ -249,19 +249,19 @@
         },
         {
           "optionId": "idempotency_only",
-          "text": "Deduplicate identical retries by key, but allow each distinct key to insert its own reservation after the availability read."
+          "text": "Put a unique constraint on the idempotency key, then insert the booking after the availability read."
         },
         {
           "optionId": "read_then_insert",
-          "text": "Read the available slots, confirm both requests saw the slot as free, then insert each booking without a conditional write or exclusion check."
+          "text": "Add a unique constraint on resource and start time, and report a violation as a booking conflict."
         },
         {
           "optionId": "per_instance_mutex",
-          "text": "Protect the booking check with an in-process mutex on each API instance, while allowing requests to reach different instances."
+          "text": "Guard the availability check and the insert with a per-resource mutex held in each API instance's memory."
         },
         {
           "optionId": "compensate_after_confirmation",
-          "text": "Confirm both bookings immediately and run a background conflict resolver that cancels one booking later."
+          "text": "Run the availability query and the insert together in one READ COMMITTED database transaction."
         }
       ]
     },
@@ -294,17 +294,17 @@
         {
           "kind": "wrong_option",
           "targetId": "unbounded_source_fallback",
-          "text": "A full source scan on every miss is unbounded and still gives the caller no way to assess the projection’s freshness."
+          "text": "The latest source sequence shows what has been committed, not what search has applied, so a miss looks the same whether the index is at 8360 or at 8400."
         },
         {
           "kind": "wrong_option",
           "targetId": "source_absence_from_lag",
-          "text": "A gap between source and index progress indicates work not yet applied, not deletion of authoritative data."
+          "text": "A refresh only makes already processed events searchable. The index can refresh after the write while still applied through 8360, and the miss would be read as absence."
         },
         {
           "kind": "wrong_option",
           "targetId": "ingest_watermark_only",
-          "text": "Receiving an event is not the same as applying it; the client needs the indexed/applied watermark to measure actual search freshness."
+          "text": "The indexer may have received 8400 while having applied only 8360, so reporting the record as absent would be false."
         }
       ]
     },
@@ -322,15 +322,15 @@
         },
         {
           "optionId": "unbounded_source_fallback",
-          "text": "On every index miss, scan the full source store synchronously and omit the index watermark from the response."
+          "text": "Include the source's latest commit sequence in each response, for the client to compare against the record's own sequence."
         },
         {
           "optionId": "source_absence_from_lag",
-          "text": "Treat the index watermark as the source of truth and mark every record after it as deleted until indexing catches up."
+          "text": "Attach the index's last refresh timestamp and let clients treat a miss as absence once it postdates the write."
         },
         {
           "optionId": "ingest_watermark_only",
-          "text": "Record the last source sequence received by the indexer, but do not report which sequence has actually been applied to searchable state."
+          "text": "Publish the highest source sequence the indexer has received, and report absence for misses at or below it."
         }
       ]
     },
@@ -352,27 +352,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The two workloads have different deadlines and costs. Bounded weighted admission for batch work plus reserved urgent capacity prevents long recomputations from consuming every resource needed for the 100 ms path.",
-      "details": "Estimate the resource cost of route recomputations and cap their concurrent and queued work. Preserve a lane or capacity budget for urgent dispatch, and return a clear deferred/rejected result for batch work when its budget is exhausted. A durable queue is useful for accepted batch jobs but does not itself provide latency isolation. Priority metadata also cannot preempt work already occupying all workers. Monitor queue age and urgent deadline misses so the reservation can be adjusted from observed load.",
+      "details": "Estimate the resource cost of route recomputations and cap their concurrent and queued work. Preserve a lane or capacity budget for urgent dispatch, and return a clear deferred/rejected result for batch work when its budget is exhausted. A submission rate limit or autoscaling can reduce pressure, but neither caps what running batch jobs hold at the moment an urgent request arrives. Priority metadata also cannot preempt work already occupying all workers. Monitor queue age and urgent deadline misses so the reservation can be adjusted from observed load.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "priority_tag_shared_pool",
-          "text": "A priority label alone does not reserve execution or admission capacity once long-running jobs occupy every worker."
+          "text": "Priority orders the waiting line, not the running jobs. Once minute-long recomputations occupy the workers, an urgent request still waits past 100 ms."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_batch_queue",
-          "text": "Durability protects queued work from loss but an unbounded backlog can still delay urgent jobs beyond their 100 ms deadline."
+          "text": "A submission rate limit does not bound concurrent work: a few jobs per minute, each taking several CPU-minutes, can accumulate until the workers are full."
         },
         {
           "kind": "wrong_option",
           "targetId": "independent_autoscale_shared_dependency",
-          "text": "Separate worker counts do not isolate the shared bottleneck; batch load can still consume the CPU or dependency urgent routing needs."
+          "text": "Scaling reacts after utilization has risen and new instances take time to start; batch jobs can also fill the added workers, so urgent capacity stays unprotected."
         },
         {
           "kind": "wrong_option",
           "targetId": "urgent_retries",
-          "text": "Retrying a saturated urgent request adds more work to the constrained path and worsens the deadline miss."
+          "text": "The second copy competes for the same busy workers and adds load; hedging helps with one slow instance, not a pool exhausted by batch work."
         }
       ]
     },
@@ -386,19 +386,19 @@
         },
         {
           "optionId": "priority_tag_shared_pool",
-          "text": "Mark urgent requests as high priority but send urgent and batch work to the same unbounded worker pool."
+          "text": "Run both classes in one worker pool and place urgent requests ahead of pending batch jobs in its priority queue."
         },
         {
           "optionId": "unbounded_batch_queue",
-          "text": "Accept every batch recomputation into a durable but unbounded queue and let urgent work wait behind existing jobs."
+          "text": "Rate-limit batch submissions per minute at the API gateway and run the accepted jobs on the urgent routing workers."
         },
         {
           "optionId": "independent_autoscale_shared_dependency",
-          "text": "Autoscale batch workers separately while both classes still compete for the same saturated CPU or downstream routing capacity."
+          "text": "Autoscale the shared worker pool on CPU utilization, adding instances as batch recomputation raises the load."
         },
         {
           "optionId": "urgent_retries",
-          "text": "Retry urgent route requests whenever they miss 100 ms, without limiting the number of callers or attempts."
+          "text": "Hedge each urgent request to a second worker in the shared pool if the first has not answered within 50 ms."
         }
       ]
     },
@@ -442,7 +442,7 @@
         {
           "kind": "wrong_option",
           "targetId": "ledger_after_new_charge",
-          "text": "Post-hoc detection and refund do not prevent the customer from being charged twice or guarantee recovery of the funds."
+          "text": "A late or lost webhook does not show that the first charge failed, so the customer can still be charged twice."
         }
       ]
     },
@@ -468,7 +468,7 @@
         },
         {
           "optionId": "ledger_after_new_charge",
-          "text": "Create a second charge immediately, then compare provider settlement records later and refund any duplicate."
+          "text": "Wait a few minutes for a settlement webhook, and submit a second charge if none has arrived."
         }
       ]
     },
@@ -496,17 +496,17 @@
         {
           "kind": "wrong_option",
           "targetId": "best_effort_broker_ack",
-          "text": "An in-memory or non-durable broker acknowledgment does not prove the high-risk case survives overload or process loss."
+          "text": "A broker confirm on a non-durable queue does not survive a broker restart, so an accepted high-risk case can vanish."
         },
         {
           "kind": "wrong_option",
           "targetId": "single_fifo_queue",
-          "text": "FIFO ordering lets a large low-value backlog occupy admission capacity and delay the high-risk cases the policy must protect."
+          "text": "Expiring queued entries removes cases that already received an acceptance response, including high-risk ones; overload must be handled at admission."
         },
         {
           "kind": "wrong_option",
           "targetId": "ack_then_drop",
-          "text": "A metric cannot repair the false acceptance response; an acknowledged case must have a durable record or the API must report defer/reject."
+          "text": "With automatic acknowledgment the broker removes the message on delivery, so a consumer crash before review finishes loses the accepted case."
         },
         {
           "kind": "wrong_option",
@@ -525,19 +525,19 @@
         },
         {
           "optionId": "best_effort_broker_ack",
-          "text": "Acknowledge high-risk cases when a broker accepts them in memory, then rely on consumers to rebuild any case lost during overload."
+          "text": "Acknowledge high-risk cases once the broker confirms them into a non-durable queue with reserved consumers."
         },
         {
           "optionId": "single_fifo_queue",
-          "text": "Put all risk classes into one FIFO queue and let the earliest low-value backlog consume the capacity needed by new high-risk cases."
+          "text": "Durably admit cases of both classes before acknowledgment, then expire entries that exceed a maximum age."
         },
         {
           "optionId": "ack_then_drop",
-          "text": "Return accepted for every case, then discard low-value or high-risk records if the queue is full and count drops in a metric."
+          "text": "Durably admit high-risk cases before acknowledgment and have review consumers auto-ack them on delivery."
         },
         {
           "optionId": "priority_without_durable_accept",
-          "text": "Give high-risk work the highest scheduling priority but acknowledge it before its queue record is durably stored."
+          "text": "Give high-risk work the highest scheduling priority and acknowledge it once the scheduler has it in memory."
         }
       ]
     },
@@ -565,22 +565,22 @@
         {
           "kind": "wrong_option",
           "targetId": "latest_recompute",
-          "text": "A period URL identifies the subject period but not the approved snapshot; recomputation can return different bytes after the correction."
+          "text": "The rows are frozen but the rules are not, so a download after revision 18 takes effect can differ from the approved file."
         },
         {
           "kind": "wrong_option",
           "targetId": "period_only_key",
-          "text": "Overwriting by period erases the originally approved output and makes an old retry silently refer to new data."
+          "text": "The rules are frozen but the rows are not: the later correction changes the payroll rows, so the rebuilt file differs."
         },
         {
           "kind": "wrong_option",
           "targetId": "mutable_job_record",
-          "text": "Updating inputs changes the meaning of an accepted exportId, so a retry may no longer reproduce the result first approved."
+          "text": "After the window the retry is treated as a new request and recomputed from corrected data; the approved file needs its own lasting identity."
         },
         {
           "kind": "wrong_option",
           "targetId": "cache_latest_output",
-          "text": "A cache keyed only by period can serve either old or new bytes without identifying which source cutoff and rules produced them."
+          "text": "A checksum reveals that a regenerated file differs but cannot bring back the approved bytes."
         }
       ]
     },
@@ -594,19 +594,19 @@
         },
         {
           "optionId": "latest_recompute",
-          "text": "Use a stable URL such as /exports/2026-09 and regenerate its response from current payroll rows and rules on every GET."
+          "text": "Pin the source cutoff and render the file from it with the tax rules in force at download."
         },
         {
           "optionId": "period_only_key",
-          "text": "Use the payroll period as the only export identity, overwriting the artifact whenever corrections arrive for that period."
+          "text": "Pin rules revision 17 and render the file from the period's payroll rows at each download."
         },
         {
           "optionId": "mutable_job_record",
-          "text": "Keep one export job row whose input snapshot and rules revision are updated to the latest values whenever a retry starts."
+          "text": "Keep the client's idempotency key for 24 hours, and replay the stored response to retries."
         },
         {
           "optionId": "cache_latest_output",
-          "text": "Cache the latest export response by period and rely on cache expiry to eventually replace it with corrected payroll data."
+          "text": "Record a checksum of the published file, and verify each regenerated download against it."
         }
       ]
     },
@@ -629,27 +629,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "A multi-table aggregate is meaningful only when its inputs share a declared consistency boundary. One snapshot/cutoff plus a returned watermark makes both the calculation and its freshness auditable.",
-      "details": "Select a source snapshot or cutoff before reading accounts, invoices, and payments, then calculate every component against that same boundary. Include the period and as-of watermark in the output. If the storage system cannot provide a single snapshot, use a coordinated versioned cutoff and expose the weaker guarantee explicitly; per-table watermarks must not be presented as one coherent snapshot. Updates after the cutoff belong to a later report version.",
+      "details": "Select a source snapshot or cutoff before reading accounts, invoices, and payments, then calculate every component against that same boundary. Include the period and as-of watermark in the output. If the storage system cannot provide a single snapshot, use a coordinated versioned cutoff and expose the weaker guarantee explicitly; separately taken table reads must not be presented as one coherent snapshot. Updates after the cutoff belong to a later report version.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "independent_latest_reads",
-          "text": "Combining independently current reads can include an invoice without its corresponding payment or balance update and produce totals that never existed together."
+          "text": "Under READ COMMITTED each statement takes its own snapshot, so a commit between two queries appears in one total and not in the other."
         },
         {
           "kind": "wrong_option",
           "targetId": "report_start_wallclock",
-          "text": "A wall-clock label does not make separate reads share a database snapshot; records committed during the run can still produce a mixed view."
+          "text": "A row changed after the cutoff no longer matches the filter and drops out entirely; the filter cannot recover the value it had at the cutoff."
         },
         {
           "kind": "wrong_option",
           "targetId": "per_table_watermarks",
-          "text": "Different watermarks explicitly show different source cuts, so the aggregate cannot be interpreted as one consistent report snapshot."
+          "text": "A replica keeps applying commits while the queries run, so they can see different states; a position reported alongside them is not a snapshot boundary."
         },
         {
           "kind": "wrong_option",
           "targetId": "eventual_reconciliation",
-          "text": "A later correction may be useful, but the original report needs a stable cutoff and a new version if its contents change."
+          "text": "The views are refreshed by separate statements at different moments, so a payment committed in between appears in one view and not in another."
         }
       ]
     },
@@ -663,19 +663,19 @@
         },
         {
           "optionId": "independent_latest_reads",
-          "text": "Read each table at its latest available state and combine the results, even when each read observes a different commit time."
+          "text": "Run the aggregate queries in one READ COMMITTED transaction stamped with the cutoff."
         },
         {
           "optionId": "report_start_wallclock",
-          "text": "Label the report with its start time but run ordinary reads over a period while new writes continue to appear."
+          "text": "Filter each table by updatedAt up to the cutoff and aggregate the rows that match."
         },
         {
           "optionId": "per_table_watermarks",
-          "text": "Return a different watermark for each table and let consumers treat the combined totals as one period-end snapshot."
+          "text": "Query a read replica for each aggregate and report the replica’s replay position as the cutoff."
         },
         {
           "optionId": "eventual_reconciliation",
-          "text": "Publish the mixed-cutoff report as final, then expect a later background reconciliation to update totals without changing the report identity."
+          "text": "Refresh one materialized view per table at the cutoff and combine them in the report."
         }
       ]
     },
@@ -702,22 +702,22 @@
         {
           "kind": "wrong_option",
           "targetId": "shared_unbounded_pool",
-          "text": "An unbounded shared pool allows the 40,000-event burst to occupy connections needed to keep queries under 250 ms."
+          "text": "Per-producer limits do not cap the total, and with one shared pool the combined burst can still take the connections that queries need."
         },
         {
           "kind": "wrong_option",
           "targetId": "query_priority_only",
-          "text": "Priority applied after producers take every connection cannot protect the query path; capacity must be reserved at admission."
+          "text": "A queue absorbs the burst, but growing the drain with the backlog pushes that load into the database the queries use."
         },
         {
           "kind": "wrong_option",
           "targetId": "drop_silently",
-          "text": "Silent loss contradicts an explicit overload contract and gives producers no signal to slow down or retry safely."
+          "text": "Scaling reacts when queries are already slow and takes time to add capacity, while the unlimited burst keeps taking it."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_durable_buffer",
-          "text": "Durable buffering protects events from loss but a shared drain/query budget still lets ingestion consume interactive capacity."
+          "text": "Timeouts cancel work, analyst queries included, but reserve no capacity, so ingest can still occupy the database."
         }
       ]
     },
@@ -731,25 +731,25 @@
         },
         {
           "optionId": "shared_unbounded_pool",
-          "text": "Let producers and analyst queries share an unbounded connection pool and rely on database autoscaling to absorb bursts."
+          "text": "Rate-limit each telemetry producer, and serve ingest and analyst queries from one shared pool."
         },
         {
           "optionId": "query_priority_only",
-          "text": "Keep one shared pool and prioritize query statements after ingest producers have already acquired all connections."
+          "text": "Queue ingest events durably, and add drain workers on the database as the backlog grows."
         },
         {
           "optionId": "drop_silently",
-          "text": "Discard telemetry whenever the database is busy, while returning success to producers and tracking only aggregate event counts."
+          "text": "Scale the database up when query latency passes 200 ms, and admit incoming events meanwhile."
         },
         {
           "optionId": "unbounded_durable_buffer",
-          "text": "Persist every burst into an unlimited buffer but give buffer draining and interactive queries the same workers and database connections."
+          "text": "Set a 250 ms statement timeout on ingest and analyst work alike, cutting off slow statements."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B02",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A telemetry ingest burst reaches 40,000 events per second while analysts continue interactive queries against the same database. Query latency must stay under 250 ms; ingest may be backpressured with a visible overload signal. Which capacity contract isolates the two paths?",
+    "prompt": "A telemetry ingest burst reaches 40,000 events per second while analysts continue interactive queries against the same database. Query latency must stay under 250 ms; ingest may be backpressured with a visible overload signal. Which capacity contract keeps queries within that target?",
     "questionId": "besd-n02-b02-i027",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/model/microservice-boundaries",
@@ -766,27 +766,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "A slow external provider must have its own bounded concurrency and queue plus a deadline that fits the caller budget. Bulkhead isolation contains its saturation so healthy providers keep their capacity.",
-      "details": "Apply an outbound deadline shorter than the gateway’s 500 ms budget, reserve a finite number of in-flight calls for this provider, and bound any queue. When those limits are reached, fail or defer that provider’s request explicitly instead of borrowing every shared worker. A provider-specific circuit breaker can stop repeated calls during a known outage, but it should not trip healthy providers. Retrying is bounded and owned by one layer; it does not replace the deadline or concurrency cap.",
+      "details": "Apply an outbound deadline shorter than the gateway’s 500 ms budget, reserve a finite number of in-flight calls for this provider, and bound any queue. When those limits are reached, fail or defer that provider’s request explicitly instead of borrowing every shared worker. A provider-specific circuit breaker can stop repeated calls during a known outage. Extra attempts or extra instances do not replace the deadline or the concurrency cap.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "shared_worker_wait",
-          "text": "An 8-second wait exceeds the 500 ms budget and ties up shared workers needed by other providers."
+          "text": "A second request adds calls in flight to a provider that is already slow, and for notifications it can send the message twice."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_async_queue",
-          "text": "An unbounded queue converts blocked threads into unbounded pending work and does not contain provider-specific resource use."
+          "text": "The caller stops waiting, but the worker stays busy for the full 8 seconds, and a success reply hides that the send may still fail."
         },
         {
           "kind": "wrong_option",
           "targetId": "unlimited_retries",
-          "text": "Immediate unlimited retries multiply load on the slow dependency and can keep all shared workers occupied."
+          "text": "New instances fill with the same 8-second calls. Scaling adds room without limiting how much of it this provider can take."
         },
         {
           "kind": "wrong_option",
           "targetId": "global_circuit_breaker",
-          "text": "A global breaker couples healthy providers to one dependency’s failure and turns a local slowdown into a broader outage."
+          "text": "A single breaker ties the providers together: slowness at one of them stops calls to the healthy ones too."
         }
       ]
     },
@@ -800,19 +800,19 @@
         },
         {
           "optionId": "shared_worker_wait",
-          "text": "Allow each request to wait for the provider’s full 8-second response in the common gateway worker pool."
+          "text": "Hedge each slow call with a second request to the same provider after 200 ms, and use the first reply."
         },
         {
           "optionId": "unbounded_async_queue",
-          "text": "Move calls to an asynchronous queue but allow its pending and in-flight work to grow without per-provider bounds."
+          "text": "Answer the caller with success at 500 ms and let the gateway worker finish the provider call afterwards."
         },
         {
           "optionId": "unlimited_retries",
-          "text": "Retry provider timeouts immediately in the same shared pool until a notification succeeds."
+          "text": "Autoscale the gateway on worker utilization, so that new instances absorb the calls that run slowly."
         },
         {
           "optionId": "global_circuit_breaker",
-          "text": "Use one circuit breaker shared by every provider, so repeated slowness at this provider blocks calls to healthy providers too."
+          "text": "Use one circuit breaker for all outbound calls, which opens when the share of slow responses gets high."
         }
       ]
     },
@@ -835,27 +835,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The append ACK must mean the attributed event is durable and tamper-evident. Access stays restricted, and after seven years removal follows an authorized audited purge rather than a silent edit.",
-      "details": "Bind each record to the authenticated principal and a stable event identity, then persist it with integrity protection before returning success. Corrections are additional attributed events, not edits to the accepted record. Restrict read/write privileges. Preserve the record unchanged for seven years; after that, only the authorized audited purge process may remove it. A memory-buffer ACK does not prove durability, while indefinite retention and unrestricted deletion both violate the stated policy.",
+      "details": "Bind each record to the authenticated principal and a stable event identity, then persist it with integrity protection before returning success. Corrections are additional attributed events, not edits to the accepted record. Restrict read/write privileges. Preserve the record unchanged for seven years; after that, only the authorized audited purge process may remove it. Encryption at rest is not tamper evidence, neither is a hash that the same writer can replace, and a general application log is not a ledger.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "mutable_audit_row",
-          "text": "A mutable row can erase the history of prior actions, so the ledger cannot prove what was originally recorded."
+          "text": "A signature over a client-supplied actor shows that the record was not changed, not who acted; the actor has to come from the authenticated principal."
         },
         {
           "kind": "wrong_option",
           "targetId": "ack_before_commit",
-          "text": "A process failure before the background flush can lose an entry that the API already acknowledged."
+          "text": "Encryption at rest keeps outsiders from reading the stored bytes; someone with write access through the database can still change a record and leave no evidence."
         },
         {
           "kind": "wrong_option",
           "targetId": "unattributed_service_account",
-          "text": "A client note is not trustworthy provenance; the authenticated principal must be bound by the append authority."
+          "text": "Whoever can rewrite the row can also recompute the hash beside it; tamper evidence needs a key, chain or anchor held outside that reach."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_retention",
-          "text": "Immutability applies during the seven-year retention period; unrestricted access/deletion or retaining beyond the declared period without the audited purge violates the policy."
+          "text": "An application log is usually best-effort and open to filtering or editing by operators, so a success reply would not mean a tamper-evident record exists."
         }
       ]
     },
@@ -865,23 +865,23 @@
       "options": [
         {
           "optionId": "attributed_durable_append",
-          "text": "Persist an attributed, integrity-protected audit append before acknowledgment; permit purge only after seven years."
+          "text": "Persist an attributed, integrity-protected audit append before acknowledgment; permit only an authorized, audited purge after seven years."
         },
         {
           "optionId": "mutable_audit_row",
-          "text": "Store the latest audit action in a mutable row keyed by administrator and allow later updates to correct its text."
+          "text": "Persist a signed append that names the actor given in the request body; permit only an authorized, audited purge after seven years."
         },
         {
           "optionId": "ack_before_commit",
-          "text": "Acknowledge the append when a logger accepts it in memory, then flush records to durable storage in the background."
+          "text": "Persist an attributed audit append, encrypted at rest, before acknowledgment; permit only an authorized, audited purge after seven years."
         },
         {
           "optionId": "unattributed_service_account",
-          "text": "Write all actions under one shared service account and keep the original actor only in an optional client-supplied note."
+          "text": "Store each attributed append beside a hash of its content in one row; permit only an authorized, audited purge after seven years."
         },
         {
           "optionId": "unbounded_retention",
-          "text": "Keep every immutable record forever and allow unrestricted administrators to read or delete any entry without a retention or purge audit."
+          "text": "Write each attributed action to the central application log, and set that log's retention to seven years."
         }
       ]
     },
@@ -909,22 +909,22 @@
         {
           "kind": "wrong_option",
           "targetId": "arrival_order",
-          "text": "Network arrival order can differ from carrier state order; revision 41 is older even though it arrived later."
+          "text": "A partition preserves the order in which events were appended. A delayed revision 41 appended after 42 is still delivered after it and overwrites newer state."
         },
         {
           "kind": "wrong_option",
           "targetId": "event_id_only",
-          "text": "A new event ID identifies a distinct event, but does not prove it is newer than the revision already stored."
+          "text": "Revision 41 carries a different event ID, so an ID check treats it as new and lets it replace revision 42."
         },
         {
           "kind": "wrong_option",
           "targetId": "timestamp_sort",
-          "text": "Receiver timestamps describe delivery time, not the carrier’s sequence of shipment changes."
+          "text": "The delayed handler reads the current row version, so its lock check passes. The lock detects concurrent writers, not that 41 is older than 42."
         },
         {
           "kind": "wrong_option",
           "targetId": "broker_order_only",
-          "text": "Broker ordering cannot establish source revision order across late retries or independent producers; the state owner must check the revision at commit."
+          "text": "Revision 42 was applied before 41 arrived, so sorting inside a later buffer window cannot stop 41 from overwriting it."
         }
       ]
     },
@@ -938,19 +938,19 @@
         },
         {
           "optionId": "arrival_order",
-          "text": "Apply every authenticated carrier update in arrival order, assuming the most recently received message represents the newest shipment state."
+          "text": "Partition updates by shipment ID and write each one as the consumer receives it."
         },
         {
           "optionId": "event_id_only",
-          "text": "Deduplicate repeated deliveries by event ID but accept any different event ID regardless of its shipment revision."
+          "text": "Record processed event IDs and apply each update whose ID has not been seen."
         },
         {
           "optionId": "timestamp_sort",
-          "text": "Use the receiver’s wall-clock arrival timestamp to order carrier state and overwrite the stored status with the latest arrival."
+          "text": "Use an optimistic lock on the row version read just before writing the update."
         },
         {
           "optionId": "broker_order_only",
-          "text": "Assume the message broker preserves ordering across all carrier producers and write each delivered update unconditionally."
+          "text": "Hold updates in a short reorder buffer and apply each batch sorted by revision."
         }
       ]
     },
@@ -973,27 +973,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The client intent must keep one stable identity across queue delivery and worker replacement. The processing record and side-effect owner use that same identity so an unknown result is reconciled before another billable call.",
-      "details": "Persist the intent key with a hash of its parameters and an accepted/pending/complete/failed state. Reusing the key with different parameters is a conflict. Pass that identity to the billable provider when it supports idempotency, and keep the effect owner’s durable record so a retry can query or reconcile the original result. Queue deduplication and worker leases reduce duplicate attempts, but only an identity carried to the side-effect boundary prevents a fresh job ID from becoming a second charge.",
+      "details": "Persist the intent key with a hash of its parameters and an accepted/pending/complete/failed state. Reusing the key with different parameters is a conflict. Pass that identity to the billable provider when it supports idempotency, and keep the effect owner’s durable record so a retry can query or reconcile the original result. Queue deduplication, locks and worker leases reduce duplicate attempts, but only an identity carried to the side-effect boundary prevents a fresh job ID from becoming a second charge.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "new_job_each_retry",
-          "text": "A new job ID turns recovery of the same client intent into a second operation, so the provider may bill for the extraction twice."
+          "text": "A retry runs in a new job process, so the key changes and the provider treats the second call as new, billable work."
         },
         {
           "kind": "wrong_option",
           "targetId": "queue_dedup_only",
-          "text": "Queue-level dedup does not protect the external billable effect when the provider receives a new identity on each retry."
+          "text": "A lock limits overlap, but after a crash it expires and the retry calls again, with nothing recording that the first call may have been billed."
         },
         {
           "kind": "wrong_option",
           "targetId": "record_after_charge",
-          "text": "If the process fails after charging but before recording the result, the retry sees no ledger entry and may charge again."
+          "text": "If the response is lost or the worker dies, no record exists, and the next attempt calls the provider and pays again."
         },
         {
           "kind": "wrong_option",
           "targetId": "assume_worker_once",
-          "text": "Worker restarts and lost responses are compatible with duplicate delivery; an exactly-once framework assumption does not bind the external side effect."
+          "text": "The comparison happens after the second call has already run and been billed."
         }
       ]
     },
@@ -1007,19 +1007,19 @@
         },
         {
           "optionId": "new_job_each_retry",
-          "text": "Assign a fresh job ID whenever the worker restarts and treat each job as a distinct extraction request."
+          "text": "Persist a provider key derived from the job process ID before the call, and send it with the call."
         },
         {
           "optionId": "queue_dedup_only",
-          "text": "Deduplicate messages in the queue but send a fresh provider request identity whenever delivery is repeated."
+          "text": "Take a lock on the document with an expiry, and make the provider call while holding that lock."
         },
         {
           "optionId": "record_after_charge",
-          "text": "Charge the extraction provider first and write the operation record only after a successful response is received."
+          "text": "Write the operation record when the provider responds, and look for that record before each call."
         },
         {
           "optionId": "assume_worker_once",
-          "text": "Assume the worker framework executes each accepted job exactly once and omit a durable side-effect ledger."
+          "text": "Store a hash of each extraction result, and discard a later result that matches a stored one."
         }
       ]
     },
@@ -1047,22 +1047,22 @@
         {
           "kind": "wrong_option",
           "targetId": "timeout_means_failed",
-          "text": "A timeout only means the response was not observed; the seat may already be allocated, so final failure can cause a duplicate retry."
+          "text": "An in-flight claim can commit after that check; seeing none yet does not prove failure, and reporting it as final invites a second allocation."
         },
         {
           "kind": "wrong_option",
           "targetId": "accepted_means_confirmed",
-          "text": "Accepted work is not a confirmed allocation; issuing a ticket before the authoritative seat claim can oversell the seat."
+          "text": "Durable queueing means the work will be attempted, not that a seat exists for this caller; a later cancellation does not undo a false confirmation."
         },
         {
           "kind": "wrong_option",
           "targetId": "status_reallocates",
-          "text": "Status polling may be repeated or cached; letting GET reallocate creates side effects and can reserve a different seat on each poll."
+          "text": "Replaying the first response freezes the ambiguous timeout: later checks cannot learn that the allocation has since succeeded or failed."
         },
         {
           "kind": "wrong_option",
           "targetId": "hide_unknown",
-          "text": "An unknown outcome must remain visible until reconciliation determines the result; collapsing it into a final state misleads retry behavior."
+          "text": "A lease is a temporary lock that can expire; holding it is not a committed allocation, so the caller could be told a seat is theirs and then lose it."
         }
       ]
     },
@@ -1076,19 +1076,19 @@
         },
         {
           "optionId": "timeout_means_failed",
-          "text": "Return failed whenever the caller deadline expires, even if the allocation authority may have committed the seat."
+          "text": "Check for a seat claim when the deadline expires and report failed if the authority shows none yet."
         },
         {
           "optionId": "accepted_means_confirmed",
-          "text": "Treat durable queue acceptance as a confirmed ticket allocation and issue the ticket before the seat claim completes."
+          "text": "Report confirmed once the intent is durably queued, and send a cancellation if the seat claim fails."
         },
         {
           "optionId": "status_reallocates",
-          "text": "Make GET status retry the allocation operation so each poll can attempt to claim a seat again."
+          "text": "Cache the first response under the request’s idempotency key and replay it on each later status check."
         },
         {
           "optionId": "hide_unknown",
-          "text": "Expose only success or failure and map any uncertain provider response to whichever final state is easiest for the client."
+          "text": "Lock the seat with a short lease for the intent and report confirmed while that lease is still held."
         }
       ]
     },

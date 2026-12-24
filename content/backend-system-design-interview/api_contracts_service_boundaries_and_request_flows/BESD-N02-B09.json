@@ -7,18 +7,18 @@
     "difficulty": "foundational",
     "feedback": {
       "type": "choice_single",
-      "reason": "The prompt gives independent GPU load and worker failure, which justify isolating compute. Durable job identity must remain under one recoverable owner so the split does not lose accepted work.",
+      "reason": "Independent GPU load and worker failure justify isolating compute. Durable job identity must remain under one recoverable owner so the split does not lose accepted work.",
       "details": "Keep one authoritative job record and operation ID. Scale GPU workers independently from interactive request handling, and let leases/recovery consume the durable journal after worker replacement. If the workloads shared failure and scaling needs, a split would add network complexity without benefit; here independent GPU pressure and worker lifecycle make isolation useful.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "split_without_journal",
-          "text": "The new boundary has no durable job owner, so accepted work can disappear when the API or worker is replaced."
+          "text": "When the API process restarts or is replaced during a release, the jobs it accepted disappear with it, although their status has to be durable."
         },
         {
           "kind": "wrong_option",
           "targetId": "shared_resource_pool",
-          "text": "Co-location alone does not meet the independent capacity and failure requirement."
+          "text": "GPU jobs would still share a service, its releases and its failures with metadata reads, which is interactive traffic that has to stay available."
         },
         {
           "kind": "wrong_option",
@@ -28,7 +28,7 @@
         {
           "kind": "wrong_option",
           "targetId": "separate_all_state",
-          "text": "Worker lifecycle is exactly the failure mode the durable job journal must survive."
+          "text": "Replacing a worker takes its disk and its journal with it, and status reads for those jobs fail while the worker is gone."
         }
       ]
     },
@@ -42,11 +42,11 @@
         },
         {
           "optionId": "split_without_journal",
-          "text": "Move orchestration into a separate worker service but leave accepted job state only in the interactive API process."
+          "text": "Move orchestration into a separate worker service and keep accepted job state in the memory of the interactive API process."
         },
         {
           "optionId": "shared_resource_pool",
-          "text": "Keep one service but route GPU work and interactive traffic through the same exhausted worker pool."
+          "text": "Put interactive metadata reads and GPU transcoding in one media service, and split playback into another."
         },
         {
           "optionId": "duplicate_job_authority",
@@ -54,7 +54,7 @@
         },
         {
           "optionId": "separate_all_state",
-          "text": "Move both the durable job journal and its ownership to ephemeral workers that restart after each task."
+          "text": "Let each GPU worker own the journal for its jobs on local disk, and have the API ask workers for status."
         }
       ]
     },
@@ -83,22 +83,22 @@
         {
           "kind": "wrong_option",
           "targetId": "split_flag_data",
-          "text": "The flag may roll back while persisted data remains unreadable to old clients."
+          "text": "Redeploying code does not change records already written in the new form, so old readers still meet data they cannot interpret."
         },
         {
           "kind": "wrong_option",
           "targetId": "flag_only_rollback",
-          "text": "Feature state and stored data are separate; the flag does not restore an incompatible schema."
+          "text": "Old readers are still running when the conversion happens, and turning the flag off afterwards leaves the records converted."
         },
         {
           "kind": "wrong_option",
           "targetId": "duplicate_rule_authority",
-          "text": "Different decisions and revisions can diverge, leaving no clear owner of the cohort state."
+          "text": "Rule changes can reach the two services at different moments, so they decide differently for one record, and no single owner holds the cohort state for rollback."
         },
         {
           "kind": "wrong_option",
           "targetId": "cohesion_without_compat",
-          "text": "A single boundary does not make an incompatible migration reversible."
+          "text": "Restoring a snapshot throws away changes and audit entries written since it was taken, and restoring live data may not finish in five minutes."
         }
       ]
     },
@@ -112,19 +112,19 @@
         },
         {
           "optionId": "split_flag_data",
-          "text": "Put flag evaluation in one service and schema mutation in another with no coordinated version or rollback contract."
+          "text": "Split them behind a versioned API and roll back by redeploying the persistence service’s prior release."
         },
         {
           "optionId": "flag_only_rollback",
-          "text": "Keep the split but assume setting the flag off automatically reverses the persistence change."
+          "text": "Keep one owner, convert records in place ahead of the flag, and let the flag choose which code reads them."
         },
         {
           "optionId": "duplicate_rule_authority",
-          "text": "Let both services independently evaluate the rollout rule and write audit records."
+          "text": "Split them, and evaluate the same rollout rule inside both services to save a network call."
         },
         {
           "optionId": "cohesion_without_compat",
-          "text": "Keep one service but perform an irreversible data rewrite before verifying old-reader compatibility."
+          "text": "Snapshot records before enabling the flag within one owner, and restore that snapshot on rollback."
         }
       ]
     },
@@ -148,27 +148,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The write invariant requires one transaction owner, while high-volume reads can be isolated if their freshness is explicit. Split the projection, not the conflict check from commit.",
-      "details": "The reservation owner atomically enforces no overlap. A separately scaled availability projection may lag up to 10 seconds, so the UI labels its results as candidates and the final write rechecks the invariant. If the prompt did not establish independent read load or tolerated staleness, the extra projection/service would add cost without evidence.",
+      "details": "The reservation owner atomically enforces no overlap. A separately scaled availability projection may lag up to 10 seconds, so the UI labels its results as candidates and the final write rechecks the invariant. Without independent read load or tolerated staleness, the extra projection or service would add cost for no benefit.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "split_check_commit",
-          "text": "The check and commit can race across service boundaries, allowing overlapping bookings."
+          "text": "The projection can be ten seconds behind, so two requests both pass validation and the database stores overlapping rows."
         },
         {
           "kind": "wrong_option",
           "targetId": "replicated_authority",
-          "text": "Independent authorities can both confirm the same resource range before reconciliation."
+          "text": "Two requests for one resource can land in different shards, each of which sees no conflict in its own records."
         },
         {
           "kind": "wrong_option",
           "targetId": "read_projection_confirms",
-          "text": "A 10-second-stale projection is advisory and cannot serialize competing writes."
+          "text": "A cache that confirms first and persists later becomes the real owner; a lost or divergent entry can leave a double or vanished booking."
         },
         {
           "kind": "wrong_option",
           "targetId": "one_service_all_reads",
-          "text": "This preserves ownership but ignores the stated read scaling need; a bounded-stale projection can scale independently."
+          "text": "Extra instances add service capacity, but availability reads still load the same primary, so the read path is not scaled."
         }
       ]
     },
@@ -178,23 +178,23 @@
       "options": [
         {
           "optionId": "booking_slot_owner",
-          "text": "Keep slot availability and overlap enforcement in the transactional booking owner."
+          "text": "Enforce overlap in the transactional booking owner; serve availability reads from a separate projection."
         },
         {
           "optionId": "split_check_commit",
-          "text": "Put availability checking in a read service and reservation commit in another service without a shared atomic claim."
+          "text": "Validate overlap in the booking service using the projection, then insert the accepted row into the owner database."
         },
         {
           "optionId": "replicated_authority",
-          "text": "Allow each booking service instance to maintain its own authoritative slot ledger and reconcile later."
+          "text": "Shard bookings by request ID across services, with each shard rejecting overlaps among its own records."
         },
         {
           "optionId": "read_projection_confirms",
-          "text": "Treat a fresh-enough read projection as the owner of slot reservation and confirm directly from it."
+          "text": "Confirm reservations in a write-behind cache that serves availability and saves bookings to the database later."
         },
         {
           "optionId": "one_service_all_reads",
-          "text": "Keep all high-volume availability reads on the transactional write database to avoid a staleness contract."
+          "text": "Add more booking service instances and let them serve reads and writes from the one primary database."
         }
       ]
     },
@@ -217,27 +217,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The index has independent scaling and rebuild needs, while its accepted lag means it is a derived projection. Separate it from source ownership and make replay/freshness observable.",
-      "details": "The source writer commits authoritative changes and places durable change data in a replayable stream/log. The index service can scale independently, rebuild from that history, and expose applied watermark/lag up to the 15-second target. Queries must not interpret index lag as source deletion. A projection boundary is appropriate because the source remains authoritative.",
+      "details": "The source writer commits authoritative changes and places durable change data in a replayable stream/log. The index service can scale independently, rebuild from that history, and expose applied watermark/lag up to the 15-second target. A projection boundary is appropriate because the source remains authoritative.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "index_becomes_source",
-          "text": "The projection is allowed to lag and rebuild, so it cannot replace the source of truth."
+          "text": "Polling by update time misses hard deletes and late commits, and it reads current rows, so a rebuild does not replay the source changes."
         },
         {
           "kind": "wrong_option",
           "targetId": "split_no_replay",
-          "text": "A service outage would permanently lose updates and prevent the index from catching up."
+          "text": "A failure between the commit and the index call loses that change silently, and there is no ordered history to replay when the index is rebuilt."
         },
         {
           "kind": "wrong_option",
           "targetId": "lag_means_deleted",
-          "text": "Temporary projection lag is not evidence of deletion."
+          "text": "Index upkeep still runs on the primary with each write, and each replica carries the whole database, so indexing does not scale apart from source writes."
         },
         {
           "kind": "wrong_option",
           "targetId": "share_capacity",
-          "text": "The split does not provide independent scaling if its bottleneck remains shared."
+          "text": "Acknowledged messages are gone, so a new or corrupted index has no past changes to replay."
         }
       ]
     },
@@ -247,23 +247,23 @@
       "options": [
         {
           "optionId": "search_projection_service",
-          "text": "Run indexing as a separate projection with its own write/query budgets and explicit lag."
+          "text": "Run indexing as a separate projection that reads a retained change log, with its own budgets and visible lag."
         },
         {
           "optionId": "index_becomes_source",
-          "text": "Move authoritative record writes to the search index and infer source state from indexed documents."
+          "text": "Poll source rows by update time from a separate indexer that tracks its own lag."
         },
         {
           "optionId": "split_no_replay",
-          "text": "Create a separate index service that receives best-effort updates with no durable change log or replay path."
+          "text": "Run a separate index service that the source writer calls directly right after each database commit."
         },
         {
           "optionId": "lag_means_deleted",
-          "text": "Treat records absent from the current index as deleted in the source service."
+          "text": "Build the search index inside the source database, and serve analysts from read replicas."
         },
         {
           "optionId": "share_capacity",
-          "text": "Separate source and index deployments but route both through the same exhausted indexing worker pool."
+          "text": "Feed a separate index service from a work queue that removes each change once it is acknowledged."
         }
       ]
     },
@@ -284,18 +284,18 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "The prompt establishes different CPU and latency profiles, so worker isolation is justified. Durable job ownership and budgets are still needed to make the boundary recoverable and bounded.",
+      "reason": "Different CPU and latency profiles justify isolating the workers. Durable job ownership and budgets are still needed to make the boundary recoverable and bounded.",
       "details": "Keep urgent ingress on a protected short path with reserved capacity. Persist batch plan jobs under one owner and execute them in a separate cost-limited worker pool. Share route data through an explicit versioned contract and ensure planner saturation cannot consume urgent resources. A separate process alone is insufficient if CPU or downstream capacity remains shared.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "split_shared_workers",
-          "text": "A process/service boundary does not isolate a shared saturated resource."
+          "text": "A synchronous call ties the 100 ms path to a saturated planner: urgent requests wait or time out even though the two are deployed apart."
         },
         {
           "kind": "wrong_option",
           "targetId": "move_urgent_to_batch",
-          "text": "The urgent 100 ms path becomes dependent on minutes-long computations."
+          "text": "Thread priority does not reserve CPU. Planning that runs for minutes can keep the host’s cores busy and push urgent requests past 100 ms."
         },
         {
           "kind": "wrong_option",
@@ -305,7 +305,7 @@
         {
           "kind": "wrong_option",
           "targetId": "planner_no_budget",
-          "text": "Independent scaling does not remove capacity limits; unbounded work can still exhaust planner resources and downstream dependencies."
+          "text": "Inside each shard, planning and dispatch still compete for the same capacity, so a regional planning burst delays that region’s urgent requests."
         }
       ]
     },
@@ -319,11 +319,11 @@
         },
         {
           "optionId": "split_shared_workers",
-          "text": "Deploy a separate planner service but let it consume the same CPU and worker pool as urgent dispatch."
+          "text": "Deploy the planner as its own service and have urgent dispatch call it synchronously for routes."
         },
         {
           "optionId": "move_urgent_to_batch",
-          "text": "Route urgent dispatch through the durable planner queue and wait behind batch work."
+          "text": "Keep one service and run urgent requests on a high-priority thread pool on the same hosts."
         },
         {
           "optionId": "duplicate_route_state",
@@ -331,7 +331,7 @@
         },
         {
           "optionId": "planner_no_budget",
-          "text": "Separate planner workers but accept unlimited expensive jobs into them."
+          "text": "Shard the service by region, giving each shard its own planning jobs and urgent dispatch ingress."
         }
       ]
     },
@@ -360,7 +360,7 @@
         {
           "kind": "wrong_option",
           "targetId": "split_intent_issuance",
-          "text": "Separate identities can cause duplicate provider charges when outcomes are ambiguous."
+          "text": "A timeout does not show that the first provider declined. Failing over starts a second charge in a service that cannot see or reconcile the first."
         },
         {
           "kind": "wrong_option",
@@ -370,12 +370,12 @@
         {
           "kind": "wrong_option",
           "targetId": "shared_unbounded_adapter",
-          "text": "The stated independent outage/rate needs are unresolved."
+          "text": "Two writers with separate timeout rules can overwrite each other’s state, so no single owner can say whether the intent is safe to charge again."
         },
         {
           "kind": "wrong_option",
           "targetId": "split_without_contract",
-          "text": "The boundary loses the information needed to retry and reconcile the original charge."
+          "text": "A derived copy lags and misses what the adapter never emitted, such as a call still hanging, so a new charge can start before reconciliation knows."
         }
       ]
     },
@@ -389,7 +389,7 @@
         },
         {
           "optionId": "split_intent_issuance",
-          "text": "Let both checkout and provider-adapter services create their own charge IDs for one customer intent."
+          "text": "Build a payment service per provider, each owning its intent records, with checkout failing over on timeout."
         },
         {
           "optionId": "adapter_owns_status_only",
@@ -397,11 +397,11 @@
         },
         {
           "optionId": "shared_unbounded_adapter",
-          "text": "Keep a shared provider adapter with no rate isolation so one provider outage blocks every payment path."
+          "text": "Share one intent table that payment and adapter services each update and reconcile on their own timeouts."
         },
         {
           "optionId": "split_without_contract",
-          "text": "Separate the adapter and payment service but pass no stable operation identity or reconciliation status between them."
+          "text": "Move reconciliation to a separate service that rebuilds intent state from events the adapter emits."
         }
       ]
     },
@@ -429,12 +429,12 @@
         {
           "kind": "wrong_option",
           "targetId": "async_lossy_handoff",
-          "text": "A message loss after the ACK makes the high-risk case disappear."
+          "text": "A crash between the commit and the publish leaves an accepted case that analysis never receives and nothing knows to resend."
         },
         {
           "kind": "wrong_option",
           "targetId": "analysis_owns_acceptance",
-          "text": "The caller was promised acceptance before an accountable owner persisted the case."
+          "text": "A worker that crashes after deleting the record loses the only proof of an accepted high-risk case and the work to analyze it."
         },
         {
           "kind": "wrong_option",
@@ -444,7 +444,7 @@
         {
           "kind": "wrong_option",
           "targetId": "one_shared_slow_pool",
-          "text": "The slow analysis workload can block the time-sensitive admission path."
+          "text": "Analysis jobs that are already running hold the workers for minutes, so a new case can still wait despite its priority."
         }
       ]
     },
@@ -454,15 +454,15 @@
       "options": [
         {
           "optionId": "fraud_admission_owner",
-          "text": "Own durable high-risk admission separately from scalable evidence analysis, with acknowledgment after persistence."
+          "text": "Give durable high-risk admission one owner, and let analysis workers consume cases by stable ID."
         },
         {
           "optionId": "async_lossy_handoff",
-          "text": "Return accepted from the gateway and send the case to analysis through a best-effort message."
+          "text": "Commit the case, acknowledge it, then publish it directly to the queue that feeds the analysis."
         },
         {
           "optionId": "analysis_owns_acceptance",
-          "text": "Let slow analysis workers decide whether the original admission succeeded after the caller has already received success."
+          "text": "Persist the case before acknowledging it, and let an analysis worker delete it from the store on pickup."
         },
         {
           "optionId": "duplicate_case_owners",
@@ -470,13 +470,13 @@
         },
         {
           "optionId": "one_shared_slow_pool",
-          "text": "Keep durable admission and slow analysis in one saturated worker pool, so analysis delays acceptance."
+          "text": "Keep admission and analysis in one worker pool, and give new cases priority over waiting analysis."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B09",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "High-risk fraud admission must be durable before the caller receives accepted. Slow evidence analysis can scale separately and may finish later. Which ownership boundary preserves accountability?",
+    "prompt": "A fraud service promises that a high-risk case is durable before the caller receives accepted. Evidence analysis takes minutes per case, and at peak times its backlog grows to an hour. Which ownership boundary keeps every accepted case accountable?",
     "questionId": "besd-n02-b09-i025",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/ddl-constraints.html",
@@ -499,22 +499,22 @@
         {
           "kind": "wrong_option",
           "targetId": "workers_latest_payroll",
-          "text": "The same identity can produce different bytes after a correction, breaking audit reproducibility."
+          "text": "A new record reads payroll data as it stands at retry time, so a correction between attempts yields a different file for the same period and revision."
         },
         {
           "kind": "wrong_option",
           "targetId": "split_without_snapshot",
-          "text": "The worker cannot reproduce the accepted export because its inputs are not pinned."
+          "text": "Once the entry expires, a retry has to render again from whatever data exists then, so the earlier bytes cannot be promised."
         },
         {
           "kind": "wrong_option",
           "targetId": "one_interactive_pool",
-          "text": "Heavy computation can starve interactive traffic despite having an async boundary."
+          "text": "A thread pool inside payroll still deploys and scales with payroll, so render capacity cannot grow on its own."
         },
         {
           "kind": "wrong_option",
           "targetId": "duplicate_export_authorities",
-          "text": "Multiple completion authorities can race and overwrite the canonical output."
+          "text": "Inputs are fixed too late: a rerun after a crash takes a new snapshot that may include corrections made since the request was accepted."
         }
       ]
     },
@@ -528,19 +528,19 @@
         },
         {
           "optionId": "workers_latest_payroll",
-          "text": "Let each worker reread current payroll data when a retry starts and overwrite the artifact for the same export ID."
+          "text": "Create a new export record in payroll for each retry and render it with the requested rules revision."
         },
         {
           "optionId": "split_without_snapshot",
-          "text": "Move rendering to a separate service but pass only a period, with no source cutoff or rules revision."
+          "text": "Give the rendering service export identity and have it cache finished files by request ID under a TTL."
         },
         {
           "optionId": "one_interactive_pool",
-          "text": "Run minute-long export rendering in the same request workers that serve payroll reads and writes."
+          "text": "Keep rendering inside payroll on a dedicated thread pool, with a durable job table and pinned inputs."
         },
         {
           "optionId": "duplicate_export_authorities",
-          "text": "Let the request service and renderer each decide export completion and publish whichever artifact finishes last."
+          "text": "Split rendering into its own service that snapshots payroll data and rules at the moment a worker takes the job."
         }
       ]
     },
@@ -569,7 +569,7 @@
         {
           "kind": "wrong_option",
           "targetId": "independent_service_cutoffs",
-          "text": "Different cutoffs can yield a total that never existed at one point in time."
+          "text": "Projections lag by different amounts, so a change committed before the cutoff can appear in one total and be missing from another."
         },
         {
           "kind": "wrong_option",
@@ -584,7 +584,7 @@
         {
           "kind": "wrong_option",
           "targetId": "all_reads_source_only",
-          "text": "This avoids projection lag but ignores the established read scaling/freshness contract."
+          "text": "Each projection is refreshed at its own moment, and a request timestamp does not make those different states one cutoff."
         }
       ]
     },
@@ -598,19 +598,19 @@
         },
         {
           "optionId": "independent_service_cutoffs",
-          "text": "Let each reporting service read its own latest table state and combine results under one report ID."
+          "text": "Build projections per aggregate and include the rows each one had applied by the cutoff time."
         },
         {
           "optionId": "latest_projection_no_version",
-          "text": "Scale projections separately but discard source version and watermark to simplify the API."
+          "text": "Scale projections separately and keep the API simple by returning the computed totals alone."
         },
         {
           "optionId": "duplicate_snapshot_owners",
-          "text": "Have every report service independently choose and label a cutoff without a shared snapshot identity."
+          "text": "Let each aggregate's read service choose the cutoff for its own part and label it in the report."
         },
         {
           "optionId": "all_reads_source_only",
-          "text": "Force every scalable read through one source database despite the stated projection tolerance and independent read load."
+          "text": "Refresh the projections every 10 seconds and stamp each report with the time of its request."
         }
       ]
     },
@@ -638,12 +638,12 @@
         {
           "kind": "wrong_option",
           "targetId": "split_shared_pool",
-          "text": "The service split does not isolate the actual shared bottleneck."
+          "text": "The bursts now reach the query database through the consumer, so analyst queries still compete with up to 50,000 writes per second."
         },
         {
           "kind": "wrong_option",
           "targetId": "drop_bridge",
-          "text": "An ingest outage can lose accepted measurements before the query projection receives them."
+          "text": "A received event may not be queryable yet, so the stamp makes results look fresher than they are and hides the real lag."
         },
         {
           "kind": "wrong_option",
@@ -653,7 +653,7 @@
         {
           "kind": "wrong_option",
           "targetId": "unbounded_durable_bridge",
-          "text": "Durability without a bound hides overload and misrepresents unprocessed data as available."
+          "text": "Queries then wait while a burst is processed, so the 250 ms target is missed exactly when the load is high."
         }
       ]
     },
@@ -667,11 +667,11 @@
         },
         {
           "optionId": "split_shared_pool",
-          "text": "Deploy ingest and query as separate services but connect both to the same saturated worker and connection pool."
+          "text": "Split ingestion from queries with a durable bridge, and load the query database as fast as events arrive."
         },
         {
           "optionId": "drop_bridge",
-          "text": "Separate the services but use best-effort event delivery with no durable buffer or replay."
+          "text": "Separate the two with a durable bridge, and stamp query results with the newest event received."
         },
         {
           "optionId": "query_source_ingest",
@@ -679,13 +679,13 @@
         },
         {
           "optionId": "unbounded_durable_bridge",
-          "text": "Use a durable queue with no capacity or age limit and report queries as current regardless of backlog."
+          "text": "Keep one service, put a durable queue in front of it, and give ingestion priority over queries."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B09",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Telemetry producers burst to 50,000 events per second, while analysts issue interactive queries with a 250 ms target. Each workload needs separate capacity; a durable bridge may delay ingestion up to two seconds. What boundary fits?",
+    "prompt": "Telemetry producers burst to 50,000 events per second while analysts issue interactive queries with a 250 ms target. Today one service does both, and bursts make queries slow. Accepted events must not be lost, and results may trail ingestion by up to two seconds as long as callers can tell. What boundary fits?",
     "questionId": "besd-n02-b09-i028",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/model/microservice-boundaries",
@@ -707,22 +707,22 @@
         {
           "kind": "wrong_option",
           "targetId": "provider_in_gateway",
-          "text": "A slow dependency can exhaust the gateway before its 500 ms budget is met."
+          "text": "The record survives, but a slow provider still holds gateway requests, sends that need more than 400 ms are cut off, and nothing retries the pending ones."
         },
         {
           "kind": "wrong_option",
           "targetId": "split_no_delivery_state",
-          "text": "A gateway restart loses accepted work despite the worker service still existing."
+          "text": "A separate service alone does not decouple: the gateway still waits on the slow provider, and no durable handoff protects the delivery while that call runs."
         },
         {
           "kind": "wrong_option",
           "targetId": "one_global_breaker",
-          "text": "Independent provider failures become a shared outage rather than an isolated dependency fault."
+          "text": "Redis Pub/Sub keeps nothing: a message published while a worker is restarting is lost and cannot be retried."
         },
         {
           "kind": "wrong_option",
           "targetId": "worker_unbounded",
-          "text": "A service boundary without concurrency/retry bounds can still exhaust provider and worker capacity."
+          "text": "A slow provider’s messages sit at the head and occupy the shared workers, so healthy providers wait behind them."
         }
       ]
     },
@@ -736,25 +736,25 @@
         },
         {
           "optionId": "provider_in_gateway",
-          "text": "Call every provider inline in the shared gateway worker and wait up to each provider’s full timeout."
+          "text": "Persist each delivery, call its provider inline under a 400 ms deadline, then record the result."
         },
         {
           "optionId": "split_no_delivery_state",
-          "text": "Move provider calls to a worker service but keep accepted delivery state only in gateway memory."
+          "text": "Move provider calls to a separate delivery service that the gateway calls over synchronous RPC."
         },
         {
           "optionId": "one_global_breaker",
-          "text": "Combine all providers behind one global circuit breaker and stop all notifications when any provider fails."
+          "text": "Publish each delivery to a Redis Pub/Sub channel per provider, consumed by separate delivery workers."
         },
         {
           "optionId": "worker_unbounded",
-          "text": "Use separate provider workers but allow unlimited in-flight calls and retries."
+          "text": "Persist deliveries to one shared queue that a single worker pool drains for all providers in order."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B09",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Notification providers fail independently and can be slow. The gateway must keep its 500 ms request budget, while accepted deliveries survive process restarts and remain queryable. What service boundary should be used?",
+    "prompt": "Notification providers fail independently and can take seconds to answer. The gateway must keep its 500 ms request budget, while accepted deliveries survive process restarts and remain queryable. What service boundary should be used?",
     "questionId": "besd-n02-b09-i029",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/model/microservice-boundaries",
@@ -776,12 +776,12 @@
         {
           "kind": "wrong_option",
           "targetId": "split_writer_untrusted",
-          "text": "The service boundary loses the provenance that must be bound to every record."
+          "text": "Audit history and its retention then sit under each writer’s control, so a service or its operator can alter or expire the records that describe its own actions."
         },
         {
           "kind": "wrong_option",
           "targetId": "mutable_shared_store",
-          "text": "Independent writers can alter accepted history and bypass retention/integrity policy."
+          "text": "Existence is not authentication. A caller can name any real user, and the record is then kept for years under the wrong actor."
         },
         {
           "kind": "wrong_option",
@@ -791,7 +791,7 @@
         {
           "kind": "wrong_option",
           "targetId": "retain_forever",
-          "text": "Immutability does not override the stated seven-year retention and access policy."
+          "text": "A write-once lock stops changes but says nothing about who may read; a shared role shows analysts records they may not be authorized to see."
         }
       ]
     },
@@ -805,11 +805,11 @@
         },
         {
           "optionId": "split_writer_untrusted",
-          "text": "Move audit appends to a separate service that accepts actorId from any caller and has no trusted principal context."
+          "text": "Authenticate at the API gateway, then let each business service append and expire audit rows in its own database."
         },
         {
           "optionId": "mutable_shared_store",
-          "text": "Let write and search services update or delete the same audit rows directly for convenience."
+          "text": "Run a dedicated append service that checks the actor ID in each request body exists in the user directory before writing."
         },
         {
           "optionId": "projection_is_ledger",
@@ -817,7 +817,7 @@
         },
         {
           "optionId": "retain_forever",
-          "text": "Make the ledger immutable by retaining every entry forever with unrestricted access."
+          "text": "Append to write-once storage under a seven-year lock, and give all analysts one shared read role on that store."
         }
       ]
     },
@@ -845,22 +845,22 @@
         {
           "kind": "wrong_option",
           "targetId": "projection_owns_sequence",
-          "text": "Different replicas can apply out-of-order events inconsistently and regress shipment state."
+          "text": "A partition preserves the order of appends, not of carrier revisions. A late revision 41 appended after 42 is delivered after it and rolls the state back."
         },
         {
           "kind": "wrong_option",
           "targetId": "best_effort_handoff",
-          "text": "An outage or retry loss prevents replay and may leave current state permanently stale."
+          "text": "A late revision 41 has its own event ID, so deduplication lets it through and the projection drops back from 42."
         },
         {
           "kind": "wrong_option",
           "targetId": "one_database_no_revision",
-          "text": "Co-location does not fix out-of-order updates; the revision guard remains necessary."
+          "text": "Sorting fixes order inside one batch. An older revision that arrives in a later batch still overwrites the newer state."
         },
         {
           "kind": "wrong_option",
           "targetId": "separate_authorities",
-          "text": "Two sources of truth can disagree about the latest state."
+          "text": "With two owners of the current record, one can store revision 42 while the other still writes a late 41, and nothing decides which of them the customer should see."
         }
       ]
     },
@@ -874,15 +874,15 @@
         },
         {
           "optionId": "projection_owns_sequence",
-          "text": "Let each projection replica decide which event is newest using local arrival time and overwrite the shared state."
+          "text": "Partition the event log by shipment ID and let the projection apply updates in the order the partition delivers them."
         },
         {
           "optionId": "best_effort_handoff",
-          "text": "Send carrier events to the projection by best-effort message and discard them after first delivery attempt."
+          "text": "Separate ingestion from reads, deduplicate by event ID, and apply each unseen event to the projection."
         },
         {
           "optionId": "one_database_no_revision",
-          "text": "Keep ingestion and projection together but overwrite current state on every delivered event."
+          "text": "Buffer updates in ingestion, sort each batch by revision, and write the batch to the projection in order."
         },
         {
           "optionId": "separate_authorities",
@@ -914,22 +914,22 @@
         {
           "kind": "wrong_option",
           "targetId": "two_identity_services",
-          "text": "Different identities make one intent appear as two billable operations."
+          "text": "Each retried job raises the attempt number and produces a new key, so the provider treats it as a new request and bills again."
         },
         {
           "kind": "wrong_option",
           "targetId": "worker_memory_only",
-          "text": "Worker replacement can lose accepted intent or repeat a charge without a reconciliation record."
+          "text": "A deduplication window covers repeat sends for a limited time (five minutes in SQS FIFO). A later client retry, or a redelivery after the call was made, reaches the provider again."
         },
         {
           "kind": "wrong_option",
           "targetId": "provider_adapter_authority",
-          "text": "The adapter cannot reliably reconcile a response lost before it learns which intent to query."
+          "text": "The ID does not exist when the client first asks, so a retry after a lost response cannot be tied to it and the adapter mints another."
         },
         {
           "kind": "wrong_option",
           "targetId": "same_service_shared_capacity",
-          "text": "Long extraction work can exhaust interactive capacity, despite an independent worker scaling need."
+          "text": "While the first job is still running there is no finished result, so the client’s retry enqueues a second job and a second charge."
         }
       ]
     },
@@ -943,19 +943,19 @@
         },
         {
           "optionId": "two_identity_services",
-          "text": "Let the API and worker service each generate a new provider charge ID when they retry the same client request."
+          "text": "Pass a stable operation ID to the workers and have them derive each provider key from that ID plus the job’s attempt number."
         },
         {
           "optionId": "worker_memory_only",
-          "text": "Move processing to independent workers but keep no durable accepted job or side-effect record."
+          "text": "Scale workers behind a FIFO queue and rely on its deduplication window to make each provider call happen once."
         },
         {
           "optionId": "provider_adapter_authority",
-          "text": "Let the provider adapter decide whether the client intent exists, without a stable operation ID from the API."
+          "text": "Let the provider adapter mint an operation ID when it first calls the provider, then look charges up by it."
         },
         {
           "optionId": "same_service_shared_capacity",
-          "text": "Keep billable processing in the interactive API pool so no explicit job handoff is needed."
+          "text": "Have the API look for a finished result by document hash and enqueue a new worker job when it finds no result."
         }
       ]
     },
@@ -989,17 +989,17 @@
         {
           "kind": "wrong_option",
           "targetId": "split_check_and_commit",
-          "text": "The cross-service gap allows concurrent requests to both pass the check."
+          "text": "Another buyer can claim the seat between the availability answer and presentation's write, so two reservations can hold one seat."
         },
         {
           "kind": "wrong_option",
           "targetId": "acceptance_as_confirmed",
-          "text": "A status projection cannot claim the seat before the inventory owner commits it."
+          "text": "A queued request has claimed nothing yet and can still lose to another buyer, so the reported status may be untrue."
         },
         {
           "kind": "wrong_option",
           "targetId": "status_retries_allocation",
-          "text": "A read-only status request would create repeated allocations and duplicate side effects."
+          "text": "A hold can expire and go to another buyer while presentation is confirming it, so the final decision has to stay with inventory."
         }
       ]
     },
@@ -1017,15 +1017,15 @@
         },
         {
           "optionId": "split_check_and_commit",
-          "text": "Put seat availability in one service and final reservation in another with no atomic claim protocol."
+          "text": "Have presentation ask inventory whether a seat is free, then record the reservation with the status it shows."
         },
         {
           "optionId": "acceptance_as_confirmed",
-          "text": "Treat a pending status view as proof the seat has been reserved and issue a ticket immediately."
+          "text": "Let presentation report a seat as reserved once inventory has accepted the claim request onto its queue."
         },
         {
           "optionId": "status_retries_allocation",
-          "text": "Have every status refresh call the allocator again when state is pending."
+          "text": "Have inventory place expiring seat holds, and let presentation decide which holds become confirmed."
         }
       ]
     },
@@ -1054,22 +1054,22 @@
         {
           "kind": "wrong_option",
           "targetId": "index_bypasses_auth",
-          "text": "The index has already disclosed unauthorized records before client filtering."
+          "text": "Permissions copied at sign-in stay unchanged for the whole session, so a revoked or transferred case keeps appearing long after the 10-second index lag."
         },
         {
           "kind": "wrong_option",
           "targetId": "projection_authoritative_acl",
-          "text": "A stale projection cannot safely replace the source owner’s current authorization decision."
+          "text": "Titles and snippets are case content, so an agent without access has already read them before the check runs."
         },
         {
           "kind": "wrong_option",
           "targetId": "split_no_watermark",
-          "text": "The caller cannot know whether a missing case is absent or delayed in the projection."
+          "text": "Tenant separation stops cross-tenant hits but says nothing about which of that tenant’s cases this agent may see."
         },
         {
           "kind": "wrong_option",
           "targetId": "shared_query_source",
-          "text": "This preserves authorization but does not address the separate query scaling need; a scoped projection can do so safely."
+          "text": "Access depends on which agent is asking. Filtering by the indexer's account decides what enters the index, not what each agent may see."
         }
       ]
     },
@@ -1083,25 +1083,25 @@
         },
         {
           "optionId": "index_bypasses_auth",
-          "text": "Let the search service query all tenants and rely on the UI to hide records outside the current tenant."
+          "text": "Load each agent's case permissions into the search service at sign-in and filter index hits against them."
         },
         {
           "optionId": "projection_authoritative_acl",
-          "text": "Move access ownership into a lagging index that may not yet reflect a case transfer or revocation."
+          "text": "Serve titles and snippets from the scoped index, and check case access when an agent opens a result."
         },
         {
           "optionId": "split_no_watermark",
-          "text": "Scale the index separately but return results without an applied watermark or stale state."
+          "text": "Give each tenant its own search index and let membership in that tenant authorize the returned cases."
         },
         {
           "optionId": "shared_query_source",
-          "text": "Route all search traffic to the source owner and ignore the stated independent search load."
+          "text": "Apply the access rules while indexing, leaving out cases that the indexer's service account may not read."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B09",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Support search is tenant-scoped. The source case owner enforces access, while the search index may scale independently and lag by 10 seconds. How should service boundaries protect privacy and freshness?",
+    "prompt": "Support search is tenant-scoped. An agent's access to a case can be revoked at any time, and the search index lags by 10 seconds. How should service boundaries protect privacy and freshness?",
     "questionId": "besd-n02-b09-i034",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/model/microservice-boundaries"
@@ -1127,17 +1127,17 @@
         {
           "kind": "wrong_option",
           "targetId": "stale_as_missing",
-          "text": "Projection lag is not proof that the source asset does not exist."
+          "text": "The two writes can fail independently, so the projection can silently diverge while callers treat it as current."
         },
         {
           "kind": "wrong_option",
           "targetId": "split_no_result_contract",
-          "text": "Callers cannot distinguish source absence from projection or dependency failure."
+          "text": "The first answer may come from the lagging side, and a common shape hides whether it means stale, missing or failed."
         },
         {
           "kind": "wrong_option",
           "targetId": "copy_all_to_one",
-          "text": "This ignores the established read load; projections can help if their freshness and result semantics are explicit."
+          "text": "A change event that has not arrived makes an existing asset look missing, because the search service cannot know what it has not received."
         }
       ]
     },
@@ -1155,15 +1155,15 @@
         },
         {
           "optionId": "stale_as_missing",
-          "text": "Return confirmed missing whenever a separate projection has no current entry."
+          "text": "Dual-write each change to the source and the projection, and treat the projection as current for reads."
         },
         {
           "optionId": "split_no_result_contract",
-          "text": "Create separate source and cache services but let each return its own undocumented 404/503 behavior."
+          "text": "Put a gateway over source and projection that returns whichever answers first in one common response shape."
         },
         {
           "optionId": "copy_all_to_one",
-          "text": "Force every read through the source database despite independent cache/search scaling needs."
+          "text": "Give the search service ownership of metadata lookups, including existence, fed by source change events."
         }
       ]
     },
@@ -1190,17 +1190,17 @@
         {
           "kind": "wrong_option",
           "targetId": "gateway_only_dedup",
-          "text": "The gateway cannot know the physical effect completed when its response was lost; replay protection must reach the actuation boundary."
+          "text": "A device that acted and lost its reply looks the same as one that never received the command, so redelivery repeats the action."
         },
         {
           "kind": "wrong_option",
           "targetId": "transport_is_execution",
-          "text": "Delivery acknowledgment proves transport progress, not actuator state."
+          "text": "Expiry limits how long redelivery runs, but a redelivery inside that window still repeats an action the device has performed."
         },
         {
           "kind": "wrong_option",
           "targetId": "device_new_identity",
-          "text": "A replay becomes a new action and can repeat the unsafe physical effect."
+          "text": "Protocol-level exactly-once covers the message handshake within a session; it does not record whether the actuator moved before a crash or a new session."
         },
         {
           "kind": "wrong_option",
@@ -1219,15 +1219,15 @@
         },
         {
           "optionId": "gateway_only_dedup",
-          "text": "Deduplicate only at the gateway and assume a device that acted before a lost response will not act again."
+          "text": "Record executed command IDs at the gateway when the device replies, and redeliver commands that have no reply."
         },
         {
           "optionId": "transport_is_execution",
-          "text": "Treat successful message delivery as proof the device performed the physical action."
+          "text": "Give each command a short expiry at the gateway, and redeliver it to the device until that time passes."
         },
         {
           "optionId": "device_new_identity",
-          "text": "Generate a new command identity on every reconnect so each delivery attempt is independently accepted."
+          "text": "Use MQTT QoS 2 between gateway and device, and let the device actuate each message the session hands it."
         },
         {
           "optionId": "two_effect_owners",

@@ -8,27 +8,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "Old v1 clients coexist with the new index, so preserve their observable contract while introducing the cursor version. Retire offset only after measured adoption and a defined support boundary.",
-      "details": "Keep v1 behavior stable for existing readers, and add an explicit v2 cursor contract with query binding and index watermark. Run both during the migration window, observe client usage and correctness, and document the retirement condition. A server-side version adapter may be used, but returning only cursor fields to v1 readers breaks them. Compatibility should be evidence-based, not permanent by default.",
+      "details": "Keep v1 behavior stable for existing readers, and add an explicit v2 cursor contract with query binding and index watermark. Run both during the migration window, observe client usage and correctness, and document the retirement condition. A server-side version adapter may be used, but it has to preserve what offset means and serve current data. Retire offsets on measured adoption and a stated support boundary rather than on a traffic majority.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "replace_v1_now",
-          "text": "Old clients still send offset requests and cannot continue pagination after the one-sided cutover."
+          "text": "Old clients send absolute offsets and hold no cursor; redefining what offset=100 means returns different results for a request that still looks valid."
         },
         {
           "kind": "wrong_option",
           "targetId": "cursor_field_v1",
-          "text": "Adding a response field does not preserve the old request/response behavior if offset stops working."
+          "text": "The request shape survives, but old clients would see a month of frozen data: new and changed documents never reach them."
         },
         {
           "kind": "wrong_option",
           "targetId": "two_endpoints_forever",
-          "text": "This avoids an immediate break but leaves permanent ambiguous support and operational cost."
+          "text": "Old apps are the ones likely to send no recognized version, so they would be switched to a contract they cannot read."
         },
         {
           "kind": "wrong_option",
           "targetId": "watermark_optional_guess",
-          "text": "A cursor bound to no index view may continue against different membership/order and hide lag."
+          "text": "A traffic majority still leaves active old clients that use offsets; removing support breaks them before the support window ends."
         }
       ]
     },
@@ -42,19 +42,19 @@
         },
         {
           "optionId": "replace_v1_now",
-          "text": "Deploy cursor-only responses immediately and require every client to upgrade in the same release."
+          "text": "Add cursor and watermark fields to v1 and treat its offset as relative to the latest cursor issued."
         },
         {
           "optionId": "cursor_field_v1",
-          "text": "Add a cursor field to the v1 response and assume old clients will ignore it while the server stops honoring offset."
+          "text": "Serve v1 offsets from a copy of the old index frozen at cutover, and launch v2 cursors on the new index."
         },
         {
           "optionId": "two_endpoints_forever",
-          "text": "Keep both contracts indefinitely without tracking adoption or defining a retirement date."
+          "text": "Choose offset or cursor behavior by app version header and default unrecognized clients to cursors."
         },
         {
           "optionId": "watermark_optional_guess",
-          "text": "Return a cursor without its index version/watermark and assume clients can continue across index rebuilds."
+          "text": "Add an optional cursor to v1 and remove offset support once most search traffic sends that cursor."
         }
       ]
     },
@@ -76,28 +76,28 @@
     "difficulty": "foundational",
     "feedback": {
       "type": "choice_single",
-      "reason": "Both reader behaviors are explicit: old clients ignore unknown optional fields and new clients tolerate absence. An additive optional field with a documented default preserves both directions of coexistence.",
+      "reason": "Old readers ignore unknown optional fields, and new readers can be built to fill a documented default when the field is absent. An additive optional field therefore works in both directions while versions coexist.",
       "details": "Define what missing confidence means, deploy readers that accept the field when present and absent, then allow writers to populate it. Leave duration’s existing meaning untouched. Validate old-reader behavior with the actual v1 contract. Additive syntax alone is not enough when readers reject unknown fields or new readers assume the field always exists.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "required_enum_now",
-          "text": "Old clients may reject an unknown required field, so the rollout depends on a coordinated upgrade that is unavailable."
+          "text": "Old readers look for duration at its original place. Moving it removes a field they depend on, however tidy the new shape is."
         },
         {
           "kind": "wrong_option",
           "targetId": "same_name_new_meaning",
-          "text": "Old readers still interpret duration as time, so changing its meaning corrupts their result."
+          "text": "Servers of the old version run side by side and omit the field, so readers that require it reject their responses."
         },
         {
           "kind": "wrong_option",
           "targetId": "reader_assumes_present",
-          "text": "Old payloads omit the value during coexistence, so the new reader fails its own compatibility window."
+          "text": "A zero placeholder reads as a real judgement of no confidence, so clients cannot tell an unknown value from a very poor estimate."
         },
         {
           "kind": "wrong_option",
           "targetId": "permanent_duplicate_fields",
-          "text": "Indefinite duplicate fields create conflicting sources of truth instead of a staged optional migration."
+          "text": "Old readers that have not moved after one release lose duration, and nothing coordinates when they do."
         }
       ]
     },
@@ -111,25 +111,25 @@
         },
         {
           "optionId": "required_enum_now",
-          "text": "Make etaConfidence required and deploy writers that always send it before old readers are upgraded."
+          "text": "Move duration and the new etaConfidence into an estimate object, keeping routeId where it is."
         },
         {
           "optionId": "same_name_new_meaning",
-          "text": "Reuse duration as the confidence value and document the changed interpretation for new clients."
+          "text": "Make etaConfidence required in the v1 response, and let all servers fill it in at once."
         },
         {
           "optionId": "reader_assumes_present",
-          "text": "Deploy new readers that require etaConfidence before any writer sends the optional field."
+          "text": "Add etaConfidence and send 0 until a real value exists, so that the field is present in each response."
         },
         {
           "optionId": "permanent_duplicate_fields",
-          "text": "Add etaConfidenceV2 and keep multiple confidence fields forever without deciding which is authoritative."
+          "text": "Rename duration to etaDuration beside etaConfidence, and send both names for one release."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B06",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Route planning response v1 contains routeId and duration. V2 adds optional etaConfidence; old readers ignore unknown optional fields and new readers default the field when absent. No coordinated deployment is possible. What migration is safest?",
+    "prompt": "Route planning response v1 contains routeId and duration. V2 must also tell clients how confident the estimate is. Old readers ignore unknown optional fields. Old and new versions will run side by side, and no coordinated deployment is possible. What migration is safest?",
     "questionId": "besd-n02-b06-i018",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/design/api-design",
@@ -151,22 +151,22 @@
         {
           "kind": "wrong_option",
           "targetId": "enum_in_boolean",
-          "text": "Encoding unknown as false triggers the legacy reader’s retry path; it may create another charge for the unresolved paymentIntentId."
+          "text": "A v1 reader acts on the boolean, not on the meaning of 202: it sees false, treats the charge as finally failed and submits another one."
         },
         {
           "kind": "wrong_option",
           "targetId": "new_enum_unannounced",
-          "text": "Unversioned values do not solve v1’s false-as-final behavior; retain the v1 status-location path and expose new states through the staged v2 contract."
+          "text": "v1 readers expect a boolean; a string may fail to parse or be read as false, and either path can end in a second charge."
         },
         {
           "kind": "wrong_option",
           "targetId": "timeout_as_false",
-          "text": "A timeout is ambiguous, not proof of no charge; false would collapse unknown into failure."
+          "text": "A new provider key makes each retry a separate charge at the provider, so the customer can be charged more than once although v1 sees one intent."
         },
         {
           "kind": "wrong_option",
           "targetId": "keep_boolean_forever",
-          "text": "A client-side cache cannot establish provider state and leaves the server contract unable to express uncertainty."
+          "text": "A queued void has not happened and can fail, while v1 treats false as final and charges again; the original charge may still stand."
         }
       ]
     },
@@ -180,19 +180,19 @@
         },
         {
           "optionId": "enum_in_boolean",
-          "text": "Encode PENDING and UNKNOWN as false in v1 and let the client decide whether to retry."
+          "text": "Return HTTP 202 with status=false and a status Location, keeping the same paymentIntentId until reconciliation has completed."
         },
         {
           "optionId": "new_enum_unannounced",
-          "text": "Add new enum values to the existing v1 response and assume every old client tolerates unknown values."
+          "text": "Add PENDING and UNKNOWN as string values of the v1 status field, and send the status Location in a header."
         },
         {
           "optionId": "timeout_as_false",
-          "text": "Set status=false whenever the provider response times out, even if authorization may have completed."
+          "text": "Retry the provider on timeout with a new provider idempotency key per attempt until a boolean result arrives."
         },
         {
           "optionId": "keep_boolean_forever",
-          "text": "Keep only the boolean forever and handle pending outcomes in an unrelated client cache."
+          "text": "Queue a void for the timed-out charge and report status=false to v1 as soon as that void message is accepted."
         }
       ]
     },
@@ -220,22 +220,22 @@
         {
           "kind": "wrong_option",
           "targetId": "missing_means_low",
-          "text": "A v1 producer may be sending a high-risk case; the default silently violates its required handling."
+          "text": "A majority is not coverage: the v1 producers that remain would have their cases, possibly high-risk ones, rejected by the new consumers."
         },
         {
           "kind": "wrong_option",
           "targetId": "require_v2_immediately",
-          "text": "Legacy producers remain active, so an immediate hard cutover loses cases during coexistence."
+          "text": "A high-risk legacy case would be processed as normal the moment it arrives; a later log review is too late to protect it."
         },
         {
           "kind": "wrong_option",
           "targetId": "guess_from_payload",
-          "text": "Heuristic parsing can misclassify a high-risk case and gives no consistent migration contract."
+          "text": "Workers reach the legacy queue in idle periods, which in effect treats v1 high-risk cases as the lowest priority."
         },
         {
           "kind": "wrong_option",
           "targetId": "ignore_priority_field",
-          "text": "Compatibility parsing alone does not preserve the priority behavior the new field was introduced to express."
+          "text": "Producers still on v1 would have their cases refused at publish, so high-risk cases do not reach the queue during the transition."
         }
       ]
     },
@@ -249,19 +249,19 @@
         },
         {
           "optionId": "missing_means_low",
-          "text": "Default an absent priority to low so legacy messages enter the ordinary queue without delaying."
+          "text": "Upgrade producers to v2 first, then release consumers that require priority once v2 messages are the majority."
         },
         {
           "optionId": "require_v2_immediately",
-          "text": "Reject every v1 envelope as soon as the new consumer launches, without a producer transition window."
+          "text": "Give priority a schema default of normal, log each substitution, and review those logs after the rollout ends."
         },
         {
           "optionId": "guess_from_payload",
-          "text": "Infer priority from arbitrary payload text with no stable schema or audited mapping."
+          "text": "Send v1 envelopes to a separate legacy queue that workers drain when the new priority queue has no cases."
         },
         {
           "optionId": "ignore_priority_field",
-          "text": "Accept both schemas but route all cases through one FIFO queue regardless of the new field."
+          "text": "Make priority required in the shared envelope schema and have the broker reject publishes that omit the new field."
         }
       ]
     },
@@ -288,22 +288,22 @@
         {
           "kind": "wrong_option",
           "targetId": "reinterpret_old_bytes",
-          "text": "Old readers would misread units, and the archived v1 artifact would no longer preserve its original meaning."
+          "text": "A units field does not restore the original row grouping, and v1 readers that receive v2 output under an old ID would misread the export."
         },
         {
           "kind": "wrong_option",
           "targetId": "recompute_on_retry",
-          "text": "A retry would return different bytes under the same historical identity."
+          "text": "Regeneration applies the current serializer and grouping, so the same historical ID no longer returns what the user originally received."
         },
         {
           "kind": "wrong_option",
           "targetId": "silent_dual_format",
-          "text": "The same request identity would have ambiguous schema and amount units."
+          "text": "The same export ID would then stand for two row shapes and amount units, so an auditor cannot tell which one was originally delivered."
         },
         {
           "kind": "wrong_option",
           "targetId": "migrate_without_lineage",
-          "text": "Without provenance, auditors cannot reproduce or interpret the original v1 output."
+          "text": "A log of the conversion is not the artifact that was delivered: the original grouping and bytes are gone once v1 files are overwritten."
         }
       ]
     },
@@ -317,19 +317,19 @@
         },
         {
           "optionId": "reinterpret_old_bytes",
-          "text": "Change the meaning of amount in place and let existing v1 readers interpret the new integer as dollars."
+          "text": "Keep one export contract, add a units field to it, and resolve v1 export IDs to v2 output."
         },
         {
           "optionId": "recompute_on_retry",
-          "text": "Recalculate any old export ID using the current v2 grouping and amount representation."
+          "text": "Regenerate old export IDs on request from stored source data with the current v2 serializer."
         },
         {
           "optionId": "silent_dual_format",
-          "text": "Return either v1 or v2 rows from the same endpoint based on whichever backend is available."
+          "text": "Serve each export ID in the v1 or v2 shape according to the API version the caller sends."
         },
         {
           "optionId": "migrate_without_lineage",
-          "text": "Rewrite historical exports to v2 and discard the original rules/snapshot metadata."
+          "text": "Convert stored v1 exports to v2 in place and keep a conversion log for the audit trail."
         }
       ]
     },
@@ -367,12 +367,12 @@
         {
           "kind": "wrong_option",
           "targetId": "currency_guess",
-          "text": "Currency is part of the value’s meaning and cannot be safely inferred from presentation settings."
+          "text": "Currency is part of the value's meaning. The default can change or differ from the amount's currency, and readers would then misread stored totals."
         },
         {
           "kind": "wrong_option",
           "targetId": "duplicate_indefinite",
-          "text": "Readers can disagree about which value to trust, leaving a permanent contract ambiguity."
+          "text": "Each reader would round and choose a currency on its own, so V2 would still lack an integer amount with an explicit currency."
         }
       ]
     },
@@ -394,11 +394,11 @@
         },
         {
           "optionId": "currency_guess",
-          "text": "Send the integer total but infer currency from locale or a client preference."
+          "text": "Add integer minor units in a new field and document that they use the account's default currency."
         },
         {
           "optionId": "duplicate_indefinite",
-          "text": "Return both decimal and minor-unit fields indefinitely without specifying which is canonical."
+          "text": "Keep the decimal field and publish a rounding rule, so that new readers derive minor units themselves."
         }
       ]
     },
@@ -419,28 +419,28 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "Optional metadata is compatible only if absence and unknown-field behavior are defined at both reader generations. Test the old/new directions and avoid inventing values for historical events.",
-      "details": "Specify the semantics when deviceMetadata is absent, then test v1 producer→new consumer and v2 producer→old consumer with real serializers. Add the field without changing existing event meaning. Backfill only when the source contains authoritative metadata; otherwise retain absence. A staged producer rollout can begin after readers tolerate both forms.",
+      "reason": "Optional metadata is compatible only if absence and unknown-field behavior are defined at both reader generations. Test both old/new directions rather than assuming either one.",
+      "details": "Specify the semantics when deviceMetadata is absent, then test v1 producer→new consumer and v2 producer→old consumer with real serializers. Add the field without changing existing event meaning. Validating samples against the newest schema is not a substitute for running the old reader. A staged producer rollout can begin after readers tolerate both forms.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "new_reader_requires_field",
-          "text": "Old producers remain active, so the new consumer would reject valid messages during coexistence."
+          "text": "This exercises new consumers alone. Old consumers receive v2 events during rollout, and a reader that rejects unknown properties would fail there untested."
         },
         {
           "kind": "wrong_option",
           "targetId": "assume_unknown_ignored",
-          "text": "The assumption is unverified; old consumer behavior is a compatibility fact to test, not infer from additive syntax."
+          "text": "Old producers send no such key, and a nullable value is not the same as an absent property. Testing v2 reads also never shows whether v1 events are accepted."
         },
         {
           "kind": "wrong_option",
           "targetId": "fabricate_backfill",
-          "text": "Guessed backfill invents source facts and can corrupt analytics."
+          "text": "Both samples can satisfy the v2 schema while a real v1 consumer rejects the v2 event; that direction is not exercised."
         },
         {
           "kind": "wrong_option",
           "targetId": "make_field_required_now",
-          "text": "The rollout still includes v1 producers, so a required field breaks legitimate old writes."
+          "text": "Old producers keep publishing v1 to the old topic, so new consumers that move no longer receive those events, whatever the tests on the v2 topic show."
         }
       ]
     },
@@ -450,23 +450,23 @@
       "options": [
         {
           "optionId": "telemetry_optional_dual_compat",
-          "text": "Make deviceMetadata optional with defined absence semantics for old producers and consumers."
+          "text": "Make deviceMetadata optional, define its absence, and test v1 on new and v2 on old consumers."
         },
         {
           "optionId": "new_reader_requires_field",
-          "text": "Deploy new consumers that reject v1 events without deviceMetadata."
+          "text": "Keep deviceMetadata optional, and test v1 and v2 events against each new consumer build."
         },
         {
           "optionId": "assume_unknown_ignored",
-          "text": "Send the field to old consumers without checking whether their deserializers reject unknown properties."
+          "text": "Make deviceMetadata nullable, have producers send null if unknown, and test v2 reads."
         },
         {
           "optionId": "fabricate_backfill",
-          "text": "Populate missing historical metadata with a guessed device value so every old event appears complete."
+          "text": "Verify in CI that v1 and v2 samples validate against the v2 schema, with the field optional."
         },
         {
           "optionId": "make_field_required_now",
-          "text": "Make deviceMetadata required for all producers before old producers have a migration path."
+          "text": "Require deviceMetadata on a separate v2 topic, and test the new consumers on that topic."
         }
       ]
     },
@@ -487,28 +487,28 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "Mapping pending to false triggers old callers to create another delivery; mapping it to true falsely claims provider success. A stable delivery identity and a nonterminal resolution path avoid both errors.",
+      "reason": "Old callers treat false as final and resend, and a pending delivery cannot be reported as success. A stable delivery identity and a nonterminal resolution path avoid both errors.",
       "details": "Keep one deliveryId for the notification across retries. New readers can use RETRY_PENDING; old readers need a documented nonterminal response and status location so they can query the same delivery rather than resubmit it as new. Do not claim delivered before provider acceptance or convert an in-progress delivery to terminal failure. If an old request cannot be matched to a stable deliveryId, fail closed without creating another provider delivery; do not guess that the old request is new.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "pending_as_false",
-          "text": "Old clients interpret false as final failure and may create a second notification while the original is retrying."
+          "text": "Old clients read the boolean and do not know the new field, so they still treat false as final and create a second delivery."
         },
         {
           "kind": "wrong_option",
           "targetId": "new_status_unversioned",
-          "text": "The described readers do not have that behavior; unversioned expansion may trigger unsafe retry logic."
+          "text": "A provider retry can outlast the client or proxy timeout, leaving the old client to resend with no answer about the original delivery."
         },
         {
           "kind": "wrong_option",
           "targetId": "pending_as_true",
-          "text": "That falsely claims the provider delivered the notification before confirmation."
+          "text": "The resends arrive while the original is still RETRY_PENDING, before a confirmation exists, so they pass through as new deliveries."
         },
         {
           "kind": "wrong_option",
           "targetId": "client_retry_local",
-          "text": "Local state cannot reconcile the sender and provider. If a legacy request cannot be matched to a stable deliveryId, fail closed rather than create another delivery."
+          "text": "A delayed resend is still a second delivery request; throttling changes its timing without linking it to the original deliveryId."
         }
       ]
     },
@@ -522,19 +522,19 @@
         },
         {
           "optionId": "pending_as_false",
-          "text": "Map RETRY_PENDING to delivered=false in v1 and let old clients submit a new delivery."
+          "text": "Keep delivered=false in v1 and add an optional status field that reports RETRY_PENDING beside it."
         },
         {
           "optionId": "new_status_unversioned",
-          "text": "Add RETRY_PENDING to v1 and assume old clients will handle the unknown status safely."
+          "text": "Hold each v1 request open until the provider reports a final result, then return that boolean."
         },
         {
           "optionId": "pending_as_true",
-          "text": "Map RETRY_PENDING to delivered=true so old clients do not retry."
+          "text": "Reject a v1 resend as a duplicate once the provider has confirmed the original delivery."
         },
         {
           "optionId": "client_retry_local",
-          "text": "Keep the server boolean unchanged and store pending state only in the current client’s local cache."
+          "text": "Throttle old clients' v1 sends, delaying an immediate resend until the provider retry has ended."
         }
       ]
     },
@@ -562,22 +562,22 @@
         {
           "kind": "wrong_option",
           "targetId": "backfill_default_actor",
-          "text": "A default would fabricate attribution for actions whose actor is unknown."
+          "text": "Labelling unproven actions as “system” records an actor that no evidence supports, which is worse than saying the actor is unknown."
         },
         {
           "kind": "wrong_option",
           "targetId": "require_now_all",
-          "text": "Old producers/readers coexist and a hard cutover can lose valid in-flight audit history."
+          "text": "The legacy metadata was optional and never authenticated; moving it into the trusted field presents a claim as proof."
         },
         {
           "kind": "wrong_option",
           "targetId": "client_claimed_actor",
-          "text": "Presence is not provenance; the authenticated principal must be bound to the event."
+          "text": "A matching user ID shows that the user exists, not that the caller is that user; a producer can name anyone."
         },
         {
           "kind": "wrong_option",
           "targetId": "keep_optional_forever",
-          "text": "This does not establish the new attribution requirement or provide a retirement condition."
+          "text": "Purging destroys evidence that the actions happened. The record stays valid with its actor marked unknown."
         }
       ]
     },
@@ -587,23 +587,23 @@
       "options": [
         {
           "optionId": "audit_actor_versioned_evidence",
-          "text": "Require authenticated actor IDs for new writes; reject ambiguous legacy events without fabricating history."
+          "text": "Require authenticated actor IDs for new writes; keep unprovable legacy records as unknown actor."
         },
         {
           "optionId": "backfill_default_actor",
-          "text": "Rewrite every historical missing actor as “system” so the new mandatory field is populated."
+          "text": "Require authenticated actor IDs for new writes; backfill missing legacy actors with a “system” principal."
         },
         {
           "optionId": "require_now_all",
-          "text": "Reject every legacy event and reader immediately because new records require an actor ID."
+          "text": "Copy legacy actor metadata into the new trusted field, then require authenticated IDs for new writes."
         },
         {
           "optionId": "client_claimed_actor",
-          "text": "Make actorId mandatory in the payload but trust whatever identifier an unauthenticated client supplies."
+          "text": "Require new events to carry an actorId that matches an existing user; keep legacy actors as unknown."
         },
         {
           "optionId": "keep_optional_forever",
-          "text": "Keep actor optional for all new events and never measure whether old producers have migrated."
+          "text": "Enforce authenticated actor IDs on new writes and purge legacy records whose actor cannot be proven."
         }
       ]
     },
@@ -636,7 +636,7 @@
         {
           "kind": "wrong_option",
           "targetId": "default_revision_zero",
-          "text": "Assigning revision zero is unsafe, and accepting the event can overwrite current state; quarantine it instead."
+          "text": "A made-up revision of zero is not ordering evidence: the event is either dropped as stale or wrongly applied."
         },
         {
           "kind": "wrong_option",
@@ -660,25 +660,25 @@
         },
         {
           "optionId": "require_before_producers",
-          "text": "This rejects legacy traffic without first preserving it in a quarantine/replay path; it can lose updates during the overlap."
+          "text": "Reject revisionless events at once with a validation error, so that old producers have to upgrade."
         },
         {
           "optionId": "default_revision_zero",
-          "text": "Assigning revision zero is unsafe, and accepting the event can overwrite current state; quarantine it instead."
+          "text": "Give revisionless events a default revision of zero and apply them through the normal revision check."
         },
         {
           "optionId": "arrival_order_migration",
-          "text": "Arrival time is not source order, so a delayed old update can overwrite the latest shipment state."
+          "text": "Apply revisionless events in arrival order, treating the latest delivery received as the newest state."
         },
         {
           "optionId": "dedup_only",
-          "text": "Deduplication suppresses a repeated event ID but provides no ordering proof for a distinct revisionless event."
+          "text": "Deduplicate revisionless events by event ID and apply each distinct one to the current shipment state."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B06",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Carrier producers are gradually adding shipmentRevision. Old and new producers may overlap, deliveries can be duplicated or delayed, and revision will become required for monotonic state enforcement. Until every producer sends a verifiable revision, how must the receiver handle a revisionless delivery so it cannot overwrite current shipment state?",
+    "prompt": "Carrier producers are gradually adding shipmentRevision. Old and new producers may overlap, deliveries can be duplicated or delayed, and revision will become required for monotonic state enforcement. Until every producer sends a verifiable revision, how must the receiver handle a revisionless delivery so that it cannot overwrite current shipment state and the legacy update is not lost?",
     "questionId": "besd-n02-b06-i026",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/ddl-constraints.html",
@@ -716,7 +716,7 @@
         {
           "kind": "wrong_option",
           "targetId": "operation_id_optional_unbound",
-          "text": "An unbound or changed operationId cannot identify the original billable intent; persist and compare request parameters before replay."
+          "text": "An ID generated at retry time cannot identify the original billable intent, so the provider may charge twice."
         }
       ]
     },
@@ -730,19 +730,19 @@
         },
         {
           "optionId": "new_id_each_legacy_retry",
-          "text": "A new job ID makes an ambiguous retry look like a new intent and can cause a second provider charge."
+          "text": "Create a new job ID for each legacy retry and call the provider again, as v1 callers expect."
         },
         {
           "optionId": "guess_intent_from_file",
-          "text": "File equality does not identify the requested operation; deduplicating by content can suppress a legitimate new extraction and still cannot resolve an unknown prior charge."
+          "text": "Match the retry to an earlier job by hashing the uploaded file, and call the provider if unmatched."
         },
         {
           "optionId": "require_v2_immediate",
-          "text": "An immediate global cutoff is not a measured migration; preserve non-billable status access and move callers to stable operation IDs on a bounded schedule."
+          "text": "Reject all v1 traffic at once, including status reads, until every single caller has moved to sending an operationId."
         },
         {
           "optionId": "operation_id_optional_unbound",
-          "text": "An unbound or changed operationId cannot identify the original billable intent; persist and compare request parameters before replay."
+          "text": "Assign each legacy retry a fresh server-generated operationId, then make the billable call under it."
         }
       ]
     },
@@ -766,27 +766,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The v1 boolean-like terminal states cannot represent uncertainty. Reporting failed can cause the client to reserve a second seat, so preserve and resolve the original intent through status lookup.",
-      "details": "Persist the allocation intent before contacting the inventory authority. For an unknown response, return the established nonterminal/status-location behavior to v1 and let v2 expose pending/unknown explicitly. Repeated requests must resolve the original intent; only a confirmed final failure permits a new allocation. Keep the legacy response mapping until old clients are migrated. If an old request cannot be matched to its stable allocation intent, fail closed and hold it for reconciliation; do not allocate a new seat under a guessed identity.",
+      "details": "Persist the allocation intent before contacting the inventory authority. For an unknown response, point v1 clients to the status location without reporting a final result, and let v2 expose pending explicitly. Repeated requests must resolve the original intent; only a confirmed final failure permits a new allocation. Keep the legacy response mapping until old clients are migrated. If an old request cannot be matched to its stable allocation intent, fail closed and hold it for reconciliation; do not allocate a new seat under a guessed identity.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "unknown_as_failed",
-          "text": "The seat may already be reserved; mapping unknown to failure can allocate a second ticket."
+          "text": "The seat may already be reserved; reporting failure and accepting a new allocation request can give the caller a second ticket."
         },
         {
           "kind": "wrong_option",
           "targetId": "unknown_as_success",
-          "text": "Queue acceptance is not a completed reservation and can produce a false ticket confirmation."
+          "text": "Holding the call does not remove the uncertainty: the connection can time out before the authority answers, leaving the old client with a failure it will retry."
         },
         {
           "kind": "wrong_option",
           "targetId": "new_states_unversioned",
-          "text": "Old clients may reject new values or treat them as failure and trigger duplicate allocation."
+          "text": "Old clients were built for two values; how they treat a third is unverified, and reading it as failure triggers a second allocation."
         },
         {
           "kind": "wrong_option",
           "targetId": "client_only_status",
-          "text": "Client-local state cannot query the inventory authority. If the request cannot be matched to its stable allocation ID, hold/fail closed instead of creating a second allocation."
+          "text": "A guessed match can attach one request to a different purchase; an unmatched request should fail closed and be held for reconciliation."
         }
       ]
     },
@@ -800,25 +800,25 @@
         },
         {
           "optionId": "unknown_as_failed",
-          "text": "Map every timeout to failed in v1 and ask the old client to retry with a new request."
+          "text": "Map an allocation timeout to failed in v1 and have the old client retry it as a new allocation request."
         },
         {
           "optionId": "unknown_as_success",
-          "text": "Return allocated as soon as the request is accepted into a queue, before the seat claim commits."
+          "text": "Hold the v1 request and its status reads open until the inventory authority settles on allocated or failed."
         },
         {
           "optionId": "new_states_unversioned",
-          "text": "Add pending and unknown to the v1 enum without testing old client behavior."
+          "text": "Add pending to the v1 enum under the same intent, relying on old clients to treat new values as not failed."
         },
         {
           "optionId": "client_only_status",
-          "text": "Keep only the two-state server response and store pending locally on whichever client submitted the request."
+          "text": "Match an unresolved request to the caller’s latest intent for that event and report that intent’s outcome."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B06",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Ticket API v1 requests carry a stable allocation intent ID that can be queried at a status location. V1 exposes only allocated or failed, and old clients retry when they see failed. A timeout may leave the seat outcome unknown; v2 needs pending, succeeded, and failed. How should an unmatched or unresolved request behave?",
+    "prompt": "Ticket API v1 requests carry a stable allocation intent ID that can be queried at a status location. V1 exposes only allocated or failed, and old clients retry when they see failed. A timeout may leave the seat outcome unknown; v2 needs pending, succeeded, and failed. How should a request with an unknown outcome behave?",
     "questionId": "besd-n02-b06-i028",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/design/api-design",
@@ -840,12 +840,12 @@
         {
           "kind": "wrong_option",
           "targetId": "default_public_tenant",
-          "text": "A permissive default can resolve another tenant’s cases and violates server-side ownership."
+          "text": "That derives scope from the data being requested, not from the caller: whoever sends a caseId is granted its owner’s tenant."
         },
         {
           "kind": "wrong_option",
           "targetId": "client_supplied_scope",
-          "text": "An untrusted request field does not establish authorization for that tenant."
+          "text": "Being an existing tenant does not show the caller belongs to it; a client can name another valid tenant and read its cases."
         },
         {
           "kind": "wrong_option",
@@ -855,7 +855,7 @@
         {
           "kind": "wrong_option",
           "targetId": "hard_cutover_no_gate",
-          "text": "This may break active clients; safe migration should preserve service only when tenant scope can be proven."
+          "text": "The unscoped v1 route stays exploitable for as long as it exists; a deprecation header informs clients and enforces nothing."
         }
       ]
     },
@@ -865,15 +865,15 @@
       "options": [
         {
           "optionId": "support_tenant_version_gate",
-          "text": "Derive tenant scope from authenticated identity and version-gate clients that omit it."
+          "text": "Take the tenant from the authenticated identity and reject v1 calls for which no tenant can be established."
         },
         {
           "optionId": "default_public_tenant",
-          "text": "Map a missing tenant to a shared default scope so v1 requests continue to return results."
+          "text": "Take the v1 tenant scope from the owner of the requested caseId and search within that tenant."
         },
         {
           "optionId": "client_supplied_scope",
-          "text": "Accept a tenantId supplied by the legacy client without checking it against authenticated identity."
+          "text": "Accept a v1 tenantId after checking it against the registry of active tenants, then search."
         },
         {
           "optionId": "search_then_filter",
@@ -881,13 +881,13 @@
         },
         {
           "optionId": "hard_cutover_no_gate",
-          "text": "Remove v1 immediately without staging clients or a version/access transition."
+          "text": "Enforce tenant scope in the v2 route and keep v1 unchanged behind a dated deprecation header."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B06",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Support search v1 accepts a caseId without tenant context. V2 must derive tenant from authenticated identity and reject requests missing that scope. Legacy clients are still deployed; permissive defaulting would expose another tenant’s cases. What migration is safe?",
+    "prompt": "Support search v1 accepts a caseId without tenant context, so a caseId copied from another tenant returns that tenant's case. V2 closes this gap, but legacy clients are still deployed. What migration is safe?",
     "questionId": "besd-n02-b06-i029",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/design/api-design"
@@ -908,7 +908,7 @@
         {
           "kind": "wrong_option",
           "targetId": "empty_means_all",
-          "text": "A shared empty response erases the existing difference between 404 confirmed absence and 503 temporary failure, and still hides projection staleness."
+          "text": "Old readers ignore the optional status, so a 200 for a missing asset looks to them like a successful record."
         },
         {
           "kind": "wrong_option",
@@ -918,12 +918,12 @@
         {
           "kind": "wrong_option",
           "targetId": "stale_as_missing",
-          "text": "Treating stale projection as confirmed absence misleads clients and changes the meaning of the existing 404."
+          "text": "Old readers received usable records before and now see an outage, so their retries add load and they lose data that was acceptable to serve."
         },
         {
           "kind": "wrong_option",
           "targetId": "optional_no_default",
-          "text": "Without a documented absent-field default, a new reader cannot safely interpret old responses during rollout."
+          "text": "New readers would reject valid responses from old servers during rollout; an absent status must map to the old result."
         }
       ]
     },
@@ -937,25 +937,25 @@
         },
         {
           "optionId": "empty_means_all",
-          "text": "A shared empty response erases the existing difference between 404 confirmed absence and 503 temporary failure, and still hides projection staleness."
+          "text": "Add optional status and as-of fields, and report confirmed absence as 200 with status missing."
         },
         {
           "optionId": "replace_with_new_enum",
-          "text": "Replacing established responses immediately can break old readers and changes the known 404/503 wire meanings."
+          "text": "Replace the 404 and 503 responses at once with one 200 response that carries a new status enum."
         },
         {
           "optionId": "stale_as_missing",
-          "text": "Treating stale projection as confirmed absence misleads clients and changes the meaning of the existing 404."
+          "text": "Keep 404 for missing, and answer stale records with 503 and the as-of time so clients retry."
         },
         {
           "optionId": "optional_no_default",
-          "text": "Without a documented absent-field default, a new reader cannot safely interpret old responses during rollout."
+          "text": "Add stale and as-of fields to successful results and make new readers reject records without them."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B06",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Media metadata v1 returns a record for success, HTTP 404 for confirmed absence, and HTTP 503 when the source is temporarily unavailable. V2 must also expose stale projection status and as-of time. Old readers tolerate optional response fields, and new readers can map an absent status to the old result. How should the contract evolve without changing the established 404/503 behavior?",
+    "prompt": "Media metadata v1 returns a record for success, HTTP 404 for confirmed absence, and HTTP 503 when the source is temporarily unavailable. V2 must also expose stale projection status and as-of time. Old readers tolerate optional response fields, and new readers can map an absent status to the old result. How should the contract evolve while both reader generations are in use?",
     "questionId": "besd-n02-b06-i030",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/design/api-design",
@@ -978,22 +978,22 @@
         {
           "kind": "wrong_option",
           "targetId": "send_new_to_all",
-          "text": "The old device may reject the message or execute duplicates because it lacks the new replay guard."
+          "text": "Old firmware may reject the new fields, or drop them and still execute a replay; neither gives it a replay guard."
         },
         {
           "kind": "wrong_option",
           "targetId": "gateway_only_dedup",
-          "text": "The physical effect boundary must also know whether it already acted; gateway delivery records cannot prove device execution."
+          "text": "The gateway can suppress its own repeats, but a reconnect or redelivery between gateway and legacy device can still actuate twice."
         },
         {
           "kind": "wrong_option",
           "targetId": "default_sequence",
-          "text": "A constant sequence cannot distinguish a new command from a replay."
+          "text": "A reboot clears the value, and a replayed or redelivered command is then accepted again; the applied sequence has to be persisted."
         },
         {
           "kind": "wrong_option",
           "targetId": "break_all_v1",
-          "text": "The migration lacks evidence that all devices can accept v2 and may interrupt valid control operations."
+          "text": "Expiry limits how late a command can run, not how often: a replay inside the validity time actuates again."
         }
       ]
     },
@@ -1007,19 +1007,19 @@
         },
         {
           "optionId": "send_new_to_all",
-          "text": "Start emitting sequence fields to every device immediately and assume old firmware will ignore unknown fields safely."
+          "text": "Start emitting sequence fields to the whole fleet at once, relying on old firmware to skip unknown fields."
         },
         {
           "optionId": "gateway_only_dedup",
-          "text": "Deduplicate at the gateway and declare unsafe replay solved even though the device may execute twice after reconnect."
+          "text": "Deduplicate command IDs at the upgraded gateway and keep sending actuation commands to v1 firmware."
         },
         {
           "optionId": "default_sequence",
-          "text": "Assign sequence zero to old firmware commands and let that value authorize repeated actions."
+          "text": "Have v2 firmware hold the last applied sequence in memory and reject older values than that one."
         },
         {
           "optionId": "break_all_v1",
-          "text": "Disable every v1 device immediately without a staged coverage check or fallback."
+          "text": "Give each command a short expiry time and let upgraded devices discard those arriving after it."
         }
       ]
     },
@@ -1042,27 +1042,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "A stable delivery identity is useful only when the receiver understands and durably enforces it. Because some v1 parsers reject unknown fields, introduce the envelope through a staged, explicit compatibility boundary.",
-      "details": "Negotiate receiver capability or use an explicit v2 envelope while preserving v1 bytes for old endpoints. Keep one deliveryId across retries and vary attempt metadata separately. Verify upgraded receivers persist dedup state before executing the side effect. Track receiver adoption and retire v1 through a defined policy; do not assume unknown fields are ignored.",
+      "details": "Negotiate receiver capability or use an explicit v2 envelope while preserving v1 bytes for old endpoints. Keep one deliveryId across retries and vary attempt metadata separately. Verify upgraded receivers commit the dedup record with the side effect, or track it as in progress until done. Track receiver adoption and retire v1 through a defined policy; do not assume unknown fields are ignored.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "add_fields_everywhere",
-          "text": "The prompt says some receivers reject unknown fields, so immediate expansion breaks them."
+          "text": "Optional means the sender may leave a field out. A receiver that rejects unknown properties still fails when the new fields arrive."
         },
         {
           "kind": "wrong_option",
           "targetId": "fresh_id_attempt",
-          "text": "Attempts for one logical event need the same identity; fresh IDs bypass deduplication."
+          "text": "A 200 for a v1 delivery shows that v1 works. It says nothing about whether the receiver parses v2 or stores the ID before its side effect."
         },
         {
           "kind": "wrong_option",
           "targetId": "receiver_dedup_assumed",
-          "text": "A parsed ID alone does not prevent duplicate processing unless the receiver enforces it durably."
+          "text": "Strict receivers reject deliveries from the switch until someone reports it, which is the breakage that staging is meant to prevent."
         },
         {
           "kind": "wrong_option",
           "targetId": "no_version_retire",
-          "text": "Permanent untracked variants leave senders unable to know which duplicate-safety contract a receiver supports."
+          "text": "The attempt number changes on each retry, so the same event hashes differently each time and is processed again."
         }
       ]
     },
@@ -1072,23 +1072,23 @@
       "options": [
         {
           "optionId": "webhook_delivery_id_stage",
-          "text": "Add deliveryId and attempt metadata through a compatible payload version; deduplicate by stable identity."
+          "text": "Send the new fields in a v2 envelope to receivers that opt in, keep v1 unchanged, and deduplicate by deliveryId."
         },
         {
           "optionId": "add_fields_everywhere",
-          "text": "Add deliveryId and attempt to every payload immediately and assume all v1 receivers ignore unknown properties."
+          "text": "Add both fields to the v1 payload as optional properties, which receivers without deduplication can ignore."
         },
         {
           "optionId": "fresh_id_attempt",
-          "text": "Generate a new deliveryId for each attempt so receivers can identify individual sends."
+          "text": "Switch a receiver to v2 once it returns 200 to v1 deliveries, then deduplicate retries by deliveryId."
         },
         {
           "optionId": "receiver_dedup_assumed",
-          "text": "Send the v2 field but do not verify that the receiver persists it before its side effect."
+          "text": "Publish v2 to all receivers after a notice period, and move those that report parse errors back to v1."
         },
         {
           "optionId": "no_version_retire",
-          "text": "Keep two subtly different payloads indefinitely with no receiver capability registry or retirement rule."
+          "text": "Offer v2 to receivers that ask, and deduplicate on a hash of the body together with the attempt number."
         }
       ]
     },

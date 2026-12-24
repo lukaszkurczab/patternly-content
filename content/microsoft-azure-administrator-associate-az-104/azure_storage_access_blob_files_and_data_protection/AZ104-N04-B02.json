@@ -4,16 +4,13 @@
       "optionId": "A",
       "type": "choice_single"
     },
-    "constraints": [
-      "Production clients read the key from a secret store and are deployed in rolling waves across several regions."
-    ],
     "difficulty": null,
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Regenerating a key ends the exposure but also ends access for every client still holding that key.",
-        "errorCorrection": "Both keys would fail at once and every client using either key would lose access. A key expiration policy flags overdue keys; it does not disable or rotate them. Stored access policies govern service SAS, not the account key itself.",
+        "errorCorrection": "Clients still holding the exposed key fail as soon as it is regenerated, long before the last wave is updated. A key expiration policy flags overdue keys; it does not disable or rotate them. Stored access policies govern service SAS, not the account key itself.",
         "mechanismOrProperty": "Two independent keys allow staged rotation while one credential remains valid.",
-        "scenarioApplication": "The team publishes the intact key to the secret store, waits until every wave has switched, and then regenerates the exposed key.",
+        "scenarioApplication": "The team gives the clients the intact key, waits until every wave has switched, and then regenerates the exposed key.",
         "transfer": "The same move-then-regenerate order applies to routine rotation, not only to incidents.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-account-keys-manage"
       },
@@ -21,7 +18,7 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Both keys would fail at once and every client using either key would lose access."
+          "text": "Clients still holding the exposed key fail as soon as it is regenerated, long before the last wave is updated."
         },
         {
           "kind": "wrong_option",
@@ -45,7 +42,7 @@
         },
         {
           "optionId": "B",
-          "text": "Regenerate both keys immediately and then update all of the clients afterwards."
+          "text": "Regenerate the exposed key, then move clients to its new value in waves."
         },
         {
           "optionId": "C",
@@ -74,14 +71,11 @@
       "optionId": "D",
       "type": "choice_single"
     },
-    "constraints": [
-      "The VM runs in the same subscription as the account and currently authorizes with a connection string."
-    ],
     "difficulty": null,
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Management roles such as Reader or Contributor decide what can be done with the account resource, while data roles decide what can be done with the data.",
-        "errorCorrection": "That still authorizes with the account-wide key; the identity can authorize data directly with a data role. Reader is a management-plane role and has no blob data actions. Storage Account Contributor is a management-plane role and grants no blob data actions; it is also broader than needed.",
+        "errorCorrection": "A resource instance rule is a firewall entry; it lets traffic through and grants no access to blob data. Reader is a management-plane role and has no blob data actions. Storage Account Contributor is a management-plane role and grants no blob data actions; it is also broader than needed.",
         "mechanismOrProperty": "Identity authorization avoids an account-wide secret and scopes permitted data actions.",
         "scenarioApplication": "The VM's identity receives a data role on the account, and the application signs in with Entra instead of a connection string.",
         "transfer": "Narrowing the role assignment to a single container limits the identity further.",
@@ -91,7 +85,7 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "That still authorizes with the account-wide key; the identity can authorize data directly with a data role."
+          "text": "A resource instance rule is a firewall entry; it lets traffic through and grants no access to blob data."
         },
         {
           "kind": "wrong_option",
@@ -111,7 +105,7 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Store the account key in Key Vault and let the identity retrieve it at startup."
+          "text": "Add the VM as a resource instance rule and let its managed identity sign in."
         },
         {
           "optionId": "B",
@@ -144,16 +138,13 @@
       "optionId": "C",
       "type": "choice_single"
     },
-    "constraints": [
-      "Most users already sign in with Microsoft Entra ID, while a few batch jobs authorize with account keys."
-    ],
     "difficulty": null,
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Turning off anonymous access closes a different door and leaves key-based requests untouched.",
         "errorCorrection": "Service SAS tokens are signed with an account key and stop working when Shared Key is disabled. Anonymous access is a separate setting; key-based requests still bypass Conditional Access. Conditional Access applies to Entra sign-ins, not to SAS or Shared Key requests.",
         "mechanismOrProperty": "Shared Key doesn't represent the requesting Entra identity and would bypass Conditional Access evaluation.",
-        "scenarioApplication": "The batch jobs move to Entra identities and Shared Key is then disabled, so every request is evaluated by Conditional Access.",
+        "scenarioApplication": "Clients that still use account keys move to Entra identities and Shared Key is then disabled, so every request is evaluated by Conditional Access.",
         "transfer": "Disabling Shared Key also stops service and account SAS, so those clients need Entra or user delegation SAS first.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/shared-key-authorization-prevent"
       },
@@ -214,16 +205,13 @@
       "optionId": "B",
       "type": "choice_single"
     },
-    "constraints": [
-      "The application runs on two on-premises servers that can reach Azure Key Vault."
-    ],
     "difficulty": null,
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Better storage lowers the chance of disclosure but does not narrow what the key can do.",
-        "errorCorrection": "Environment variables are readable by anyone with access to the server, they spread the secret across servers, and rotation stays manual. An account SAS is signed with an account key, remains a secret in the file, and stops working when that key is rotated. Broad vault access spreads a full-account secret to many people, while retrieval should be limited to the application and a controlled path.",
+        "errorCorrection": "Environment variables are readable by anyone with access to the server, they spread the secret across servers, and rotation stays manual. Key Vault keys are meant for cryptographic operations and do not hand their material back; a connection string belongs in a secret. A SAS URL is one more secret to hand out, and the logs show the use of a token instead of the caller's identity.",
         "mechanismOrProperty": "Secure storage and controlled rotation reduce—but don't remove—the risk of the broad account key.",
-        "scenarioApplication": "The application's identity reads the connection string from Key Vault, and rotation switches the secret to the other key before the first is regenerated.",
+        "scenarioApplication": "The application reads the connection string from Key Vault at run time with its own identity and writes it nowhere on the server. Rotation switches the secret to the account's second key before the first is regenerated.",
         "transfer": "When the application is later ported to Entra, the secret can be retired and Shared Key disabled.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-account-keys-manage"
       },
@@ -236,12 +224,12 @@
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "An account SAS is signed with an account key, remains a secret in the file, and stops working when that key is rotated."
+          "text": "Key Vault keys are meant for cryptographic operations and do not hand their material back; a connection string belongs in a secret."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Broad vault access spreads a full-account secret to many people, while retrieval should be limited to the application and a controlled path."
+          "text": "A SAS URL is one more secret to hand out, and the logs show the use of a token instead of the caller's identity."
         }
       ],
       "reason": "A key that must stay in use is safest in a store with audited, limited retrieval and a rotation routine, since the key still grants account-wide access.",
@@ -259,11 +247,11 @@
         },
         {
           "optionId": "C",
-          "text": "Replace it with a long-lived account SAS stored in the application's configuration file."
+          "text": "Import it into Key Vault as a cryptographic key that the application exports."
         },
         {
           "optionId": "D",
-          "text": "Keep it in Key Vault and grant the Secrets Officer role to the whole developer team."
+          "text": "Save it in a private blob container and give the application a SAS URL to read it."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -271,7 +259,7 @@
     },
     "mentalUnitId": "AZ104-N04-B02",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "A legacy application cannot yet use Microsoft Entra ID and requires a Shared Key connection string. How should its secret be handled?",
+    "prompt": "A legacy application cannot yet use Microsoft Entra ID for storage and requires a Shared Key connection string. Each read of the string must be logged with the caller's identity, and the servers must hold no copy of it. How should it be handled?",
     "questionId": "az104-AZ104-N04-B02-004",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -284,14 +272,11 @@
       "optionId": "A",
       "type": "choice_single"
     },
-    "constraints": [
-      "The clients load the connection string from a secret store at start-up and run on several servers."
-    ],
     "difficulty": null,
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Rotation is safe only because the keys are independent, so one can change while the other serves.",
-        "errorCorrection": "Clients on key1 fail before they are moved, which causes the outage rotation should avoid. Disabling Shared Key blocks key-based clients, including the ones that just moved to key2. Regenerating key2 as well breaks the clients that were just moved to it.",
+        "errorCorrection": "Clients on key1 fail before they are moved, which causes the outage rotation should avoid. A SAS signed with an account key stops working when that key is regenerated, so clients holding it lose access at once. A key expiration period only marks a key as overdue for rotation; Azure does not replace the key value when the period ends.",
         "mechanismOrProperty": "A client must always retain one currently valid key throughout the rotation.",
         "scenarioApplication": "The team points the secret store at key2, regenerates key1, stores the new value and verifies the clients.",
         "transfer": "In the next cycle the roles swap: clients move back to key1 and key2 is regenerated.",
@@ -306,12 +291,12 @@
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Disabling Shared Key blocks key-based clients, including the ones that just moved to key2."
+          "text": "A SAS signed with an account key stops working when that key is regenerated, so clients holding it lose access at once."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Regenerating key2 as well breaks the clients that were just moved to it."
+          "text": "A key expiration period only marks a key as overdue for rotation; Azure does not replace the key value when the period ends."
         }
       ],
       "reason": "A client must hold a currently valid key at every moment, so clients move to key2 before key1 changes.",
@@ -329,11 +314,11 @@
         },
         {
           "optionId": "C",
-          "text": "Disable Shared Key access, move clients to key2, regenerate key1, verify."
+          "text": "Issue clients a SAS signed with key1, regenerate key1, publish it in the secret store, verify."
         },
         {
           "optionId": "D",
-          "text": "Shift clients to key2, regenerate both keys, distribute them through the secret store, verify."
+          "text": "Let a key expiration policy replace key1, copy the new value into the secret store, verify."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -341,7 +326,7 @@
     },
     "mentalUnitId": "AZ104-N04-B02",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "Which sequence performs routine key1 rotation without outage?",
+    "prompt": "Clients read their connection string from a secret store. Which sequence performs routine key1 rotation without outage?",
     "questionId": "az104-AZ104-N04-B02-005",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -354,16 +339,13 @@
       "optionId": "D",
       "type": "choice_single"
     },
-    "constraints": [
-      "Blob diagnostic settings were sending resource logs to a Log Analytics workspace before the disclosure."
-    ],
     "difficulty": null,
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Regeneration closes the exposure, while the logs show whether it was exploited before.",
         "errorCorrection": "The Activity log records management operations such as regeneration, not individual blob reads made with a key. The portal shows when a key was last rotated, not when it was last used. An account key is not tied to an Entra identity, so no sign-in event exists for it.",
-        "mechanismOrProperty": "Regeneration revokes the disclosed credential while the alternate key preserves service continuity.",
-        "scenarioApplication": "A Log Analytics query on the blob log table filtered to the account key authentication type shows which callers used the key and from where.",
+        "mechanismOrProperty": "Blob resource logs record the authentication type and caller address of each request, including requests signed with an account key.",
+        "scenarioApplication": "A Log Analytics query on the blob log table filtered to the account key authentication type shows from which addresses the key was used. SAS requests are checked separately, since a SAS can be signed with the same key.",
         "transfer": "Logs cover only the period after diagnostic settings were enabled, so they have to be on before an incident.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-account-keys-manage"
       },
@@ -424,9 +406,6 @@
       "optionId": "C",
       "type": "choice_single"
     },
-    "constraints": [
-      "Some clients use account keys, some use service SAS tokens, and a few use account SAS tokens."
-    ],
     "difficulty": null,
     "feedback": {
       "details": {
@@ -494,10 +473,6 @@
       "optionId": "B",
       "type": "choice_single"
     },
-    "constraints": [
-      "The legacy client cannot use Microsoft Entra authentication, and the security team approved the emergency access.",
-      "The client team has no access to the storage account today."
-    ],
     "difficulty": null,
     "feedback": {
       "details": {
@@ -552,7 +527,7 @@
     },
     "mentalUnitId": "AZ104-N04-B02",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "How does an approved administrator retrieve an account key for an emergency legacy client?",
+    "prompt": "How does an approved administrator retrieve a storage account key for an emergency legacy client?",
     "questionId": "az104-AZ104-N04-B02-008",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -565,16 +540,13 @@
       "optionId": "C",
       "type": "choice_single"
     },
-    "constraints": [
-      "Clients authorize with Shared Key connection strings kept in Key Vault."
-    ],
     "difficulty": null,
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "The policy measures age and reports it, whereas rotation itself is a separate action that has to be carried out.",
-        "errorCorrection": "The policy does not disable keys; an overdue key keeps authorizing requests until it is regenerated. The policy does not regenerate keys or write to Key Vault; rotation is a separate step that the team runs. Nothing converts SAS tokens; a SAS stays signed with the key it was created from.",
+        "errorCorrection": "The policy does not disable keys; an overdue key keeps authorizing requests until it is regenerated. The policy does not regenerate keys or write to Key Vault; rotation is a separate step that the team runs. The policy does not narrow what a key can do; an overdue key still authorizes writes as before.",
         "mechanismOrProperty": "The key expiration policy is advisory: it reports key age and neither blocks nor rotates the key.",
-        "scenarioApplication": "With a 90-day period, keys older than that age are reported as overdue, and the team rotates them with the staged procedure.",
+        "scenarioApplication": "With a 90-day period, keys older than that age are reported as overdue, and the team rotates them one at a time.",
         "transfer": "An Azure Policy assignment can turn the overdue state into an audit finding or alert.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-account-keys-manage"
       },
@@ -592,7 +564,7 @@
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Nothing converts SAS tokens; a SAS stays signed with the key it was created from."
+          "text": "The policy does not narrow what a key can do; an overdue key still authorizes writes as before."
         }
       ],
       "reason": "A key expiration policy is an advisory reminder tied to the key's rotation age, surfaced as a compliance signal and not enforced.",
@@ -614,7 +586,7 @@
         },
         {
           "optionId": "D",
-          "text": "Account SAS tokens signed with that key are converted to user delegation SAS tokens."
+          "text": "Write requests signed with the key are refused until someone rotates it."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -635,14 +607,11 @@
       "optionId": "D",
       "type": "choice_single"
     },
-    "constraints": [
-      "The application runs on several VM scale set instances, and each instance reads the connection string when it starts."
-    ],
     "difficulty": null,
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Regeneration changes only the key value, while the account settings and other credentials stay valid.",
-        "errorCorrection": "Regenerating key1 invalidates only credentials derived from key1; a SAS signed with key2 keeps working. A user delegation SAS is signed with a user delegation key from Entra ID, so account key regeneration does not affect it. Regeneration replaces the key value only; Shared Key authorization is a separate account setting that stays as it was.",
+        "errorCorrection": "The two keys are independent; regenerating key1 leaves key2 and everything signed with it valid. A regenerated key works at once; the failures come from clients that still send the old value. Regeneration replaces the key value only; Shared Key authorization is a separate account setting that stays as it was.",
         "mechanismOrProperty": "Regeneration invalidates the prior value immediately; clients must reload the replacement credential.",
         "scenarioApplication": "The team finds the instances that did not reload the new secret and restarts them with the current connection string.",
         "transfer": "A fleet-wide check of the secret version in use shows stragglers before the next regeneration.",
@@ -652,12 +621,12 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "Regenerating key1 invalidates only credentials derived from key1; a SAS signed with key2 keeps working."
+          "text": "The two keys are independent; regenerating key1 leaves key2 and everything signed with it valid."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "A user delegation SAS is signed with a user delegation key from Entra ID, so account key regeneration does not affect it."
+          "text": "A regenerated key works at once; the failures come from clients that still send the old value."
         },
         {
           "kind": "wrong_option",
@@ -672,11 +641,11 @@
       "options": [
         {
           "optionId": "A",
-          "text": "The app uses a service SAS signed with key2, which regenerating key1 invalidated."
+          "text": "Regenerating key1 also changed key2, so connections that use key2 now fail."
         },
         {
           "optionId": "B",
-          "text": "Regenerating key1 also invalidated the user delegation SAS tokens that the app uses."
+          "text": "The new key1 value takes several minutes to be accepted by Storage."
         },
         {
           "optionId": "C",
@@ -705,9 +674,6 @@
       "optionId": "C",
       "type": "choice_single"
     },
-    "constraints": [
-      "The SAS tokens are issued by an in-house service and worked until the account setting was changed this morning."
-    ],
     "difficulty": null,
     "feedback": {
       "details": {
@@ -775,14 +741,11 @@
       "optionId": "B",
       "type": "choice_single"
     },
-    "constraints": [
-      "The principal belongs to the operations team and has no data role on any container."
-    ],
     "difficulty": null,
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Holding Contributor, or any role with listKeys, is effectively data access.",
-        "errorCorrection": "A listed account key signs Shared Key requests; a user delegation SAS is signed with an Entra-issued delegation key instead. Reader has no data actions and does not explain the reads. It has no DataActions; the reads come from Shared Key access with the listed key.",
+        "errorCorrection": "A listed account key signs Shared Key requests; a user delegation SAS is signed with an Entra-issued delegation key instead. Blob authorization through Entra ID has no such fallback; without a data role the request is denied. The Contributor role has no blob DataActions; the reads come from Shared Key access with a listed key.",
         "mechanismOrProperty": "The indirect key path is why management roles with listKeys must be tightly restricted.",
         "scenarioApplication": "The principal lists the key through Resource Manager and signs blob requests with it, so no data role is evaluated.",
         "transfer": "Disabling Shared Key closes this path, because listed keys no longer authorize requests.",
@@ -797,12 +760,12 @@
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Reader has no data actions and does not explain the reads."
+          "text": "Blob authorization through Entra ID has no such fallback; without a data role the request is denied."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "It has no DataActions; the reads come from Shared Key access with the listed key."
+          "text": "The Contributor role has no blob DataActions; the reads come from Shared Key access with a listed key."
         }
       ],
       "reason": "listKeys is a management action in the Contributor role, and a key opens the data plane through Shared Key, outside the data roles.",
@@ -820,7 +783,7 @@
         },
         {
           "optionId": "C",
-          "text": "Reader authorizes blob data through Entra ID and explains the access."
+          "text": "Blob requests fall back to the caller's management role when no data role is assigned."
         },
         {
           "optionId": "D",
@@ -832,7 +795,7 @@
     },
     "mentalUnitId": "AZ104-N04-B02",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "A principal with Storage Account Contributor can list account keys and then read blobs. Why is this possible despite having no Blob Data Reader role?",
+    "prompt": "A principal has the Storage Account Contributor role and no Blob data role, yet reads blobs in the account. What explains this?",
     "questionId": "az104-AZ104-N04-B02-012",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -845,16 +808,13 @@
       "optionId": "A",
       "type": "choice_single"
     },
-    "constraints": [
-      "The rotation is scripted in a pipeline that runs az commands."
-    ],
     "difficulty": null,
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Regeneration is a different operation from listing keys and from setting an expiration period.",
-        "errorCorrection": "A Key Vault key rotation creates a new vault key version and does not change the storage account's keys. That sets an expiration reminder policy and does not regenerate key2. The primary key is key1; key2 is regenerated with --key secondary.",
+        "errorCorrection": "A Key Vault key rotation creates a new vault key version and does not change the storage account's keys. `--key-expiration-period-in-days` sets an expiration reminder policy and does not regenerate key2. The primary key is key1; key2 is regenerated with --key secondary.",
         "mechanismOrProperty": "The renew operation changes one account key while leaving the other key valid.",
-        "scenarioApplication": "The pipeline renews the secondary key, which is key2, and leaves key1 serving the clients.",
+        "scenarioApplication": "Renewing the secondary key replaces key2 and leaves key1 serving the clients.",
         "transfer": "Naming the primary key changes key1 instead, so scripts should state the key explicitly.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-account-keys-manage"
       },
@@ -867,7 +827,7 @@
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "That sets an expiration reminder policy and does not regenerate key2."
+          "text": "`--key-expiration-period-in-days` sets an expiration reminder policy and does not regenerate key2."
         },
         {
           "kind": "wrong_option",
@@ -915,16 +875,13 @@
       "optionId": "D",
       "type": "choice_single"
     },
-    "constraints": [
-      "Operations staff manage the account, and applications read blobs with their managed identities."
-    ],
     "difficulty": null,
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "A management role can reach data indirectly through listKeys, but a data role cannot change the account.",
-        "errorCorrection": "Contributor changes account settings and lists keys, so it is far more than read access, and data roles carry no key actions. Data roles carry data actions only, and account settings such as the firewall are management actions outside any data role. Storage Account Contributor has no DataActions and reaches data only indirectly by listing keys, while data roles are the ones that carry data actions.",
+        "errorCorrection": "With Shared Key authorization disabled, requests signed with an account key are rejected even if the key can be listed. Storage Account Contributor has no DataActions, so through Entra ID it grants no access to blob data. Storage Account Contributor can read role assignments but cannot create them, so it cannot grant itself a data role.",
         "mechanismOrProperty": "Management-plane capability and identity-based data-plane capability are separate, even though key retrieval can create an indirect data path.",
-        "scenarioApplication": "Operations staff get Storage Account Contributor to manage the account, and applications get a data role for blobs only.",
+        "scenarioApplication": "The operator can edit account settings, and needs a role such as Storage Blob Data Reader to read blobs while Shared Key is disabled.",
         "transfer": "Reviews of who can read data therefore have to include the management roles that list keys.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/authorize-data-access"
       },
@@ -932,17 +889,17 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "Contributor changes account settings and lists keys, so it is far more than read access, and data roles carry no key actions."
+          "text": "With Shared Key authorization disabled, requests signed with an account key are rejected even if the key can be listed."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Data roles carry data actions only, and account settings such as the firewall are management actions outside any data role."
+          "text": "Storage Account Contributor has no DataActions, so through Entra ID it grants no access to blob data."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Storage Account Contributor has no DataActions and reaches data only indirectly by listing keys, while data roles are the ones that carry data actions."
+          "text": "Storage Account Contributor can read role assignments but cannot create them, so it cannot grant itself a data role."
         }
       ],
       "reason": "Management roles control the account resource, including keys through listKeys, while data roles control blob requests by identity.",
@@ -952,19 +909,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Storage Account Contributor reads account properties, while a data role can also list the account keys."
+          "text": "Read blobs by listing an account key and signing the requests with that key."
         },
         {
           "optionId": "B",
-          "text": "A data role manages the account's firewall settings, while Storage Account Contributor reads blob data."
+          "text": "Read blobs through Entra ID, because the role includes the blob data actions."
         },
         {
           "optionId": "C",
-          "text": "Blob DataActions belong to Storage Account Contributor, while a data role is limited to management actions."
+          "text": "Assign themselves a Blob data role on the account and then read the blobs."
         },
         {
           "optionId": "D",
-          "text": "Storage Account Contributor manages the account and can list keys, while a data role grants access to data."
+          "text": "Change the account's firewall rules, but not read blobs through Entra ID."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -972,7 +929,7 @@
     },
     "mentalUnitId": "AZ104-N04-B02",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "What is the boundary between Storage Account Contributor and a Storage data role?",
+    "prompt": "An operator holds just the Storage Account Contributor role on an account where Shared Key authorization is disabled. What can the operator do?",
     "questionId": "az104-AZ104-N04-B02-014",
     "sourceRefs": [
       "microsoft-az-104-study-guide",

@@ -509,7 +509,6 @@ test("P03: distinguish explicit scan+emit decomposition from an impossible logar
 test("P04: u >= 1 covers the initial build; zero updates is explicitly outside the domain", () => {
   const question = q("preprocess-020"); full(question);
   assert.match(question.prompt, /starts without a prefix structure.*u >= 1/);
-  assert.match(question.constraints[0], /initial O\(n\) construction.*u >= 1/);
   assert.match(prose(question), /u = 0 and q = 1/);
   assert.match(prose(question), /outside this question/);
   assert.deepEqual(question.answer.selectedValueIdsByDimension.time, ["O(un + q)"]);

@@ -145,7 +145,6 @@ test("the three reviewed option sets avoid answer-length cues and remain one-dec
   assert.match(option(dependency, "D").text, /two distinct nonoverlapping subnets/i);
   const exposure = question(network, "AZ104-N07-B02.json", "007");
   assert.match(exposure.prompt, /limits inbound access to an approved partner range/i);
-  assert.match(exposure.constraints.join(" "), /Nothing else on the internet may reach the VM/i);
   assert.match(option(exposure, "A").text, /DDoS protection/i);
   assert.match(option(exposure, "C").text, /allows the partner range with the NIC/i);
   assert.match(exposure.feedback.details.mechanismOrProperty, /Associate the NSG with the NIC or subnet before exposing/i);

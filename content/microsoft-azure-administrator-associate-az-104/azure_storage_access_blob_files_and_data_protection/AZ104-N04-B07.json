@@ -83,7 +83,7 @@
         "boundaryOrTradeoff": "Blob soft delete works on the single blob and keeps it recoverable for the retention period.",
         "errorCorrection": "Replication carries the deletion to the secondary region as well, so the blob is gone there too. A management lock protects the account resource from deletion; it does not stop or undo the deletion of blobs inside it. Snapshots are removed together with their base blob unless soft delete protects them.",
         "mechanismOrProperty": "Blob soft delete retains a deleted blob and related state for recovery within the interval.",
-        "scenarioApplication": "The team turns on blob soft delete and sets the retention to cover the time staff usually need to notice a deletion.",
+        "scenarioApplication": "The team turns on blob soft delete and sets the retention to cover the time usually needed to notice a deletion.",
         "transfer": "A longer retention period raises the storage cost of the retained deleted data.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/blobs/soft-delete-blob-overview"
       },
@@ -115,11 +115,11 @@
         },
         {
           "optionId": "B",
-          "text": "Apply a CanNotDelete lock on the account that holds the shared documents."
+          "text": "Apply a CanNotDelete lock on the storage account that holds the blobs."
         },
         {
           "optionId": "C",
-          "text": "Take blob snapshots of the documents at the moment they are uploaded."
+          "text": "Take a snapshot of each blob at the moment that it is uploaded."
         },
         {
           "optionId": "D",
@@ -153,7 +153,7 @@
         "boundaryOrTradeoff": "A lock guards the account resource, while container soft delete guards containers removed through the data plane.",
         "errorCorrection": "Snapshots belong to blobs inside a container and do not survive its deletion; a container restore also needs the original name to be free. Blob soft delete covers individual blobs, and a deleted container needs container soft delete. Management locks protect the account resource, not containers deleted through the data plane.",
         "mechanismOrProperty": "Container soft delete protects the container-deletion failure mode as one recoverable unit.",
-        "scenarioApplication": "The team restores the container from the list of deleted containers, and its 40,000 blobs come back together.",
+        "scenarioApplication": "The team restores the container from the list of deleted containers, and its blobs come back together.",
         "transfer": "Container soft delete must already be on when the deletion happens.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/blobs/soft-delete-container-overview"
       },
@@ -363,7 +363,7 @@
         "boundaryOrTradeoff": "Promotion is a new write of old content, not a change to the version itself.",
         "errorCorrection": "Previous versions are immutable and cannot be edited. Changing the access tier of a version affects its storage cost and access latency; it does not make that version the current blob. Deleting the current blob keeps its versions but does not promote one to current.",
         "mechanismOrProperty": "Previous versions remain immutable; recovery writes the selected state as the current blob.",
-        "scenarioApplication": "The team lists the versions, picks the third from the newest by its version ID and copies it over the base blob.",
+        "scenarioApplication": "The team lists the versions, picks the wanted one by its version ID and copies it over the base blob.",
         "transfer": "The copy creates a new version of its own, so the history keeps the failed state too.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/blobs/versioning-overview"
       },
@@ -641,7 +641,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Disabling a feature stops its future effect and does not undo its past results.",
-        "errorCorrection": "Disabling versioning stops new versions and keeps existing ones until they are deleted. They are retained versions, not soft-deleted ones, and they stay until removed. Versions do not merge; they remain as they are until deleted directly or by lifecycle.",
+        "errorCorrection": "Disabling versioning stops new versions and keeps existing ones until they are deleted. The listed IDs are retained versions, not soft-deleted ones, and they stay until removed. Versions do not merge; they remain as they are until deleted directly or by lifecycle.",
         "mechanismOrProperty": "Existing versions remain addressable until lifecycle or explicit deletion removes them.",
         "scenarioApplication": "The team keeps paying for the old versions until a lifecycle rule or a delete removes them.",
         "transfer": "A lifecycle rule for versions is the way to clean up after the change.",
@@ -656,7 +656,7 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "They are retained versions, not soft-deleted ones, and they stay until removed."
+          "text": "The listed IDs are retained versions, not soft-deleted ones, and they stay until removed."
         },
         {
           "kind": "wrong_option",
@@ -921,9 +921,9 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "One feature records history on writes, and the other holds deleted objects for a time.",
-        "errorCorrection": "The behaviors are reversed: versioning keeps prior states on writes, and soft delete keeps deleted blobs. Neither feature covers a deleted storage account, so neither can be used to restore one. Versions are kept without a lifecycle rule; lifecycle only helps to clean old versions later.",
+        "errorCorrection": "Deleting a specific version creates no new version that would hold the removed data. The change feed records that changes happened; it does not keep the content of a deleted version. Immutable means the content of a version cannot be edited; the version can still be deleted.",
         "mechanismOrProperty": "Use versioning for overwrite history and soft delete for deletion recovery, often together.",
-        "scenarioApplication": "For the shared documents, the team enables both features and uses lifecycle rules to bound the retained versions.",
+        "scenarioApplication": "The team enables blob soft delete alongside versioning, so a version deleted by mistake can be restored during the retention period.",
         "transfer": "A deleted storage account needs a separate recovery path.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/blobs/versioning-overview"
       },
@@ -931,39 +931,39 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "The behaviors are reversed: versioning keeps prior states on writes, and soft delete keeps deleted blobs."
+          "text": "Deleting a specific version creates no new version that would hold the removed data."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Neither feature covers a deleted storage account, so neither can be used to restore one."
+          "text": "The change feed records that changes happened; it does not keep the content of a deleted version."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Versions are kept without a lifecycle rule; lifecycle only helps to clean old versions later."
+          "text": "Immutable means the content of a version cannot be edited; the version can still be deleted."
         }
       ],
-      "reason": "Versioning answers overwrite mistakes and soft delete answers deletion mistakes, so a document container often wants both.",
+      "reason": "Versioning keeps prior states on writes, but a version deleted by its ID is held for recovery when blob soft delete is enabled.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Soft delete creates a version on each write, while versioning covers deleted blobs."
+          "text": "Yes; versioning records the deletion as a new version that holds the old data."
         },
         {
           "optionId": "B",
-          "text": "Both restore a deleted storage account, while versioning also keeps prior writes."
+          "text": "No; the change feed is the feature that keeps the content of deleted versions."
         },
         {
           "optionId": "C",
-          "text": "Versioning needs a lifecycle rule to keep versions, while soft delete does not."
+          "text": "Yes; versions are immutable, so the delete request leaves the data in place."
         },
         {
           "optionId": "D",
-          "text": "Versioning keeps prior states on writes, while soft delete keeps deleted blobs for a time."
+          "text": "No; keeping a deleted version for a time is the job of blob soft delete."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -971,7 +971,7 @@
     },
     "mentalUnitId": "AZ104-N04-B07",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "What is the boundary between versioning and blob soft delete?",
+    "prompt": "An account has blob versioning enabled and blob soft delete disabled. A script deletes a previous version of a blob by its version ID. Can that version be recovered?",
     "questionId": "az104-AZ104-N04-B07-014",
     "sourceRefs": [
       "blob-versioning",

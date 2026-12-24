@@ -13,7 +13,7 @@
         "boundaryOrTradeoff": "Regenerating a key ends the exposure but also ends access for every client still holding that key.",
         "errorCorrection": "Clients still holding the exposed key fail as soon as it is regenerated, long before the last wave is updated. A key expiration policy flags overdue keys; it does not disable or rotate them. Stored access policies govern service SAS, not the account key itself.",
         "mechanismOrProperty": "Two independent keys allow staged rotation while one credential remains valid.",
-        "scenarioApplication": "The team publishes the intact key to the secret store, waits until every wave has switched, and then regenerates the exposed key.",
+        "scenarioApplication": "The team gives the clients the intact key, waits until every wave has switched, and then regenerates the exposed key.",
         "transfer": "The same move-then-regenerate order applies to routine rotation, not only to incidents.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-account-keys-manage"
       },
@@ -153,7 +153,7 @@
         "boundaryOrTradeoff": "Turning off anonymous access closes a different door and leaves key-based requests untouched.",
         "errorCorrection": "Service SAS tokens are signed with an account key and stop working when Shared Key is disabled. Anonymous access is a separate setting; key-based requests still bypass Conditional Access. Conditional Access applies to Entra sign-ins, not to SAS or Shared Key requests.",
         "mechanismOrProperty": "Shared Key doesn't represent the requesting Entra identity and would bypass Conditional Access evaluation.",
-        "scenarioApplication": "The batch jobs move to Entra identities and Shared Key is then disabled, so every request is evaluated by Conditional Access.",
+        "scenarioApplication": "Clients that still use account keys move to Entra identities and Shared Key is then disabled, so every request is evaluated by Conditional Access.",
         "transfer": "Disabling Shared Key also stops service and account SAS, so those clients need Entra or user delegation SAS first.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/shared-key-authorization-prevent"
       },
@@ -263,7 +263,7 @@
         },
         {
           "optionId": "D",
-          "text": "Keep it in Azure App Configuration and grant both servers read access."
+          "text": "Keep it in Azure App Configuration and grant the application read access."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -341,7 +341,7 @@
     },
     "mentalUnitId": "AZ104-N04-B02",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "Which sequence performs routine key1 rotation without outage?",
+    "prompt": "Clients read their connection string from a secret store. Which sequence performs routine key1 rotation without outage?",
     "questionId": "az104-AZ104-N04-B02-005",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -782,7 +782,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Holding Contributor, or any role with listKeys, is effectively data access.",
-        "errorCorrection": "A listed account key signs Shared Key requests; a user delegation SAS is signed with an Entra-issued delegation key instead. Blob authorization through Entra ID has no such fallback; without a data role the request is denied. It has no DataActions; the reads come from Shared Key access with the listed key.",
+        "errorCorrection": "A listed account key signs Shared Key requests; a user delegation SAS is signed with an Entra-issued delegation key instead. Blob authorization through Entra ID has no such fallback; without a data role the request is denied. The Contributor role has no blob DataActions; the reads come from Shared Key access with a listed key.",
         "mechanismOrProperty": "The indirect key path is why management roles with listKeys must be tightly restricted.",
         "scenarioApplication": "The principal lists the key through Resource Manager and signs blob requests with it, so no data role is evaluated.",
         "transfer": "Disabling Shared Key closes this path, because listed keys no longer authorize requests.",
@@ -802,7 +802,7 @@
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "It has no DataActions; the reads come from Shared Key access with the listed key."
+          "text": "The Contributor role has no blob DataActions; the reads come from Shared Key access with a listed key."
         }
       ],
       "reason": "listKeys is a management action in the Contributor role, and a key opens the data plane through Shared Key, outside the data roles.",
@@ -832,7 +832,7 @@
     },
     "mentalUnitId": "AZ104-N04-B02",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "A principal with Storage Account Contributor can list account keys and then read blobs. Why is this possible despite having no Blob Data Reader role?",
+    "prompt": "A principal has the Storage Account Contributor role and no Blob data role, yet reads blobs in the account. What explains this?",
     "questionId": "az104-AZ104-N04-B02-012",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -852,9 +852,9 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Regeneration is a different operation from listing keys and from setting an expiration period.",
-        "errorCorrection": "A Key Vault key rotation creates a new vault key version and does not change the storage account's keys. That sets an expiration reminder policy and does not regenerate key2. The primary key is key1; key2 is regenerated with --key secondary.",
+        "errorCorrection": "A Key Vault key rotation creates a new vault key version and does not change the storage account's keys. `--key-expiration-period-in-days` sets an expiration reminder policy and does not regenerate key2. The primary key is key1; key2 is regenerated with --key secondary.",
         "mechanismOrProperty": "The renew operation changes one account key while leaving the other key valid.",
-        "scenarioApplication": "The pipeline renews the secondary key, which is key2, and leaves key1 serving the clients.",
+        "scenarioApplication": "Renewing the secondary key replaces key2 and leaves key1 serving the clients.",
         "transfer": "Naming the primary key changes key1 instead, so scripts should state the key explicitly.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-account-keys-manage"
       },
@@ -867,7 +867,7 @@
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "That sets an expiration reminder policy and does not regenerate key2."
+          "text": "`--key-expiration-period-in-days` sets an expiration reminder policy and does not regenerate key2."
         },
         {
           "kind": "wrong_option",
@@ -922,9 +922,9 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "A management role can reach data indirectly through listKeys, but a data role cannot change the account.",
-        "errorCorrection": "Contributor changes account settings and lists keys, so it is far more than read access, and data roles carry no key actions. Storage Account Contributor has no DataActions, so through Entra ID it grants no blob access for a data role to narrow. Disabling Shared Key stops key-signed data requests; management actions through Resource Manager are unaffected.",
+        "errorCorrection": "With Shared Key authorization disabled, requests signed with an account key are rejected even if the key can be listed. Storage Account Contributor has no DataActions, so through Entra ID it grants no access to blob data. Storage Account Contributor can read role assignments but cannot create them, so it cannot grant itself a data role.",
         "mechanismOrProperty": "Management-plane capability and identity-based data-plane capability are separate, even though key retrieval can create an indirect data path.",
-        "scenarioApplication": "Operations staff get Storage Account Contributor to manage the account, and applications get a data role for blobs only.",
+        "scenarioApplication": "The operator can edit account settings, and needs a role such as Storage Blob Data Reader to read blobs while Shared Key is disabled.",
         "transfer": "Reviews of who can read data therefore have to include the management roles that list keys.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/authorize-data-access"
       },
@@ -932,17 +932,17 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "Contributor changes account settings and lists keys, so it is far more than read access, and data roles carry no key actions."
+          "text": "With Shared Key authorization disabled, requests signed with an account key are rejected even if the key can be listed."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Storage Account Contributor has no DataActions, so through Entra ID it grants no blob access for a data role to narrow."
+          "text": "Storage Account Contributor has no DataActions, so through Entra ID it grants no access to blob data."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Disabling Shared Key stops key-signed data requests; management actions through Resource Manager are unaffected."
+          "text": "Storage Account Contributor can read role assignments but cannot create them, so it cannot grant itself a data role."
         }
       ],
       "reason": "Management roles control the account resource, including keys through listKeys, while data roles control blob requests by identity.",
@@ -952,19 +952,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Storage Account Contributor reads account properties, while a data role can also list the account keys."
+          "text": "Read blobs by listing an account key and signing the requests with that key."
         },
         {
           "optionId": "B",
-          "text": "Blob access comes with Storage Account Contributor, while a data role narrows it to a container."
+          "text": "Read blobs through Entra ID, because the role includes the blob data actions."
         },
         {
           "optionId": "C",
-          "text": "With Shared Key disabled, Storage Account Contributor loses its management rights, while data roles keep working."
+          "text": "Assign themselves a Blob data role on the account and then read the blobs."
         },
         {
           "optionId": "D",
-          "text": "Storage Account Contributor manages the account and can list keys, while a data role grants access to data."
+          "text": "Change the account's firewall rules, but not read blobs through Entra ID."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -972,7 +972,7 @@
     },
     "mentalUnitId": "AZ104-N04-B02",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "What is the boundary between Storage Account Contributor and a Storage data role?",
+    "prompt": "An operator holds just the Storage Account Contributor role on an account where Shared Key authorization is disabled. What can the operator do?",
     "questionId": "az104-AZ104-N04-B02-014",
     "sourceRefs": [
       "microsoft-az-104-study-guide",

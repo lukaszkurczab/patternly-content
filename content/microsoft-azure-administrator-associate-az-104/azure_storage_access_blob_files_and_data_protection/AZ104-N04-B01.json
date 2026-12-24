@@ -154,7 +154,7 @@
         "boundaryOrTradeoff": "A service endpoint extends a subnet's identity to the public endpoint; only a private endpoint gives the service an address that on-premises routes can reach.",
         "errorCorrection": "Service endpoints serve Azure subnets over the public endpoint and give on-premises clients no private IP. A Private Link service publishes your own application behind a Standard load balancer; a storage account is reached through a private endpoint. A private endpoint targets one subresource, so each storage service needs its own endpoint and DNS zone.",
         "mechanismOrProperty": "Private Link carries the service connection on a VNet private IP and DNS directs the normal Blob hostname to it.",
-        "scenarioApplication": "The datacenter resolves the account's blob name to the endpoint's private IP and reaches it across the circuit without touching the public internet.",
+        "scenarioApplication": "On-premises clients resolve the account's blob name to the endpoint's private IP and reach it across the circuit without touching the public internet.",
         "transfer": "The same pattern covers Azure Files, with a separate file endpoint and its own privatelink zone.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-private-endpoints"
       },
@@ -175,7 +175,7 @@
           "text": "A private endpoint targets one subresource, so each storage service needs its own endpoint and DNS zone."
         }
       ],
-      "reason": "Private Link places the Blob service on a private IP inside the hub VNet, which ExpressRoute private peering can route to from on premises, and DNS maps the account name to that address.",
+      "reason": "Private Link places the Blob service on a private IP inside the connected VNet, which ExpressRoute private peering can route to from on premises, and DNS maps the account name to that address.",
       "type": "choice_single"
     },
     "interaction": {
@@ -186,7 +186,7 @@
         },
         {
           "optionId": "B",
-          "text": "Create a Private Link service in the hub VNet that fronts the account over peering."
+          "text": "Create a Private Link service in the connected VNet that fronts the storage account."
         },
         {
           "optionId": "C",
@@ -293,7 +293,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Virtual-network rules and the trusted-services exception filter the public endpoint; only disabling it makes the account private-only.",
-        "errorCorrection": "An endpoint policy limits which accounts those subnets can reach; the traffic still uses the public endpoint, which stays open to other callers. A service endpoint with a virtual-network rule still reaches the account through its public endpoint, which the requirement forbids. The exception still relies on the public endpoint and covers listed Azure services.",
+        "errorCorrection": "An endpoint policy limits which accounts those subnets can reach; the traffic still uses the public endpoint, which stays open to other callers. Service endpoint traffic still goes to the public endpoint, so disabling public network access cuts these clients off too. The exception still relies on the public endpoint and covers listed Azure services.",
         "mechanismOrProperty": "The private endpoint supplies the private path and the separate account setting closes the public path.",
         "scenarioApplication": "The team creates and approves a Blob endpoint, makes the account name resolve to its private IP, and then disables the public endpoint.",
         "transfer": "A workload that also uses Azure Files needs a second endpoint for the file service before the public path can be closed.",
@@ -308,7 +308,7 @@
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "A service endpoint with a virtual-network rule still reaches the account through its public endpoint, which the requirement forbids."
+          "text": "Service endpoint traffic still goes to the public endpoint, so disabling public network access cuts these clients off too."
         },
         {
           "kind": "wrong_option",
@@ -331,7 +331,7 @@
         },
         {
           "optionId": "C",
-          "text": "Enable a service endpoint on the client subnet and add that subnet to the storage network rules."
+          "text": "Add the client subnet as a VNet rule with a service endpoint, then disable public access."
         },
         {
           "optionId": "D",
@@ -343,7 +343,7 @@
     },
     "mentalUnitId": "AZ104-N04-B01",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "A Blob workload must have no usable public path to its account. Which combination meets the requirement?",
+    "prompt": "A workload must keep reading blobs from an account that has no usable public path. Which combination meets the requirement?",
     "questionId": "az104-AZ104-N04-B01-005",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -1086,7 +1086,7 @@
           "text": "A new endpoint also waits for approval, so the connection has to be approved."
         }
       ],
-      "reason": "An endpoint created in another subscription waits as Pending until someone with rights on the account approves the connection.",
+      "reason": "A private endpoint connection in the Pending state carries no traffic until someone with rights on the storage account approves it.",
       "type": "choice_single"
     },
     "interaction": {
@@ -1273,9 +1273,9 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Enabling the endpoint is a subnet-side change and the allow list is an account-side change, each with its own command.",
-        "errorCorrection": "That creates a private endpoint for the account; it adds no subnet to the list of network rules. That enables the endpoint on the subnet but does not list it in the account's rules. Setting the default action to Deny closes the firewall but adds no subnet; the subnet still needs a network rule.",
+        "errorCorrection": "`az network private-endpoint create` makes a private endpoint and adds no subnet to the account's network rules. `az network vnet subnet update` enables the endpoint on the subnet but does not list it in the account's rules. Setting the default action to Deny closes the firewall but adds no subnet; the subnet still needs a network rule.",
         "mechanismOrProperty": "The network-rule command updates the account's selected-network rules.",
-        "scenarioApplication": "The pipeline calls network-rule add with the subnet's identifiers, and the account then lists the subnet as an allowed network.",
+        "scenarioApplication": "The administrator runs network-rule add with the subnet's identifiers, and the account then lists the subnet as an allowed network.",
         "transfer": "The network-rule list command shows the result, and the same group removes a rule.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-network-security"
       },
@@ -1283,12 +1283,12 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "That creates a private endpoint for the account; it adds no subnet to the list of network rules."
+          "text": "`az network private-endpoint create` makes a private endpoint and adds no subnet to the account's network rules."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "That enables the endpoint on the subnet but does not list it in the account's rules."
+          "text": "`az network vnet subnet update` enables the endpoint on the subnet but does not list it in the account's rules."
         },
         {
           "kind": "wrong_option",
@@ -1345,7 +1345,7 @@
         "boundaryOrTradeoff": "A service endpoint gives the account no private IP address, and a Private Link service publishes your own service rather than consuming Blob.",
         "errorCorrection": "A public zone publishes the private address outside the network and is not the privatelink override. A Private Link service publishes your own service behind a load balancer; consuming Blob privately needs a private endpoint. A service endpoint does not give the account a private address, so no private record would point to it.",
         "mechanismOrProperty": "The endpoint and its DNS integration are distinct resources that must be deployed together.",
-        "scenarioApplication": "The pipeline creates the blob endpoint, then the privatelink zone, the VNet link and the zone group that registers the endpoint's record.",
+        "scenarioApplication": "The blob endpoint is created first, then the privatelink zone, the VNet link and the zone group that registers the endpoint's record.",
         "transfer": "The pattern repeats for each additional subresource, with its own group ID and zone name.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-private-endpoints"
       },
@@ -1413,9 +1413,9 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "The firewall stays relevant after a private endpoint exists whenever public network access remains enabled.",
-        "errorCorrection": "Private endpoint traffic is not evaluated by the network rules and needs no VNet rule; the rules filter only the public endpoint. Each subresource requires its own endpoint, so one blob endpoint does not cover file, queue or table traffic. A service endpoint creates no private IP and keeps traffic on the public endpoint, where the firewall evaluates it.",
+        "errorCorrection": "Private endpoint traffic is not evaluated by the network rules, so it needs no VNet rule on the account. Network rules filter the public endpoint; an empty list does not block traffic that uses a private endpoint. Removing network rules does not change name resolution or move clients away from the private endpoint.",
         "mechanismOrProperty": "One controls the existing public surface, while the other materializes a private IP path.",
-        "scenarioApplication": "On this account, blob traffic from the VNet arrives over the endpoint's private IP, while the other services still depend on the firewall rules.",
+        "scenarioApplication": "Blob clients keep arriving over the endpoint's private IP, while requests to the public endpoint are now refused.",
         "transfer": "Disabling public network access closes the path that network rules filter, leaving private endpoints for clients, apart from any trusted-service or resource-instance exceptions set earlier.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-private-endpoints"
       },
@@ -1423,17 +1423,17 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Private endpoint traffic is not evaluated by the network rules and needs no VNet rule; the rules filter only the public endpoint."
+          "text": "Private endpoint traffic is not evaluated by the network rules, so it needs no VNet rule on the account."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Each subresource requires its own endpoint, so one blob endpoint does not cover file, queue or table traffic."
+          "text": "Network rules filter the public endpoint; an empty list does not block traffic that uses a private endpoint."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A service endpoint creates no private IP and keeps traffic on the public endpoint, where the firewall evaluates it."
+          "text": "Removing network rules does not change name resolution or move clients away from the private endpoint."
         }
       ],
       "reason": "Network rules decide who may use the public endpoint; a private endpoint is a separate entry with its own IP, so rule changes do not affect it and it needs no rule.",
@@ -1443,19 +1443,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Firewall rules filter the public endpoint, while a private endpoint adds a separate private path."
+          "text": "They keep working, since network rules filter just the public endpoint."
         },
         {
           "optionId": "B",
-          "text": "Private endpoint traffic is filtered by the firewall rules once the client's subnet is added as a VNet rule."
+          "text": "They fail until the client subnet is added again as a VNet rule on the account."
         },
         {
           "optionId": "C",
-          "text": "One blob private endpoint covers all storage services, while firewall rules filter the public endpoint."
+          "text": "They fail because the empty rule list also applies to the private IP address."
         },
         {
           "optionId": "D",
-          "text": "A service endpoint and a private endpoint both give the account a private IP, and the firewall treats them alike."
+          "text": "They switch to the public endpoint, where the default Deny action rejects them."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1463,7 +1463,7 @@
     },
     "mentalUnitId": "AZ104-N04-B01",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "How do a storage firewall rule and a private endpoint differ in what they control?",
+    "prompt": "A storage account has a Blob private endpoint and uses selected networks with the default action Deny. An administrator removes all IP and VNet rules. What happens to blob requests that arrive through the private endpoint?",
     "questionId": "az104-AZ104-N04-B01-021",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -1483,9 +1483,9 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Reach differs: a service endpoint is bound to one subnet, while a private endpoint is routable across peering and VPN or ExpressRoute.",
-        "errorCorrection": "It is reversed: a service endpoint relies on a VNet rule, and a private endpoint uses a private IP. A service endpoint covers only its own subnet, while a private endpoint is reachable from peered and on-premises networks. A private endpoint needs no VNet rule; only a service endpoint relies on a virtual-network rule on the account.",
+        "errorCorrection": "A service endpoint creates no private IP for the storage account; a private endpoint is what does that. Over a service endpoint the account identifies the source by its subnet, not by a public IP of the VM. A privatelink record and a network interface belong to a private endpoint, which this subnet does not use.",
         "mechanismOrProperty": "Their routing, DNS, endpoint exposure, and cross-network design are different.",
-        "scenarioApplication": "For the peered VNets and the datacenter, only the private endpoint gives an address that routes from beyond the original subnet.",
+        "scenarioApplication": "The VM still connects to the account's public endpoint, so a peered network or an on-premises server cannot borrow this path and would need its own.",
         "transfer": "When a design needs on-premises access, the answer moves from service endpoints to Private Link.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-private-endpoints"
       },
@@ -1493,17 +1493,17 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "It is reversed: a service endpoint relies on a VNet rule, and a private endpoint uses a private IP."
+          "text": "A service endpoint creates no private IP for the storage account; a private endpoint is what does that."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "A service endpoint covers only its own subnet, while a private endpoint is reachable from peered and on-premises networks."
+          "text": "Over a service endpoint the account identifies the source by its subnet, not by a public IP of the VM."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "A private endpoint needs no VNet rule; only a service endpoint relies on a virtual-network rule on the account."
+          "text": "A privatelink record and a network interface belong to a private endpoint, which this subnet does not use."
         }
       ],
       "reason": "A service endpoint changes how a subnet is identified to the public endpoint, whereas a private endpoint places the service at a private IP address in the VNet.",
@@ -1513,19 +1513,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "A private endpoint admits a subnet to the public endpoint, while a service endpoint gives the account a private IP."
+          "text": "DNS returns a private IP from the subnet, and the public endpoint is bypassed."
         },
         {
           "optionId": "B",
-          "text": "On-premises clients reach Blob over ExpressRoute through a service endpoint, while a private endpoint serves just its own VNet."
+          "text": "The account sees the VM's public IP address, which an IP rule must then list."
         },
         {
           "optionId": "C",
-          "text": "Both designs need a VNet rule on the account, and a private endpoint also needs a private DNS zone."
+          "text": "A privatelink record sends the VM to a network interface inside the VNet."
         },
         {
           "optionId": "D",
-          "text": "A service endpoint admits a subnet to the public endpoint, while a private endpoint adds a private IP in a VNet."
+          "text": "The name still resolves to a public IP, and the account identifies the subnet."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1533,7 +1533,7 @@
     },
     "mentalUnitId": "AZ104-N04-B01",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "How does a service endpoint differ from a private endpoint for Storage?",
+    "prompt": "A subnet gets a Microsoft.Storage service endpoint and a matching VNet rule on a storage account. What happens when a VM in that subnet connects to the account?",
     "questionId": "az104-AZ104-N04-B01-022",
     "sourceRefs": [
       "microsoft-az-104-study-guide",

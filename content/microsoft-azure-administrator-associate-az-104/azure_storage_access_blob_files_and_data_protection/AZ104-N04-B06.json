@@ -115,7 +115,7 @@
         },
         {
           "optionId": "B",
-          "text": "Use the Hot tier and keep the exports there for all seven years."
+          "text": "Use the Hot tier and keep the exports there for their whole retention period."
         },
         {
           "optionId": "C",
@@ -153,7 +153,7 @@
         "boundaryOrTradeoff": "Retrieval delay is the price paid for the lowest storage cost, and early-deletion charges apply if records leave Archive early.",
         "errorCorrection": "Cool is online and costs more to store than Archive when hours of retrieval delay are acceptable. Hot has the highest storage price; the deletion date does not reduce years of storage cost. Archive has a lower storage price than Cold when hours of retrieval delay are acceptable.",
         "mechanismOrProperty": "Archive is designed for long-lived, rarely accessed data with delayed retrieval.",
-        "scenarioApplication": "The team stores the 5 TB in Archive and plans for rehydration time and minimum-duration charges whenever a record is needed.",
+        "scenarioApplication": "The team stores the records in Archive and plans for rehydration time and minimum-duration charges whenever a record is needed.",
         "transfer": "Records with a strict one-hour retrieval requirement would have to stay in an online tier.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/blobs/access-tiers-overview"
       },
@@ -363,7 +363,7 @@
         "boundaryOrTradeoff": "Soft-delete retention keeps deleted data, while the lifecycle rule decides when versions are removed.",
         "errorCorrection": "Targeting base blobs deletes the current blobs that must be preserved. Soft-delete retention keeps deleted data; it does not delete previous versions after 90 days. Lifecycle policies are replaced as a whole, so a partial document drops the other rules.",
         "mechanismOrProperty": "Lifecycle actions distinguish base blobs, previous versions, and snapshots.",
-        "scenarioApplication": "The team enables versioning, adds a rule that targets previous versions with delete after 90 days, and deploys the full policy with the existing rules.",
+        "scenarioApplication": "The team enables versioning, adds a rule that targets previous versions with delete after 90 days, and deploys the full policy including any other rules.",
         "transfer": "Snapshots need their own action in the same rule.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/blobs/lifecycle-management-overview"
       },
@@ -430,8 +430,8 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "A partial document would drop the other three rules, since there is no patch operation.",
-        "errorCorrection": "An account has a single lifecycle policy, so the change belongs in that document. Deleting first leaves blobs without lifecycle actions in between and risks losing the other rules. Replacing the policy with a document that holds only the edited rule removes the other three rules, because the whole policy is replaced.",
+        "boundaryOrTradeoff": "A partial document would drop the other rules, since there is no patch operation.",
+        "errorCorrection": "An account has a single lifecycle policy, so the change belongs in that document. Deleting first leaves blobs without lifecycle actions in between and risks losing the other rules. Replacing the policy with a document that holds only the edited rule removes the other rules, because the whole policy is replaced.",
         "mechanismOrProperty": "Lifecycle management does not support a partial rule patch.",
         "scenarioApplication": "The team gets the full policy, edits the rule, validates the JSON and replaces the policy, then checks later after the next run.",
         "transfer": "A saved copy of the policy document is the rollback path for a bad edit.",
@@ -451,7 +451,7 @@
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Replacing the policy with a document that holds only the edited rule removes the other three rules, because the whole policy is replaced."
+          "text": "Replacing the policy with a document that holds only the edited rule removes the other rules, because the whole policy is replaced."
         }
       ],
       "reason": "The account holds one lifecycle policy that is replaced as a whole, so the edit is made in the full document.",
@@ -573,7 +573,7 @@
         "boundaryOrTradeoff": "Redundancy and region are chosen separately and do not select the access tier.",
         "errorCorrection": "Capacity, growth, region and redundancy leave out read frequency, latency, retention and deletion timing, which drive retrieval, transaction and early-deletion charges. Picking the lowest storage price leaves out deletion timing, so early-deletion and retrieval charges can make the total cost higher. Capacity, region and redundancy do not determine the tier; the access pattern does, and a lowest access price alone can raise storage cost.",
         "mechanismOrProperty": "The lowest storage price alone does not determine total cost or recovery suitability.",
-        "scenarioApplication": "The team measures reads, latency, retention and early deletion for the exports and then prices each tier against them.",
+        "scenarioApplication": "The team measures reads, latency, retention and early deletion for the new data and then prices each tier against them.",
         "transfer": "Re-measuring after a quarter shows whether the tier still fits.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/blobs/access-tiers-overview"
       },
@@ -713,8 +713,8 @@
         "boundaryOrTradeoff": "Lifecycle can cool data down or move cool data back to Hot on access, but it cannot bring data back out of Archive.",
         "errorCorrection": "Rules can delete archived blobs; what they cannot do is rehydrate them to an online tier. Waiting 180 days changes nothing: the 180-day minimum affects early deletion charges, not whether lifecycle can rehydrate. Lifecycle policies are account-level, and none of them can rehydrate archived blobs.",
         "mechanismOrProperty": "Rehydration requires an explicit Set Blob Tier or copy-based operation outside lifecycle management.",
-        "scenarioApplication": "The team uses an explicit set-tier or copy operation for the audit data, keeping the lifecycle rule for cooling only.",
-        "transfer": "Bringing data back for a seasonal event is better scripted in advance.",
+        "scenarioApplication": "The team uses an explicit set-tier or copy operation for the archived data, keeping the lifecycle rule for cooling only.",
+        "transfer": "Bringing data back for a known event is better scripted in advance.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/blobs/lifecycle-management-overview"
       },
       "messages": [
@@ -993,7 +993,7 @@
         "boundaryOrTradeoff": "Tier is a per-blob property, and the account default sets only the starting value.",
         "errorCorrection": "A copy creates a second blob in Archive and leaves the original online, so the blob itself has not been moved. Archive cannot be the account default tier, and a default does not move blobs that have an explicit tier. Lifecycle rules are evaluated about once a day, so the blob is not archived when the command returns.",
         "mechanismOrProperty": "Set Blob Tier changes the access tier without downloading and re-uploading the content.",
-        "scenarioApplication": "The pipeline runs set-tier with Archive for the blob and authorizes it with a data role instead of an account key.",
+        "scenarioApplication": "The administrator runs set-tier with Archive for the blob and authorizes it with a data role instead of an account key.",
         "transfer": "Moving it back later needs a rehydration, so the command is not a symmetric operation.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/blobs/access-tiers-overview"
       },
@@ -1061,9 +1061,9 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Replication policies and stored access policies are different resources with similar names.",
-        "errorCorrection": "That command enables versioning or last access tracking that rules may rely on; it does not deploy lifecycle rules. The or-policy command creates an object replication policy, not a lifecycle management policy. Container policies are stored access policies for SAS, not lifecycle rules.",
+        "errorCorrection": "`az storage account blob-service-properties update` turns on versioning or access tracking; it deploys no lifecycle rules. The or-policy command creates an object replication policy, not a lifecycle management policy. Container policies are stored access policies for SAS, not lifecycle rules.",
         "mechanismOrProperty": "The management-policy resource owns the account's lifecycle rule collection.",
-        "scenarioApplication": "The pipeline submits the complete document through the management-policy command, keeping the existing rules in it.",
+        "scenarioApplication": "The complete document is submitted through the management-policy command, with any rules already in place kept in it.",
         "transfer": "The show command returns the current document before an edit.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/blobs/lifecycle-management-overview"
       },
@@ -1071,7 +1071,7 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "That command enables versioning or last access tracking that rules may rely on; it does not deploy lifecycle rules."
+          "text": "`az storage account blob-service-properties update` turns on versioning or access tracking; it deploys no lifecycle rules."
         },
         {
           "kind": "wrong_option",
@@ -1131,7 +1131,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Both are low-cost tiers, but only one is readable without a wait.",
-        "errorCorrection": "The tiers are reversed here: Archive is the offline tier that needs rehydration before any read. Archive is offline and cannot be read without rehydration, so the two are not both online. Cold is an online tier with immediate reads; only Archive is offline and needs rehydration.",
+        "errorCorrection": "Cold is an online tier with immediate reads; Archive is the tier that has to be rehydrated. An archived blob is offline, so a read fails until it is rehydrated rather than just running slowly. Cold is an online tier, so its blob can be read without any rehydration.",
         "mechanismOrProperty": "The required recovery latency is the decisive capability boundary.",
         "scenarioApplication": "The data that must be readable within seconds stays in an online tier such as Cold, and only the rest may go to Archive.",
         "transfer": "The minimum duration for each tier shapes the cost of moving data between them.",
@@ -1141,17 +1141,17 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "The tiers are reversed here: Archive is the offline tier that needs rehydration before any read."
+          "text": "Cold is an online tier with immediate reads; Archive is the tier that has to be rehydrated."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Archive is offline and cannot be read without rehydration, so the two are not both online."
+          "text": "An archived blob is offline, so a read fails until it is rehydrated rather than just running slowly."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Cold is an online tier with immediate reads; only Archive is offline and needs rehydration."
+          "text": "Cold is an online tier, so its blob can be read without any rehydration."
         }
       ],
       "reason": "Online access is what separates Cold from Archive, so the required latency decides between them.",
@@ -1161,19 +1161,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Cold stays online and readable, while Archive is offline and needs rehydration."
+          "text": "The Cold blob is returned at once, while the Archive read fails until rehydration."
         },
         {
           "optionId": "B",
-          "text": "Cold is offline and needs rehydration, while Archive stays online and readable."
+          "text": "The Cold blob waits for rehydration, while the Archive blob is returned at once."
         },
         {
           "optionId": "C",
-          "text": "Both are online tiers, while Cold has the longer minimum storage duration."
+          "text": "Both are returned, and the Archive read just takes longer and costs more."
         },
         {
           "optionId": "D",
-          "text": "Both are offline tiers, while Cold rehydrates within minutes."
+          "text": "Both reads fail until each blob has been rehydrated to the Hot or Cool tier."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1181,7 +1181,7 @@
     },
     "mentalUnitId": "AZ104-N04-B06",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "What is the boundary between Cold and Archive?",
+    "prompt": "An application reads two rarely used blobs at the same moment, one in the Cold tier and one in the Archive tier. What happens?",
     "questionId": "az104-AZ104-N04-B06-017",
     "sourceRefs": [
       "blob-access-tiers",
@@ -1201,9 +1201,9 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "A blob's own tier outranks the account default.",
-        "errorCorrection": "Blobs with an explicit tier keep it when the default changes. The account default access tier can be changed later. A lifecycle rule changes the tier only when its conditions match, and it does not clear the explicit tier.",
+        "errorCorrection": "Blobs with an explicit tier keep it when the account default changes; nothing clears their setting. A blob without an explicit tier follows the account default, including blobs uploaded before the change. The two are reversed: explicit tiers stay, and blobs without a tier follow the default.",
         "mechanismOrProperty": "Changing the default doesn't mean every existing explicitly tiered blob changes with it.",
-        "scenarioApplication": "If the account default moves from Hot to Cool, the untouched blobs follow while the Archive blobs stay where they are.",
+        "scenarioApplication": "The blobs that never had a tier set are now billed as Cool, while the ones set to Hot stay where they are.",
         "transfer": "The effect of a changed default is limited to blobs that never had an explicit tier.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/blobs/access-tiers-overview"
       },
@@ -1211,17 +1211,17 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "Blobs with an explicit tier keep it when the default changes."
+          "text": "Blobs with an explicit tier keep it when the account default changes; nothing clears their setting."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "The account default access tier can be changed later."
+          "text": "A blob without an explicit tier follows the account default, including blobs uploaded before the change."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "A lifecycle rule changes the tier only when its conditions match, and it does not clear the explicit tier."
+          "text": "The two are reversed: explicit tiers stay, and blobs without a tier follow the default."
         }
       ],
       "reason": "The default is only a starting value for blobs that have no tier of their own, so changing it leaves explicit tiers alone.",
@@ -1231,19 +1231,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "The account default overrides each blob's tier, while a blob tier has no effect on the default."
+          "text": "All the blobs move to Cool, and the explicit Hot settings are cleared."
         },
         {
           "optionId": "B",
-          "text": "The default is fixed at account creation, while a blob tier can be changed later."
+          "text": "Both groups stay Hot, since the default applies to later uploads."
         },
         {
           "optionId": "C",
-          "text": "The explicit tier is cleared when a lifecycle rule evaluates the blob, while the default stays."
+          "text": "Explicit Hot blobs move to Cool, while untiered blobs keep their old tier."
         },
         {
           "optionId": "D",
-          "text": "The default applies to blobs with no explicit tier, while an explicit tier keeps its own."
+          "text": "Untiered blobs are treated as Cool, while blobs set to Hot stay Hot."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1251,7 +1251,7 @@
     },
     "mentalUnitId": "AZ104-N04-B06",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "What is the boundary between the account default access tier and a blob's explicit tier?",
+    "prompt": "Some blobs in an account have no explicit tier and others were set to Hot. The account's default access tier is then changed from Hot to Cool. What happens?",
     "questionId": "az104-AZ104-N04-B06-018",
     "sourceRefs": [
       "blob-access-tiers",

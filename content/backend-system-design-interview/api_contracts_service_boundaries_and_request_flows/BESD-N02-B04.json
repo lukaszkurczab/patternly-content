@@ -353,8 +353,8 @@
     "difficulty": "advanced",
     "feedback": {
       "type": "choice_single",
-      "reason": "Durable enqueue preserves the event beyond the initiating request. A bounded retry window contains load, while durable dead-letter and operator recovery prevent unacknowledged accepted work from disappearing.",
-      "details": "Record the event and stable delivery ID durably before returning accepted. One worker owns up to 8 attempts over 24 hours with exponential backoff; if the partner never acknowledges durable acceptance, preserve the event in a durable dead-letter state and expose it for operator recovery. The receiver acknowledges only after persistence. This is at-least-once delivery within an explicit budget, not infinite retry or silent loss.",
+      "reason": "Durable enqueue before acceptance keeps the event beyond the initiating request, and one event ID lets the partner recognise a repeat. The dead-letter state keeps what was never acknowledged for an operator.",
+      "details": "Record the event and stable delivery ID durably before returning accepted. One worker owns a bounded retry window, for example 8 attempts over 24 hours with exponential backoff; if the partner never acknowledges durable acceptance, preserve the event in a durable dead-letter state and expose it for operator recovery. The receiver acknowledges only after persistence. This is at-least-once delivery within an explicit budget, not infinite retry or silent loss.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -374,7 +374,7 @@
         {
           "kind": "wrong_option",
           "targetId": "webhook_unbounded_retries",
-          "text": "A worker restart resets the count, so the event can be sent far more than eight times and may stay out of dead letter."
+          "text": "An HTTP exchange can complete with an error status, so an event that the partner refused would be marked as delivered and lost."
         }
       ]
     },
@@ -384,29 +384,29 @@
       "options": [
         {
           "optionId": "webhook_async_delivery",
-          "text": "Durably enqueue one delivery; use eight attempts over 24 hours, then retain it in a recoverable dead-letter state."
+          "text": "Durably enqueue one delivery before accepting the event, keep one event ID across attempts, and dead-letter it after the last one."
         },
         {
           "optionId": "webhook_sync_retry",
-          "text": "Durably enqueue one delivery, delete it when a worker picks it up, and retry from that worker's memory."
+          "text": "Delete the event from the durable queue when a worker takes it, and dead-letter it from that worker after the last attempt."
         },
         {
           "optionId": "webhook_ack_before_enqueue",
-          "text": "Return accepted before the delivery event is durably recorded, then attempt to enqueue it in the background."
+          "text": "Accept the event first, then enqueue it durably in the background, and dead-letter it after the last attempt."
         },
         {
           "optionId": "webhook_new_id_each_retry",
-          "text": "Assign a new event identity to each delivery attempt so the receiver can process each message independently."
+          "text": "Give each attempt its own event ID so that the partner can log them separately, and dead-letter the last one."
         },
         {
           "optionId": "webhook_unbounded_retries",
-          "text": "Count a durably queued delivery's attempts in worker memory, and dead-letter it after the eighth."
+          "text": "Treat a completed HTTP exchange as delivery, and dead-letter events whose connection failed on the last attempt."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B04",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A partner endpoint may be unavailable for hours. The sender may make at most 8 attempts over 24 hours; if none is durably acknowledged, the event must remain in a durable dead-letter state for operator recovery. What delivery boundary should the sender use?",
+    "prompt": "A partner endpoint may be unavailable for hours, and the sender may make at most 8 attempts over 24 hours. It has promised that an accepted event is either delivered or kept for an operator, and the partner must not act on it twice. What should the sender do?",
     "questionId": "besd-n02-b04-i023",
     "sourceRefs": [
       "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",

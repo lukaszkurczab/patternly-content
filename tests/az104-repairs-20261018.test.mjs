@@ -137,7 +137,7 @@ test("the three reviewed option sets avoid answer-length cues and remain one-dec
   assert.match(option(subnet, "A").text, /connected prefixes, add a nonoverlapping range, then create a subnet with at least 168 usable addresses/i);
   assert.match(option(subnet, "B").text, /this VNet's own subnets, add a range, then create a subnet/i);
   assert.match(wrongFeedback(subnet, "B").text, /check must cover connected prefixes/i);
-  assert.match(option(subnet, "C").text, /create a subnet with at least 168 usable addresses, then add the range that contains it/i);
+  assert.match(option(subnet, "C").text, /delete the peerings, add a nonoverlapping range and re-peer, then create a subnet with 168 usable addresses/i);
   assert.match(option(subnet, "D").text, /create a \/25 subnet to hold the 168 addresses/i);
 
   const dependency = question(network, "AZ104-N07-B01.json", "010");

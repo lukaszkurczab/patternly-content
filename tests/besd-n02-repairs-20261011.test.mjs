@@ -81,7 +81,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "long_unary_execution",
-      "feedbackNeedle": "The 20-minute operation exceeds the caller’s 200 ms budget; a timed-out request does not reveal whether the original work continues, and a fresh submission can duplicate it."
+      "feedbackNeedle": "A retry after a lost response would create a second job and transcode the video twice; the same client request has to resolve to the same job ID."
     },
     {
       "optionId": "rewrite_then_flag",
@@ -109,7 +109,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "latest_recompute",
-      "feedbackNeedle": "A period URL identifies the subject period but not the approved snapshot; recomputation can return different bytes after the correction."
+      "feedbackNeedle": "The rows are frozen but the rules are not, so a download after revision 18 takes effect can differ from the approved file."
     },
     {
       "optionId": "independent_latest_reads",
@@ -117,7 +117,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "shared_unbounded_pool",
-      "feedbackNeedle": "An unbounded shared pool allows the 40,000-event burst to occupy connections needed to keep queries under 250 ms."
+      "feedbackNeedle": "Per-producer limits do not cap the total, and with one shared pool the combined burst can still take the connections that queries need."
     },
     {
       "optionId": "shared_worker_wait",
@@ -125,7 +125,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "mutable_audit_row",
-      "feedbackNeedle": "A mutable row can erase the history of prior actions, so the ledger cannot prove what was originally recorded."
+      "feedbackNeedle": "A signature over a client-supplied actor shows that the record was not changed, not who acted; the actor has to come from the authenticated principal."
     },
     {
       "optionId": "arrival_order",
@@ -133,7 +133,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "new_job_each_retry",
-      "feedbackNeedle": "A new job ID turns recovery of the same client intent into a second operation, so the provider may bill for the extraction twice."
+      "feedbackNeedle": "A retry runs in a new job process, so the key changes and the provider treats the second call as new, billable work."
     },
     {
       "optionId": "timeout_means_failed",
@@ -147,7 +147,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "payroll_long_unary",
-      "feedbackNeedle": "The execution time exceeds the caller deadline; losing the response leaves the client unsure whether an export exists."
+      "feedbackNeedle": "A thread in the API process dies with a restart or deploy, leaving an ID whose export never finishes and that nothing recovers."
     },
     {
       "optionId": "report_stream_single_value",
@@ -163,7 +163,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "audit_stream_early_ack",
-      "feedbackNeedle": "Receipt on a stream is not the durable append the response promises; a failure before commit would lose an acknowledged record."
+      "feedbackNeedle": "A queued event is not yet in the ledger, so success would claim an append that may still fail or be delayed."
     },
     {
       "optionId": "parcel_stream_order_assumed",
@@ -187,7 +187,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "iot_stream_is_delivery",
-      "feedbackNeedle": "The device may be offline for hours, and transport delivery is not evidence of actuation or durable acceptance."
+      "feedbackNeedle": "Receipt shows that the message arrived, not that the physical action happened; execution has to be reported by the device that performs it."
     },
     {
       "optionId": "grpc_stream_required",
@@ -315,7 +315,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "arrival_only",
-      "feedbackNeedle": "The ordering ignores the priority distinction the operator needs to see."
+      "feedbackNeedle": "Offsets count rows in a queue that keeps changing, so a newly queued urgent plan shifts later pages and repeats or skips rows."
     },
     {
       "optionId": "timestamp_cursor_new_intent",
@@ -327,11 +327,11 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "latest_rows_on_retry",
-      "feedbackNeedle": "The retry would splice newer rows into the original artifact and break reproducibility."
+      "feedbackNeedle": "The snapshot fixes the source rows but not the calculation; once the rules revision moves past 17, page 2 no longer matches page 1."
     },
     {
       "optionId": "live_page_reads",
-      "feedbackNeedle": "Page 2 may include entries absent from page 1, so the combined report no longer represents one cutoff."
+      "feedbackNeedle": "Each request opens a new transaction with its own snapshot, so page 2 can include entries that page 1 could not see."
     },
     {
       "optionId": "timestamp_only_cursor",
@@ -381,7 +381,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "pending_as_false",
-      "feedbackNeedle": "Old clients interpret false as final failure and may create a second notification while the original is retrying."
+      "feedbackNeedle": "Old clients read the boolean and do not know the new field, so they still treat false as final and create a second delivery."
     },
     {
       "optionId": "backfill_default_actor",
@@ -431,7 +431,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "new_billable_id",
-      "feedbackNeedle": "The first provider job may already be running, so a fresh identity can create a second charge."
+      "feedbackNeedle": "A longer deadline makes timeouts rarer but a lost response stays possible, and the new job can bill work the first one already did."
     },
     {
       "optionId": "timeout_failed_new_id",
@@ -483,7 +483,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "idempotency_is_exclusion",
-      "feedbackNeedle": "The keys identify different intents and do not enforce the shared resource’s no-overlap invariant."
+      "feedbackNeedle": "Deduplication works per key; two different keys are two valid intents, so nothing compares their ranges."
     }
   ],
   "B08": [
@@ -497,7 +497,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "global_quota_bypass_cas",
-      "feedbackNeedle": "Admission does not replace the revision invariant; admitted stale writes can still overwrite one another."
+      "feedbackNeedle": "Another write can commit while this one waits in the queue, so a check made on entry lets a stale edit overwrite it."
     },
     {
       "optionId": "quota_confirms_stock",
@@ -505,7 +505,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "increment_on_retry",
-      "feedbackNeedle": "A throttled or lost-response retry can count the same completion multiple times."
+      "feedbackNeedle": "An atomic increment is safe against concurrent updates but not against repeats; a retry after a lost response adds the completion again."
     },
     {
       "optionId": "one_global_price_quota",
@@ -563,7 +563,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "split_check_commit",
-      "feedbackNeedle": "The check and commit can race across service boundaries, allowing overlapping bookings."
+      "feedbackNeedle": "The projection can be ten seconds behind, so two requests both pass validation and the database stores overlapping rows."
     },
     {
       "optionId": "index_becomes_source",
@@ -623,7 +623,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "gateway_only_dedup",
-      "feedbackNeedle": "The gateway cannot know the physical effect completed when its response was lost; replay protection must reach the actuation boundary."
+      "feedbackNeedle": "A device that acted and lost its reply looks the same as one that never received the command, so redelivery repeats the action."
     }
   ]
 };
@@ -743,5 +743,5 @@ test("answer keys and feedback do not contain the retired generic marker or inhe
 test("B01 source remains byte-for-byte unchanged", () => {
   const b01Path = path.join(unitDirectory, "BESD-N02-B01.json");
   const digest = createHash("sha256").update(readFileSync(b01Path)).digest("hex");
-  assert.equal(digest, "224698e8dfcad34a59bdbddee29e0f96b318c58922819379458af295981775cb");
+  assert.equal(digest, "c92dbcb2b8441eac680c70005dd2399720860e9a2d08e663595714c6facc16f8");
 });

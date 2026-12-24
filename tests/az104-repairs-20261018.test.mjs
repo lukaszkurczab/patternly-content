@@ -99,8 +99,8 @@ test("the P1 corrections make the decisive facts explicit and preserve negative 
   assert.match(nic.feedback.details.boundaryOrTradeoff, /single NIC cannot span two subnets/i);
 
   const licensing = question(identity, "AZ104-N01-B08.json", "012");
-  assert.match(licensing.prompt, /inherit the tenant's location/i);
-  assert.match(licensing.prompt, /where the product is unavailable/i);
+  assert.match(licensing.prompt, /not in the tenant's own country/i);
+  assert.doesNotMatch(licensing.prompt, /usage location/i, "the cause is diagnosed, not stated");
   assert.match(licensing.feedback.reason, /falls back to the tenant location/i);
   assert.match(licensing.feedback.details.boundaryOrTradeoff, /hide bad onboarding data/i);
   assert.match(option(licensing, "A").text, /usage location, then verify the assignment/i);
@@ -115,10 +115,11 @@ test("the P1 corrections make the decisive facts explicit and preserve negative 
   assert.match(contractor.feedback.details.errorCorrection, /home organization should remain the authority/i);
 
   const provider = question(governance, "AZ104-N02-B02.json", "003");
-  assert.match(provider.prompt, /supported Microsoft\.ContainerService API version and a supported region/i);
-  assert.match(provider.prompt, /reports Microsoft\.ContainerService as NotRegistered/i);
+  assert.match(provider.prompt, /supported API version and region/i);
+  assert.match(provider.prompt, /subscription that has never run AKS/i);
+  assert.doesNotMatch(provider.prompt, /NotRegistered/i, "the state is diagnosed, not stated");
   assert.match(option(provider, "C").text, /confirm regional availability/i);
-  assert.match(provider.feedback.reason, /not the error-code name alone/i);
+  assert.match(provider.feedback.reason, /may lack the resource provider registration/i);
   assert.match(provider.feedback.details.boundaryOrTradeoff, /Registering globally/i);
 });
 
@@ -184,7 +185,8 @@ test("all 102 N02-B01/B02 distractors are proposals, not pre-submit explanations
   }
 
   const location = question(governance, "AZ104-N02-B02.json", "002");
-  assert.match(location.prompt, /metadata location is West Europe/i);
+  assert.match(location.prompt, /resource group was created in West Europe/i);
+  assert.match(location.feedback.reason, /has a metadata location/i);
   assert.match(location.prompt, /VM .*North Europe/i);
   assert.equal(location.answer.optionId, "D");
   assert.match(option(location, "C").text, /second resource group per region/i);

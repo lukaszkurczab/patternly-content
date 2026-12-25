@@ -4,27 +4,22 @@
 // question tree (content/<trackId>/<nodeId>/<mentalUnitId>.json), so it never reaches the
 // question loader. Questions opt in to terms with `glossaryTermIds`.
 //
-// Three bank-level rules are enforced here:
+// Two bank-level rules are enforced here:
 //   1. every `glossaryTermIds` entry exists in the bank glossary;
 //   2. one alias of each listed term occurs in the question's prompt
-//      (options are deliberately not searched: the glossary must not help eliminate options);
-//   3. a definition explains the concept and must not decide a question: neither the
-//      definition nor the example may contain the text of a correct answer of any question
-//      that lists the term. A hit is a defect until a human records it in
-//      config/glossary-reviews/<trackId>.json as not deciding the question.
+//      (options are deliberately not searched: the glossary must not help eliminate options).
+// A definition may contain the correct answer: the learner opens it knowingly as a hint.
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { GLOSSARY_TERM_ID_PATTERN } from "./question-contract.mjs";
 
 export const GLOSSARY_SCHEMA_VERSION = "patternly-glossary-v1";
-export const GLOSSARY_REVIEWS_SCHEMA_VERSION = "patternly-glossary-reviews-v1";
 export const MAX_DEFINITION_SENTENCES = 3;
 const DEFAULT_ROOT_DIRECTORY = path.resolve(fileURLToPath(new URL("../../", import.meta.url)));
 const TERM_KEYS = ["termId", "term", "aliases", "definition", "example", "sourceRef", "relatedTermIds"];
 const REQUIRED_TERM_KEYS = ["termId", "term", "aliases", "definition", "sourceRef"];
 const LIMITS = Object.freeze({ term: 120, definition: 600, example: 300, aliasMin: 2, aliasMax: 80 });
-const MIN_OVERLAP_LENGTH = 3;
 
 function isRecord(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -132,73 +127,8 @@ export function validateGlossary(glossary, { trackId } = {}) {
   return { valid: errors.length === 0, errors };
 }
 
-export function normalizeForOverlap(value) {
-  return value.normalize("NFKC").toLocaleLowerCase("en").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-}
-
-// Texts that are correct answers: selected options of choice questions and accepted values of
-// complexity / decision-matrix dimensions. Ordering answers are an order, not a text.
-export function correctAnswerTexts(question) {
-  const type = question?.interaction?.type;
-  if (type === "choice_single" || type === "choice_multiple") {
-    const ids = new Set(type === "choice_single" ? [question.answer?.optionId] : question.answer?.optionIds ?? []);
-    return (question.interaction.options ?? []).filter((option) => ids.has(option.optionId)).map((option) => option.text);
-  }
-  if (type === "complexity" || type === "decision_matrix") {
-    return (question.interaction.dimensions ?? []).flatMap((dimension) => {
-      const accepted = new Set(dimension.acceptedValueIds ?? []);
-      return (dimension.values ?? []).filter((value) => accepted.has(value.valueId)).map((value) => value.text);
-    });
-  }
-  return [];
-}
-
-export function findAnswerOverlaps(glossary, questions) {
-  const terms = new Map((glossary?.terms ?? []).map((term) => [term.termId, term]));
-  const overlaps = [];
-  for (const question of questions) {
-    for (const termId of question.glossaryTermIds ?? []) {
-      const term = terms.get(termId);
-      if (!term) continue;
-      for (const field of ["definition", "example"]) {
-        if (typeof term[field] !== "string") continue;
-        const haystack = ` ${normalizeForOverlap(term[field])} `;
-        for (const answerText of correctAnswerTexts(question)) {
-          const needle = normalizeForOverlap(answerText);
-          if (needle.length >= MIN_OVERLAP_LENGTH && haystack.includes(` ${needle} `)) {
-            overlaps.push({ termId, questionId: question.questionId, field, answerText });
-          }
-        }
-      }
-    }
-  }
-  return overlaps;
-}
-
-export function validateGlossaryReviews(reviews, { trackId } = {}) {
-  const errors = [];
-  if (!exactKeys(reviews, ["schemaVersion", "trackId", "answerOverlapReviews"], ["schemaVersion", "trackId", "answerOverlapReviews"], "glossaryReviews", errors)) return { valid: false, errors };
-  if (reviews.schemaVersion !== GLOSSARY_REVIEWS_SCHEMA_VERSION) addError(errors, "glossaryReviews.schemaVersion", `must equal ${GLOSSARY_REVIEWS_SCHEMA_VERSION}`);
-  if (trackId !== undefined && reviews.trackId !== trackId) addError(errors, "glossaryReviews.trackId", `must equal ${trackId}`);
-  if (!Array.isArray(reviews.answerOverlapReviews)) addError(errors, "glossaryReviews.answerOverlapReviews", "must be an array");
-  else {
-    const seen = new Set();
-    reviews.answerOverlapReviews.forEach((review, index) => {
-      const reviewPath = `glossaryReviews.answerOverlapReviews[${index}]`;
-      if (!exactKeys(review, ["termId", "questionId", "note"], ["termId", "questionId", "note"], reviewPath, errors)) return;
-      text(review.termId, `${reviewPath}.termId`, errors);
-      text(review.questionId, `${reviewPath}.questionId`, errors);
-      text(review.note, `${reviewPath}.note`, errors);
-      const key = `${review.termId}\u0000${review.questionId}`;
-      if (seen.has(key)) addError(errors, reviewPath, "duplicates another review");
-      seen.add(key);
-    });
-  }
-  return { valid: errors.length === 0, errors };
-}
-
 // Bank-level usage check. `glossary` is null when the bank has no glossary file.
-export function validateGlossaryUsage(glossary, questions, { reviews = null } = {}) {
+export function validateGlossaryUsage(glossary, questions) {
   const errors = [];
   const terms = new Map((glossary?.terms ?? []).map((term) => [term.termId, term]));
   for (const question of questions) {
@@ -219,30 +149,11 @@ export function validateGlossaryUsage(glossary, questions, { reviews = null } = 
       if (!occurs) addError(errors, label, `no alias of ${termId} occurs in prompt`);
     }
   }
-  const reviewed = new Set((reviews?.answerOverlapReviews ?? []).map((review) => `${review.termId}\u0000${review.questionId}`));
-  const overlaps = findAnswerOverlaps(glossary, questions);
-  const live = new Set();
-  for (const overlap of overlaps) {
-    const key = `${overlap.termId}\u0000${overlap.questionId}`;
-    live.add(key);
-    if (!reviewed.has(key)) {
-      addError(errors, `glossary term ${overlap.termId}.${overlap.field}`, `contains the correct answer of ${overlap.questionId} ("${overlap.answerText}"); fix the definition or record a review`);
-    }
-  }
-  for (const review of reviews?.answerOverlapReviews ?? []) {
-    if (!live.has(`${review.termId}\u0000${review.questionId}`)) {
-      addError(errors, `glossary review ${review.termId}/${review.questionId}`, "is stale: the overlap no longer exists");
-    }
-  }
-  return { valid: errors.length === 0, errors, overlaps };
+  return { valid: errors.length === 0, errors };
 }
 
 export function glossaryPath(rootDirectory, trackId) {
   return path.join(rootDirectory, "content", "glossaries", `${trackId}.json`);
-}
-
-export function glossaryReviewsPath(rootDirectory, trackId) {
-  return path.join(rootDirectory, "config", "glossary-reviews", `${trackId}.json`);
 }
 
 function readOptionalJson(filePath) {
@@ -251,19 +162,14 @@ function readOptionalJson(filePath) {
 
 export function loadBankGlossary({ rootDirectory = DEFAULT_ROOT_DIRECTORY, trackId } = {}) {
   return {
-    glossary: readOptionalJson(glossaryPath(rootDirectory, trackId)),
-    reviews: readOptionalJson(glossaryReviewsPath(rootDirectory, trackId))
+    glossary: readOptionalJson(glossaryPath(rootDirectory, trackId))
   };
 }
 
 // Full bank check used by the builder: file shapes plus usage against the bank's questions.
-export function validateBankGlossary({ glossary, reviews, questions, trackId }) {
+export function validateBankGlossary({ glossary, questions, trackId }) {
   const errors = [];
   if (glossary) errors.push(...validateGlossary(glossary, { trackId }).errors);
-  if (reviews) {
-    if (!glossary) errors.push("glossaryReviews: exists without a bank glossary");
-    errors.push(...validateGlossaryReviews(reviews, { trackId }).errors);
-  }
-  if (errors.length === 0) errors.push(...validateGlossaryUsage(glossary, questions, { reviews }).errors);
+  if (errors.length === 0) errors.push(...validateGlossaryUsage(glossary, questions).errors);
   return { valid: errors.length === 0, errors };
 }

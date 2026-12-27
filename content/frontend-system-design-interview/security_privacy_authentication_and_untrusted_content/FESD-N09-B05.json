@@ -143,7 +143,7 @@
     },
     "mentalUnitId": "FESD-N09-B05",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A dispatcher moves reservation R-42 for tenant North, but another operator may have edited it. Which value in each dimension is required before the service accepts the move?",
+    "prompt": "A dispatcher who can work for more than one tenant moves reservation R-42 for tenant North, but another operator may have edited it. Which value in each dimension is required before the service accepts the move?",
     "questionId": "fesd-n09-b05-i101",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html"
@@ -307,7 +307,7 @@
       "type": "ordering",
       "reason": "Resolve the report policy from its identifier, check the authenticated actor against that policy, and return the protected report only after authorization.",
       "details": {
-        "boundaryOrTradeoff": "The requested identifier must be resolved to the report and its access policy before the actor can be evaluated against it. The service must check this actor against the resolved report policy before returning protected content. The report body is returned only after that check succeeds; denied and missing cases should use the safe response contract.",
+        "boundaryOrTradeoff": "The requested identifier must be resolved to the report and its access policy before the actor can be evaluated against it. The service must check this actor against the resolved report policy before returning protected content. The report body is returned only after that check succeeds; denied and missing cases should get a response that reveals nothing.",
         "errorCorrection": "Treating possession of the link as permission, or checking access before resolving which report and policy apply, returns the report to anyone a colleague pastes the URL to.",
         "mechanismOrProperty": "The URL only names the report; the service resolves the stored owner and access policy for that identifier and then checks the signed-in actor against it before sending any content.",
         "scenarioApplication": "A colleague pastes a report link into chat; the recipient opens it, the service resolves the report's policy, finds they are not covered, and returns a not-allowed response with no report content."
@@ -326,7 +326,7 @@
         {
           "kind": "broken_relation",
           "targetId": "authorize_actor->return_allowed",
-          "text": "The report body is returned only after that check succeeds; denied and missing cases should use the safe response contract."
+          "text": "The report body is returned only after that check succeeds; denied and missing cases should get a response that reveals nothing."
         }
       ]
     },
@@ -381,7 +381,6 @@
       "type": "decision_matrix",
       "reason": "Reconnect requires current authorization for both the document and the comment action; cached visibility does not prove either.",
       "details": {
-        "boundaryOrTradeoff": "The service checks current access before the mutation. If permission was revoked, it denies the write and the client can preserve the unsent comment without exposing document content.",
         "errorCorrection": "Relying on token claims, treating workspace membership as access to D-8, or accepting the comment under an offline timestamp would let a revoked editor's comment through.",
         "mechanismOrProperty": "Reconnect does not restore revoked access. Recheck current document access and comment permission separately; if denied, preserve the user’s draft locally.",
         "scenarioApplication": "An admin removes the editor from D-8 while she is offline; on reconnect the service denies her revision-12 comment and the client keeps her text locally so she can recover it."
@@ -523,7 +522,7 @@
       "reason": "Signing is a separate permission from reading or previewing, and it applies to a specific revision. The service checks that this actor may sign R-14 and binds the signature to that exact revision, so a later edit cannot change what was signed.",
       "details": {
         "boundaryOrTradeoff": "Authorize the signing action for the actor and the resolved revision, then store the signature against that same revision.",
-        "errorCorrection": "Authorize the signing action for the actor and the resolved revision, then store the signature against that same revision. A check against another revision, a document-wide grant, a signature attached to the document record or a check made when the preview opened each leave something signed that was not checked at that moment.",
+        "errorCorrection": "A check against another revision, a document-wide grant, a signature attached to the document record or a check made when the preview opened each leave something signed that was not checked at that moment.",
         "mechanismOrProperty": "Signing is its own permission and it applies to one revision: the service resolves R-14, checks that this actor may sign it, and stores the signature against that revision so later edits cannot change what was signed.",
         "scenarioApplication": "An editor previews R-14 while a newer revision exists and presses Sign; the service checks sign rights for R-14 and binds the signature to R-14, not to whatever is latest."
       },
@@ -827,7 +826,7 @@
       "details": {
         "boundaryOrTradeoff": "The service checks the actor’s rollout permission on the mutation. If the check fails or cannot be completed, the assignment is not changed; a client flag cannot grant access.",
         "errorCorrection": "A stale role claim, a view right, a check outside the API, an old cached permission or an alert sent after the write can each let a change to cohort C-17 happen without a current right.",
-        "mechanismOrProperty": "A feature flag decides which interface appears; it does not authenticate the operator or authorize the assignment mutation. Deny and audit unauthorized service requests.",
+        "mechanismOrProperty": "A feature flag decides which interface appears; it does not authenticate the operator or authorize the assignment mutation.",
         "scenarioApplication": "A viewer finds the assignment endpoint and posts a change for C-17; the service rejects it, logs the denied attempt, and the cohort stays unchanged although the client flag shows the new UI."
       },
       "messages": [
@@ -839,12 +838,12 @@
         {
           "kind": "wrong_value",
           "targetId": "actor|client_admin_flag",
-          "text": "Many operators can view experiments while few may change assignments, so a view right is not enough."
+          "text": "Viewing an experiment and changing its assignments are different rights, so a view right is not enough."
         },
         {
           "kind": "omitted_dimension",
           "targetId": "actor",
-          "text": "Viewing experiments and changing cohort assignments are different rights held by different numbers of operators."
+          "text": "Viewing experiments and changing cohort assignments are different rights."
         },
         {
           "kind": "wrong_value",
@@ -1412,7 +1411,7 @@
       "reason": "Localization changes the words on screen, not who may do what. The service evaluates the actor, the target calendar and the move action with the same rule in every locale, and translated labels only describe the result.",
       "details": {
         "boundaryOrTradeoff": "The service evaluates the actor, calendar, and requested mutation. Locale changes the presentation text, not the permission rule.",
-        "errorCorrection": "The service evaluates the actor, the target calendar and the requested mutation with one rule. A translated label used as the operation name, a creator or viewer check in place of the move right and decisions cached without the actor all miss that rule.",
+        "errorCorrection": "One rule covers every locale. A translated label used as the operation name, a creator or viewer check in place of the move right and decisions cached without the actor all miss that rule.",
         "mechanismOrProperty": "Translation bundles supply words, not rules: the move is authorized by the service from the actor, the target calendar and the action, with the same outcome whichever locale the request came from.",
         "scenarioApplication": "A user switches the calendar from English to Polish and moves an appointment on a team calendar they cannot edit; the service refuses in both languages and only the message text differs."
       },
@@ -1491,7 +1490,6 @@
       "details": {
         "boundaryOrTradeoff": "Resolving the document comes before the policy check, because the policy belongs to that document. The check comes before the response, because returning content first would leak data.",
         "errorCorrection": "Returning a document before the policy check, or authorizing the dashboard as a whole, hands the user documents they are not entitled to, even if only one of them is displayed.",
-        "mechanismOrProperty": "Authorization must be evaluated per object. The service resolves the requested document and its policy, then checks whether the current actor may access that specific document. Only then is content returned.",
         "scenarioApplication": "The dashboard can reference several documents, but the user is entitled to only one. Every request for another document must be denied, even if its name is visible in the list.",
         "transfer": "If the user's entitlements change, the same per-document check applies to every later request."
       },
@@ -1633,7 +1631,6 @@
       "type": "decision_matrix",
       "reason": "Preview access and publish authority are distinct permissions, so the service must refuse a publish request from an editor who may only preview, even when the request is sent directly to the API and the Publish button was never shown.",
       "details": {
-        "boundaryOrTradeoff": "The publication service checks permission for module M-4 on every publish request. Hiding the button can guide the editor, but a direct API request must still be rejected.",
         "errorCorrection": "A global author role, an old token claim, a CSRF token, a UI header, or a deferred publish can let something be published without a current right on M-4, and copying the draft to a public path publishes it whatever the flag says.",
         "mechanismOrProperty": "Hiding Publish is presentation only. The service must reject a direct publish request when the actor has preview but not publish capability.",
         "scenarioApplication": "A preview-only editor copies the publish request from developer tools and sends it for M-4; the service rejects it for lack of publish permission although the button was never shown."
@@ -2005,7 +2002,6 @@
       "details": {
         "boundaryOrTradeoff": "The service first needs the target calendar mutation and actor context to evaluate permission. After authorization, the service checks the current revision so conflicts are reported only to an allowed actor. Commit and publish ordered notifications only when the authorized mutation matches the current revision.",
         "errorCorrection": "Checking the revision before permission lets an unauthorized user learn the calendar's current state; ordering notifications by sequence never replaces the permission check.",
-        "mechanismOrProperty": "Authorization comes before the conflict check, so a user without permission never learns the calendar's current revision or state. Sequence numbers only order notifications and never grant permission.",
         "scenarioApplication": "A colleague without edit rights on a shared calendar tries to move an appointment while events race over the channel; the service rejects the request before touching the revision, and an authorized move commits only if its revision is still current."
       },
       "messages": [

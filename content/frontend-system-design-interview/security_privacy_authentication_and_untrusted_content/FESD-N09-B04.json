@@ -78,7 +78,6 @@
       "type": "choice_single",
       "reason": "Token lifetime and refresh are security decisions owned by the authentication service, while frame time is a rendering concern. The profile shows the page's own tile work on the main thread, so the map team moves that work into a worker.",
       "details": {
-        "boundaryOrTradeoff": "Token issuance, expiry, and refresh belong to the authentication service boundary. Rendering throughput should be measured and optimized independently.",
         "errorCorrection": "A longer token lifetime, a requestAnimationFrame wrapper, a promise chain and will-change do not take the tile work off the main thread. Change the rendering path, and leave credential lifetime with the authentication service.",
         "mechanismOrProperty": "The tile responses have already arrived, so the frame time goes to the page's own decoding and drawing; a worker with an OffscreenCanvas does that away from input handling.",
         "scenarioApplication": "The profile shows tile work filling most of a slow frame while panning; the team decodes and draws tiles in a worker and leaves token handling alone."
@@ -156,7 +155,7 @@
       "type": "ordering",
       "reason": "Keep credential custody in the authentication boundary, let the owning feature make the protected request, and give the shared dialog only the minimum display state.",
       "details": {
-        "boundaryOrTradeoff": "Public screens render the same dialog, so anything passed to it is readable by every importing team; the boundary that holds the credential and the component that displays data stay separate.",
+        "boundaryOrTradeoff": "Public screens render the same dialog, so anything the dialog receives is handled by shared code that every team imports; the boundary that holds the credential and the component that displays data stay separate.",
         "errorCorrection": "Passing the token or session object into the shared dialog as a prop lets every importing team, including public screens, read it; pass only the derived display state instead.",
         "mechanismOrProperty": "The credential stays inside the authentication boundary and the dialog is a pure view: it receives only display fields the owning feature already fetched, so it cannot leak what it never holds.",
         "scenarioApplication": "The account-settings feature fetches the profile with its session and hands the dialog a name and an email string, while public screens render the same dialog with no session and nothing to leak."
@@ -355,7 +354,7 @@
     },
     "mentalUnitId": "FESD-N09-B04",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "An on-call engineer investigates a rise in expired-session responses. Many people outside the authentication team can read the general telemetry. Which telemetry choices preserve the needed correlation while limiting what readers can learn or reuse?",
+    "prompt": "An on-call engineer investigates a rise in expired-session responses. Many people outside the authentication team can read the general telemetry. Which telemetry choices preserve the needed correlation while limiting what readers can learn or reuse? Only the authentication team may read these events.",
     "questionId": "fesd-n09-b04-i104",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html",
@@ -867,7 +866,7 @@
     },
     "mentalUnitId": "FESD-N09-B04",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "A field inspector queues observations offline, and the server session may expire before synchronization. Which recovery behavior is safe?",
+    "prompt": "A field inspector queues observations offline, and the server session has expired by the time of synchronization. Which recovery behavior is safe?",
     "questionId": "fesd-n09-b04-i110",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html"
@@ -964,7 +963,7 @@
       "type": "decision_matrix",
       "reason": "Cache only the public article representation broadly; keep personalized data private, account-scoped, and invalidated on account change.",
       "details": {
-        "boundaryOrTradeoff": "Public representation, shared-cache policy, and account-change handling protect different cache boundaries and do not form a required implementation sequence.",
+        "boundaryOrTradeoff": "Public representation, shared-cache policy, and account-change handling protect different cache boundaries.",
         "errorCorrection": "A panel fragment keyed by URL, hydration data in cacheable HTML, an ETag used as if it separated readers, account IDs in public URLs and cleanup tied to the sign-out button each let one reader's data reach another.",
         "mechanismOrProperty": "The shared article stays cacheable because it holds nothing account-specific; personalization is fetched separately with private or non-storable headers, and any client cache is keyed by account.",
         "scenarioApplication": "A reader signs out and another signs in on the same browser: the article comes from the shared cache, while the personalization panel is cleared and refetched under the new account."
@@ -1178,7 +1177,6 @@
       "type": "choice_single",
       "reason": "Marker save and upload initiation are separate protected operations, so each can succeed or fail on its own when the session expires. The UI keeps the local marker edits, restores authentication, and reports each service result separately instead of assuming either operation went through.",
       "details": {
-        "boundaryOrTradeoff": "Marker persistence and upload initiation can end differently after one expiry, so the UI keeps their results apart; only the service can confirm what it accepted.",
         "errorCorrection": "Resending under new keys, replaying blindly, treating a sent request as a started upload or a renewed session as success each mistakes an unknown outcome for a known one.",
         "mechanismOrProperty": "Marker persistence and upload initiation are independent operations, so an expiry can hit one without the other; the UI tracks each as its own outcome while local edits stay in memory.",
         "scenarioApplication": "The session lapses after the marker save succeeded but before the upload started: after sign-in the UI shows the markers as saved, offers to start the upload, and never claims the upload began."
@@ -1303,7 +1301,7 @@
     },
     "mentalUnitId": "FESD-N09-B04",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "An editor changes accounts while a local draft cache still contains the previous user’s draft. What sequence prevents that cache from becoming another user’s published content?",
+    "prompt": "An editor changes accounts while a local draft cache that holds one draft per document still contains the previous user’s draft. What sequence prevents that cache from becoming another user’s published content?",
     "questionId": "fesd-n09-b04-i115",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html",
@@ -1331,7 +1329,7 @@
       "type": "decision_matrix",
       "reason": "Keep the resume identifier with the curator's account on the server, authenticate with a current session, and require the service to authorize this actor for this upload.",
       "details": {
-        "boundaryOrTradeoff": "A locator identifies resumable state, authentication establishes the current actor, and authorization grants the resume operation. These are independent requirements rather than a strict preparation order.",
+        "boundaryOrTradeoff": "A locator identifies resumable state, authentication establishes the current actor, and authorization grants the resume operation.",
         "errorCorrection": "An ID derived from file name and size or kept in one browser's storage does not reliably find the upload, and trusting the upload ID or an old permission snapshot skips the check on who is resuming now.",
         "mechanismOrProperty": "The upload ID only locates the paused state; the current session says who is resuming, and the service decides whether that actor may add chunks to that exact upload.",
         "scenarioApplication": "A curator signs in again from another device days later, picks the unfinished upload listed on the account, and the service accepts chunks only after confirming that this person may write to it."
@@ -1476,7 +1474,7 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "type": "ordering",
-      "reason": "Authenticate the operator, load the current reservation, check permission for its current state, and commit against its version while recording the committed audit result.",
+      "reason": "Authenticate the operator, load the current reservation, check permission for its current state, and commit only if its version still matches the one the form loaded, while recording the committed audit result.",
       "details": {
         "boundaryOrTradeoff": "The reservation lookup is protected and must run under a valid operator session. The move permission applies to the loaded reservation in its current state, so the service needs that object before checking the action. The update may commit only against the checked version; the audit record must describe the committed result.",
         "errorCorrection": "Checking permission against a stale copy, or committing without the version, can let a move succeed on a reservation that has changed, and an audit entry written before the commit may describe a move that never happened.",
@@ -1525,7 +1523,7 @@
     },
     "mentalUnitId": "FESD-N09-B04",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "An operator moves a reservation while the account session may have expired. The reservation also has a version and audit record. What sequence checks both session and current object authority?",
+    "prompt": "An operator moves a reservation while the account session may have expired. The reservation also has an audit record and a version, which the move form loaded. What sequence checks both session and current object authority?",
     "questionId": "fesd-n09-b04-i117",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html",
@@ -1543,7 +1541,6 @@
       "type": "choice_single",
       "reason": "A Secure, HttpOnly cookie travels over HTTPS and stays out of reach of page scripts, while the browser still attaches it to same-origin requests. Price and discount remain server decisions: the service recomputes them at checkout whatever the browser displayed.",
       "details": {
-        "boundaryOrTradeoff": "HttpOnly prevents page scripts from reading the cookie; the browser still sends a matching cookie. Secure limits it to HTTPS. The service independently validates the order and price.",
         "errorCorrection": "A cookie sent without Secure or readable by scripts exposes the session, while a discount kept from sign-in or computed from a tier sent by the browser gives the wrong price.",
         "mechanismOrProperty": "Secure keeps the cookie on HTTPS and HttpOnly hides it from page script, but neither says anything about price: the service computes the discount from its own records and pricing rules.",
         "scenarioApplication": "At checkout the browser shows 15% off for a gold-tier customer, but when the order is submitted the service recomputes the total from its own pricing rules and charges that amount."
@@ -1629,7 +1626,7 @@
       "details": {
         "boundaryOrTradeoff": "Credentials, navigable filters, and selected rows have different lifetimes and trust boundaries; export authorization still belongs to the service.",
         "errorCorrection": "A token that scripts can read, a denylist that lets private terms into the URL, filters that a shared link cannot reach, row IDs in a link and rights checked when a row is ticked each put data or a decision in the wrong place.",
-        "mechanismOrProperty": "The URL, the token store and the feature state have different audiences, so each holds one kind of data; the export call carries the session cookie, and the service decides which selected rows this admin may export.",
+        "mechanismOrProperty": "The URL, the token store and the feature state have different audiences, so each holds one kind of data; the export call is authenticated by the session, and the service decides which selected rows this admin may export.",
         "scenarioApplication": "An admin pastes the filtered table link into a ticket: it carries the status and date filters only, while the selected rows stay in feature state and the service authorizes the export with the admin's session."
       },
       "messages": [
@@ -1646,7 +1643,7 @@
         {
           "kind": "omitted_dimension",
           "targetId": "credential_state",
-          "text": "The export endpoint uses the admin's session, which table components do not need to read."
+          "text": "The export endpoint authenticates the admin's session, which table components do not need to read."
         },
         {
           "kind": "wrong_value",

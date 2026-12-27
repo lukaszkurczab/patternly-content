@@ -14,7 +14,7 @@
       "type": "ordering",
       "reason": "Record the session generation on each request and fence the response against the currently active generation before rendering; this prevents a late result from crossing an account switch.",
       "details": {
-        "boundaryOrTradeoff": "The client must record which authenticated generation issued the request before any response can be compared with the active account. The response must arrive before its attached generation can be checked. The comparison must happen before rendering so a response from the previous account cannot populate the current view.",
+        "boundaryOrTradeoff": "The client must record which authenticated generation issued the request before any response can be compared with the active account. The current generation has to be read after the response resolves, because the account can change while the request is in flight. The view may change only after the two generations have been compared.",
         "errorCorrection": "Rendering a late response because it arrived last, or because its payload looks valid, shows the previous account's report to the new user; a valid-looking payload does not show which session asked, so the tag has to be kept on the client.",
         "mechanismOrProperty": "Each request is tagged with the session generation it was sent under, so the client can compare the tag with the active generation when the response arrives instead of trusting whichever response comes back.",
         "scenarioApplication": "A user signs out of account A and into account B while a report search is still running; the response comes back tagged generation A while B is active, so it is dropped and B's view is never overwritten."
@@ -28,12 +28,12 @@
         {
           "kind": "broken_relation",
           "targetId": "receive_response->compare_generation",
-          "text": "The response must arrive before its attached generation can be checked."
+          "text": "The current generation has to be read after the response resolves, because the account can change while the request is in flight."
         },
         {
           "kind": "broken_relation",
           "targetId": "compare_generation->discard_stale",
-          "text": "The comparison must happen before rendering so a response from the previous account cannot populate the current view."
+          "text": "The view may change only after the two generations have been compared."
         }
       ]
     },
@@ -43,19 +43,19 @@
       "elements": [
         {
           "elementId": "compare_generation",
-          "text": "Compare its generation with the currently active session."
+          "text": "Read the generation of the session that is signed in now."
         },
         {
           "elementId": "tag_request",
-          "text": "Capture the request with the active session generation."
+          "text": "Copy the session generation into the search request."
         },
         {
           "elementId": "discard_stale",
-          "text": "Discard it when the generations differ; never render it into the new account."
+          "text": "Update the view only if the two generations match."
         },
         {
           "elementId": "receive_response",
-          "text": "Receive the delayed response after the account changes."
+          "text": "Await the response to the report search."
         }
       ]
     },
@@ -355,7 +355,7 @@
     },
     "mentalUnitId": "FESD-N09-B04",
     "nodeId": "security_privacy_authentication_and_untrusted_content",
-    "prompt": "An on-call engineer investigates a rise in expired-session responses. Many people outside the authentication team can read the general telemetry. No outside service is approved to hold authentication diagnostics. Which telemetry choices preserve the needed correlation without recording bearer credentials or details that name a person?",
+    "prompt": "An on-call engineer investigates a rise in expired-session responses. Many people outside the authentication team can read the general telemetry. Which telemetry choices preserve the needed correlation while limiting what readers can learn or reuse?",
     "questionId": "fesd-n09-b04-i104",
     "sourceRefs": [
       "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html",
@@ -443,7 +443,7 @@
       "type": "choice_single",
       "reason": "Provider sessions and results are independent. The client keeps the two confirmed itineraries, marks the third provider as needing sign-in, and asks for reauthentication with that provider, so a failure in one provider does not hide or invalidate results from the others.",
       "details": {
-        "boundaryOrTradeoff": "Represent the provider-specific expiry explicitly and retain only confirmed healthy results. Reauthentication succeeds only after that provider accepts the renewed session.",
+        "boundaryOrTradeoff": "An expired provider session is a different failure from an empty result or an unhealthy service.",
         "errorCorrection": "Represent the provider-specific expiry explicitly in client state and keep the confirmed results from healthy providers on screen. Reauthentication succeeds when that provider accepts the renewed session, not when a retry is sent, and cached results from an expired session stay marked as unconfirmed until the provider responds.",
         "mechanismOrProperty": "Each provider has its own session, so the client tracks expiry per provider and the other providers' confirmed itineraries stay on screen while one provider waits for sign-in.",
         "scenarioApplication": "The planner shows the itineraries from two providers and a sign-in prompt for the third; once the third accepts the renewed session, its results are fetched and added to the list."

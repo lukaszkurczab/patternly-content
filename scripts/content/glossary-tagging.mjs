@@ -1,15 +1,10 @@
 // Deterministic glossary tagging (LEARN-GLOSSARY-01, G2). One mechanism produces every
 // `glossaryTermIds` of a bank:
 //   tag(term, question) = an alias of the term occurs in `prompt` (after removing the term's
-//                         blocked phrases)
-//                         AND the question lies in an allowed scope of the term (allowScopes:
-//                         units where the term is background, never the subject of the question
-//                         or the feature that decides the answer; a term without scopes is
-//                         never assigned)
-//                         AND (term, question) is not an explicit exclusion
+//                         blocked phrases);
 //   then terms implied by a more specific tagged term are dropped (impliedBy).
-// Allowed scopes are "node" or "node/unit" paths. Exclusions record manual leak decisions so a recompute
-// never restores them. Config: config/glossary-tagging/<trackId>.json.
+// A definition may reveal the answer: the learner opens it knowingly as a hint and such an answer
+// is counted differently (owner decision 2026-12-25). Config: config/glossary-tagging/<trackId>.json.
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { findAliasOccurrence } from "./glossary-contract.mjs";
@@ -25,38 +20,17 @@ export function loadTaggingConfig(rootDirectory, trackId) {
   return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
 }
 
-export function inAllowedScope(config, termId, question) {
-  const scopes = config.allowScopes?.[termId] ?? [];
-  return scopes.some((scope) => scope === question.nodeId || scope === `${question.nodeId}/${question.mentalUnitId}`);
-}
-
 function promptFor(config, termId, prompt) {
   let value = prompt;
   for (const phrase of config.blockedPhrases?.[termId] ?? []) value = value.split(phrase).join(" ");
   return value;
 }
 
-// A conceptual question about the term itself ("What must a feasibility predicate satisfy?",
-// "What does a stable sort guarantee?"): the term is the grammatical subject right after the
-// question word and an auxiliary verb. A definition would answer such a question.
-function escapeForPattern(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-export function isConceptualAboutTerm(term, prompt) {
-  return term.aliases.some((alias) => new RegExp(
-    `^(?:What|Which|Why|How)\\b[^?.]{0,40}?\\b(?:must|should|does|do|is|are|can|will)\\s+(?:[\\p{L}\\p{N}'-]+\\s+){0,3}?${escapeForPattern(alias)}(?![\\p{L}\\p{N}])`,
-    "iu"
-  ).test(prompt));
-}
-
 export function computeGlossaryTermIds(glossary, config, question) {
-  const excluded = new Set((config.exclusions ?? []).filter((entry) => entry.questionId === question.questionId).map((entry) => entry.termId));
   const tagged = new Set();
   for (const term of glossary.terms) {
-    if (excluded.has(term.termId) || !inAllowedScope(config, term.termId, question)) continue;
     const prompt = promptFor(config, term.termId, question.prompt);
-    if (term.aliases.some((alias) => findAliasOccurrence(prompt, alias)) && !isConceptualAboutTerm(term, question.prompt)) tagged.add(term.termId);
+    if (term.aliases.some((alias) => findAliasOccurrence(prompt, alias))) tagged.add(term.termId);
   }
   for (const [termId, specific] of Object.entries(config.impliedBy ?? {})) {
     if (specific.some((other) => tagged.has(other))) tagged.delete(termId);

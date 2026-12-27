@@ -39,7 +39,6 @@ test("each current successor presents its distinct case facts, conceals the key,
     const ordinal = successorNumbers(unit).indexOf(Number(id.slice(-3)));
     assert.match(question.prompt, scenarioAnchors[unit][ordinal], id);
     assert.equal(question.questionRelation, undefined, `${id}: identity does not expose lineage in the learner question`);
-    assert.equal(question.constraints.some((constraint) => /primary mental unit/i.test(constraint)), false, id);
     assert.equal(question.feedback.details.mechanismOrProperty.includes("Primary mental unit"), false, id);
     assert.deepEqual(Object.keys(question.feedback.details).sort(), ["boundaryOrTradeoff", "errorCorrection", "mechanismOrProperty", "scenarioApplication", "transfer", "url"].sort(), id);
     assert.equal(validateQuestion(question).valid, true, id);
@@ -47,7 +46,6 @@ test("each current successor presents its distinct case facts, conceals the key,
     const accepted = question.interaction.options.find(({ optionId }) => optionId === question.answer.optionId);
     assert.ok(accepted, id);
     assert.equal(question.prompt.includes(accepted.text), false, `${id}: key is not repeated in prompt`);
-    assert.equal(question.constraints.some((constraint) => constraint.toLowerCase() === accepted.text.toLowerCase()), false, id);
     assert.equal(question.feedback.reason.includes(accepted.text), false, id);
     assert.doesNotMatch(question.feedback.reason, /The accepted choice applies|In this scenario/i, id);
     assert.ok(!["a", "b", "c", "d"].includes(accepted.optionId), `${id}: fresh option identity`);

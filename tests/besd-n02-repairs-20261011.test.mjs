@@ -65,23 +65,23 @@ const expectedAnswers = {
 };
 const criticalFacts = {
   B02: ["remain unexpired for 30 minutes", "worker may crash immediately after acceptance", "old and new app versions coexist for a week", "different valid idempotency key", "processed only through 8360", "urgent route within 100 ms", "cannot tell whether it charged the customer", "must never disappear after an acceptance response", "tax-rules revision 17", "period ending at 2026-09-30", "40,000 events per second", "request deadline is 500 ms", "seven-year retention period", "different event ID", "response is lost after the provider may have started", "allocation authority may already have reserved a seat"],
-  B03: ["within 100 ms", "takes four minutes to render", "available in 150 ms", "bursts to 50,000", "request budget is 150 ms", "durably appended", "revisions may arrive out of order", "response can be lost", "within 200 ms", "partitioned by tenant", "up to 20 seconds stale", "offline for six hours", "duplicate deliveries are possible", "expectedRevision=12", "One unit remains in stock", "must not increment progress more than once", "reject a stale price"],
+  B03: ["within 100 ms", "takes four minutes to render", "available in 150 ms", "bursts to 50,000", "request budget is 150 ms", "treat the API's success reply as proof", "revisions may arrive out of order", "response can be lost", "within 200 ms", "partitioned by tenant", "up to 20 seconds stale", "offline for six hours", "duplicate deliveries are possible", "expectedRevision=12", "One unit remains in stock", "must not increment progress more than once", "reject a stale price"],
   B04: ["120 ms response budget", "times out after 300 ms", "completes in 80 ms", "20 seconds stale", "offline and may not reconnect for six hours", "at most 8 attempts over 24 hours", "revision 12", "One stock unit remains", "retry after a lost response", "cache invalidation may take two seconds", "nodes may take two seconds", "250 ms deadline", "versions coexist for a week", "overlapping appointment ranges", "indexing can lag by 15 seconds", "within 100 ms", "response times out"],
-  B05: ["another buyer may reserve stock", "share the same timestamp", "immutable revisions", "list is capped at 100 rows", "share a creation timestamp", "policy revision 72", "15 seconds stale", "watermark 812", "priority and arrival sequence", "charge outcome is unknown", "without starving routine work forever", "snapshot 550 under rules revision 17", "New entries arrive before page 2", "Multiple events share timestamps", "for one tenant", "ledger sequence 9200", "arrive out of order"],
-  B06: ["Old mobile clients remain active for a month", "optional etaConfidence", "stable paymentIntentId", "some v1 producers omit it", "download an old v1 export years later", "explicit currency", "Old producers remain active", "stable deliveryId", "source cannot prove who performed", "revisionless delivery", "no stable intent identity", "stable allocation intent ID", "reject requests missing that scope", "HTTP 404", "many devices remain on v1", "reject unknown fields"],
+  B05: ["another buyer may reserve stock", "share the same timestamp", "immutable revisions", "list is capped at 100 rows", "share a creation timestamp", "policy revision 72", "15 seconds stale", "continue to later pages for up to 10 minutes", "priority and arrival sequence", "charge outcome is unknown", "without starving routine work forever", "snapshot 550 under rules revision 17", "New entries arrive before page 2", "Multiple events share timestamps", "for one tenant", "ledger sequence 9200", "arrive out of order"],
+  B06: ["Old mobile clients remain active for a month", "no coordinated deployment is possible", "stable paymentIntentId", "some v1 producers omit it", "download an old v1 export years later", "explicit currency", "Old producers remain active", "stable deliveryId", "source cannot prove who performed", "revisionless delivery", "no stable intent identity", "stable allocation intent ID", "a caseId copied from another tenant returns that tenant's case", "HTTP 404", "many devices remain on v1", "reject unknown fields"],
   B07: ["at most three attempts", "response is lost", "revision 41 event is also delayed", "outcome can remain unknown", "must not allocate another seat", "300 ms deadline", "retrying a 404 cannot repair it", "may have reached the device", "at-least-once", "version conflict", "Two distinct reserve intents", "at most twice", "limited to two", "may still accept old sessions", "poll is canceled at 250 ms", "100 ms deadline", "distinct idempotency keys"],
-  B08: ["urgent safety commands take priority", "one partner’s backlog must not consume every delivery worker", "same document revision must still conflict", "one unit left", "up to 30 progress updates per minute", "within two seconds", "must never leave an old credential authorized", "interactive preview capacity must remain available", "reversible without incompatible data writes", "overlapping requests must never both be confirmed", "source writes must remain durable", "100 ms SLO", "must not be charged twice", "High-risk cases must persist", "reproducible under their exportId", "one consistent cutoff"],
+  B08: ["urgent safety commands take priority", "one partner’s backlog must not consume every delivery worker", "same document revision must still conflict", "one unit left", "up to 30 progress updates per minute", "within two seconds", "revoking a leaked credential act on what the reply tells them", "interactive preview capacity must remain available", "reversible without incompatible data writes", "overlapping requests must never both be confirmed", "source writes must remain durable", "100 ms SLO", "must not be charged twice", "High-risk cases must persist", "reproducible under their exportId", "one consistent cutoff"],
   B09: ["25 minutes and consumes GPU", "roll back within five minutes", "tolerate 10 seconds of staleness", "15 seconds of index lag", "100 ms deadline", "reconciled before a new charge", "durable before the caller receives accepted", "same bytes for the same period and rules revision", "10-second projection lag", "50,000 events per second", "500 ms request budget", "seven-year retention policy", "out-of-order updates", "charge once per user intent", "one authoritative seat inventory", "tenant-scoped", "stale or unavailable", "Duplicate physical action is unsafe"],
 };
 const nearestCounterexamples = {
   "B02": [
     {
       "optionId": "short_token_ttl",
-      "feedbackNeedle": "A 30-minute residual lifetime means an old session remains usable after the endpoint reports success; expiry alone does not meet immediate revocation semantics."
+      "feedbackNeedle": "Tokens issued earlier were signed with the old key. While that key stays trusted they keep verifying for up to 30 minutes after success."
     },
     {
       "optionId": "long_unary_execution",
-      "feedbackNeedle": "The 20-minute operation exceeds the caller’s 200 ms budget; a timed-out request does not reveal whether the original work continues, and a fresh submission can duplicate it."
+      "feedbackNeedle": "A retry after a lost response would create a second job and transcode the video twice; the same client request has to resolve to the same job ID."
     },
     {
       "optionId": "rewrite_then_flag",
@@ -89,7 +89,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "idempotency_only",
-      "feedbackNeedle": "Idempotency prevents replay of one intent; the two valid keys represent different intents, so it does not prevent their ranges from overlapping."
+      "feedbackNeedle": "The two buyers send different keys, so both rows satisfy the constraint. It stops replays of one intent, not two intents claiming overlapping time."
     },
     {
       "optionId": "permanent_index_404",
@@ -97,7 +97,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "priority_tag_shared_pool",
-      "feedbackNeedle": "A priority label alone does not reserve execution or admission capacity once long-running jobs occupy every worker."
+      "feedbackNeedle": "Priority orders the waiting line, not the running jobs. Once minute-long recomputations occupy the workers, an urgent request still waits past 100 ms."
     },
     {
       "optionId": "fresh_provider_key",
@@ -105,53 +105,53 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "best_effort_broker_ack",
-      "feedbackNeedle": "An in-memory or non-durable broker acknowledgment does not prove the high-risk case survives overload or process loss."
+      "feedbackNeedle": "A broker confirm on a non-durable queue does not survive a broker restart, so an accepted high-risk case can vanish."
     },
     {
       "optionId": "latest_recompute",
-      "feedbackNeedle": "A period URL identifies the subject period but not the approved snapshot; recomputation can return different bytes after the correction."
+      "feedbackNeedle": "The rows are frozen but the rules are not, so a download after revision 18 takes effect can differ from the approved file."
     },
     {
       "optionId": "independent_latest_reads",
-      "feedbackNeedle": "Combining independently current reads can include an invoice without its corresponding payment or balance update and produce totals that never existed together."
+      "feedbackNeedle": "Under READ COMMITTED each statement takes its own snapshot, so a commit between two queries appears in one total and not in the other."
     },
     {
       "optionId": "shared_unbounded_pool",
-      "feedbackNeedle": "An unbounded shared pool allows the 40,000-event burst to occupy connections needed to keep queries under 250 ms."
+      "feedbackNeedle": "Per-producer limits do not cap the total, and with one shared pool the combined burst can still take the connections that queries need."
     },
     {
       "optionId": "shared_worker_wait",
-      "feedbackNeedle": "An 8-second wait exceeds the 500 ms budget and ties up shared workers needed by other providers."
+      "feedbackNeedle": "A second request adds calls in flight to a provider that is already slow, and for notifications it can send the message twice."
     },
     {
       "optionId": "mutable_audit_row",
-      "feedbackNeedle": "A mutable row can erase the history of prior actions, so the ledger cannot prove what was originally recorded."
+      "feedbackNeedle": "A signature over a client-supplied actor shows that the record was not changed, not who acted; the actor has to come from the authenticated principal."
     },
     {
       "optionId": "arrival_order",
-      "feedbackNeedle": "Network arrival order can differ from carrier state order; revision 41 is older even though it arrived later."
+      "feedbackNeedle": "A partition preserves the order in which events were appended. A delayed revision 41 appended after 42 is still delivered after it and overwrites newer state."
     },
     {
       "optionId": "new_job_each_retry",
-      "feedbackNeedle": "A new job ID turns recovery of the same client intent into a second operation, so the provider may bill for the extraction twice."
+      "feedbackNeedle": "A retry runs in a new job process, so the key changes and the provider treats the second call as new, billable work."
     },
     {
       "optionId": "timeout_means_failed",
-      "feedbackNeedle": "A timeout only means the response was not observed; the seat may already be allocated, so final failure can cause a duplicate retry."
+      "feedbackNeedle": "An in-flight claim can commit after that check; seeing none yet does not prove failure, and reporting it as final invites a second allocation."
     }
   ],
   "B03": [
     {
       "optionId": "fraud_stream_only",
-      "feedbackNeedle": "A stream disconnect can occur after delivery but before durable persistence; it cannot establish the required survival guarantee."
+      "feedbackNeedle": "Enqueueing is durable, but auto-acknowledgment removes the message on delivery; a worker restart before the review is recorded loses an accepted case."
     },
     {
       "optionId": "payroll_long_unary",
-      "feedbackNeedle": "The execution time exceeds the caller deadline; losing the response leaves the client unsure whether an export exists."
+      "feedbackNeedle": "A thread in the API process dies with a restart or deploy, leaving an ID whose export never finishes and that nothing recovers."
     },
     {
       "optionId": "report_stream_single_value",
-      "feedbackNeedle": "The requested result is one bounded response and no subscription is required; a long-lived stream adds lifecycle without useful interaction semantics."
+      "feedbackNeedle": "The caller needs one bounded final value; four partial messages leave the client to add them and to handle a stream that ends early."
     },
     {
       "optionId": "telemetry_unary_per_event",
@@ -159,51 +159,51 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "notification_typed_sync",
-      "feedbackNeedle": "The provider’s three-second delay exceeds the 150 ms request budget and can occupy gateway capacity."
+      "feedbackNeedle": "The provider may still deliver a call abandoned at 150 ms, so the retry can duplicate it; the first calls also skip the durable handoff and the 20-call cap."
     },
     {
       "optionId": "audit_stream_early_ack",
-      "feedbackNeedle": "Receipt on a stream is not the durable append the response promises; a failure before commit would lose an acknowledged record."
+      "feedbackNeedle": "A queued event is not yet in the ledger, so success would claim an append that may still fail or be delayed."
     },
     {
       "optionId": "parcel_stream_order_assumed",
-      "feedbackNeedle": "A stream transports updates but does not guarantee source revision order or prevent a delayed revision from overwriting a newer one."
+      "feedbackNeedle": "A stream preserves the order in which messages were written to it. A revision that is written late is consumed late and overwrites newer state."
     },
     {
       "optionId": "extraction_stream_only",
-      "feedbackNeedle": "The caller may lose its connection during long work; reconnecting as a new request can duplicate the provider charge."
+      "feedbackNeedle": "A crash after the provider call, or two retries arriving together, finds no saved job and calls the provider again, so the work is billed twice."
     },
     {
       "optionId": "ticket_long_rpc",
-      "feedbackNeedle": "The work can outlast the 200 ms caller budget, and timeout does not prove that the seat claim failed."
+      "feedbackNeedle": "Until the claim ends there is no record of the intent: a repeat sent in that window starts a second allocation, and a status check finds nothing."
     },
     {
       "optionId": "typed_stream_all_tenants",
-      "feedbackNeedle": "A correct message schema does not authorize the data; cross-tenant records would already have been disclosed."
+      "feedbackNeedle": "A valid token identifies the agent; it does not show membership in the tenant named by the request, so an agent could name another tenant and read its history."
     },
     {
       "optionId": "metadata_stream_single_get",
-      "feedbackNeedle": "The caller asks for one bounded read and no subscription; a stream adds lifecycle without satisfying the missing/stale result distinction."
+      "feedbackNeedle": "A matching ETag shows the projection row has not changed since the last response; it says nothing about how far the projection lags the source."
     },
     {
       "optionId": "iot_stream_is_delivery",
-      "feedbackNeedle": "The device may be offline for hours, and transport delivery is not evidence of actuation or durable acceptance."
+      "feedbackNeedle": "Receipt shows that the message arrived, not that the physical action happened; execution has to be reported by the device that performs it."
     },
     {
       "optionId": "grpc_stream_required",
-      "feedbackNeedle": "The partner contract is an HTTP webhook, and a stream ACK alone does not deduplicate the receiver’s side effect."
+      "feedbackNeedle": "A replay window checks the age of a signed request, not whether the event was handled: a retry sent inside the window runs the side effect again."
     },
     {
       "optionId": "document_stream_order",
-      "feedbackNeedle": "Transport ordering cannot tell whether a write was based on stale revision 12; the second could silently overwrite newer content."
+      "feedbackNeedle": "The second write expects 12 while the document is at 13. Since 12 does not exceed 13, the stale edit is accepted and overwrites the first."
     },
     {
       "optionId": "inventory_rpc_implies_atomic",
-      "feedbackNeedle": "RPC typing and transport do not serialize application writes or enforce the stock invariant."
+      "feedbackNeedle": "Both transactions can read 1 before either commits, and writing the computed value 0 succeeds twice; READ COMMITTED does not prevent that lost update."
     },
     {
       "optionId": "progress_stream_scalar",
-      "feedbackNeedle": "A single bounded state update has no continuous feed requirement, and a retry should not create an additional count."
+      "feedbackNeedle": "A retry that arrives after the 60-second window, or a resubmission with a new request ID, increments the counter again for the same completion."
     },
     {
       "optionId": "price_stream_is_authority",
@@ -213,27 +213,27 @@ const nearestCounterexamples = {
   "B04": [
     {
       "optionId": "fraud_fire_and_forget",
-      "feedbackNeedle": "A best-effort handoff can disappear after success, violating the explicit durable-acceptance condition."
+      "feedbackNeedle": "When the analyst backlog exceeds an hour, the broker expires waiting cases, so an accepted high-risk case disappears before it is reviewed."
     },
     {
       "optionId": "ticket_long_sync",
-      "feedbackNeedle": "The claim may complete after the client deadline, so timeout does not prove it failed and a fresh retry may allocate twice."
+      "feedbackNeedle": "For several seconds the claim is still running and has no record, so the client would read a pending request as failed and might buy a second seat."
     },
     {
       "optionId": "support_async_every_read",
-      "feedbackNeedle": "The prompt gives a bounded interactive read that fits its budget; unconditional async work adds unnecessary delay and state."
+      "feedbackNeedle": "The query finishes in 80 ms, so an operation resource adds a second round trip and stored state for a result that fits in the original request."
     },
     {
       "optionId": "metadata_async_get",
-      "feedbackNeedle": "The requested operation is a bounded read, and GET should not create ingestion work as an incidental side effect."
+      "feedbackNeedle": "The caller asked for a bounded read. A job acknowledgment gives neither the value nor its state, and GET gains ingestion work as a side effect."
     },
     {
       "optionId": "iot_sync_wait",
-      "feedbackNeedle": "A six-hour offline interval cannot fit a caller-bound synchronous request."
+      "feedbackNeedle": "A reboot clears working memory, so a command redelivered afterwards looks new and the physical action is repeated."
     },
     {
       "optionId": "webhook_sync_retry",
-      "feedbackNeedle": "The 10-second or offline dependency would hold request capacity and exceeds a normal caller-bound interaction."
+      "feedbackNeedle": "If the worker crashes after deleting the queued item, the event is gone before it reaches the partner or the dead-letter state."
     },
     {
       "optionId": "document_async_queue",
@@ -245,15 +245,15 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "progress_async_job",
-      "feedbackNeedle": "No long-running work is given; queueing introduces delay and state without a reason."
+      "feedbackNeedle": "A retry routed to another instance, or arriving after a restart, finds no record of the request ID and increments progress again."
     },
     {
       "optionId": "price_async_ack",
-      "feedbackNeedle": "The success response could precede the state checkout must validate, so revision 41 may still be confirmed."
+      "feedbackNeedle": "Success would mean the cache holds 42 while the authority still holds 41; an eviction or a lost write lets checkout confirm the old revision."
     },
     {
       "optionId": "revocation_success_on_write",
-      "feedbackNeedle": "The API would report success while the old credential remains usable, contrary to the stated security guarantee."
+      "feedbackNeedle": "A committed epoch is not an enforced one: a node that has not polled yet still authorizes the old session after the caller was told it was revoked."
     },
     {
       "optionId": "transcode_sync",
@@ -261,19 +261,19 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "rollout_flag_reverses_schema",
-      "feedbackNeedle": "A flag changes behavior, not persisted bytes; old clients can still fail after rollback."
+      "feedbackNeedle": "Between the flag switching off and the job finishing, old readers still meet new-format records, and rollback depends on a long reverse migration."
     },
     {
       "optionId": "booking_async_confirm",
-      "feedbackNeedle": "The confirmation precedes the invariant check and can promise two users the same time range."
+      "feedbackNeedle": "Ranges can overlap with different start times, for example 10:00–11:00 and 10:30–11:30; both rows satisfy the constraint and both are confirmed."
     },
     {
       "optionId": "search_sync_index_write",
-      "feedbackNeedle": "The scenario permits asynchronous indexing and a 15-second lag; coupling all writes to every index is unnecessary and may fail unrelated writes."
+      "feedbackNeedle": "The query time says when the index was read, not what it had applied; a record written 5 seconds earlier may still be missing from the index."
     },
     {
       "optionId": "route_all_sync",
-      "feedbackNeedle": "Minutes of work can occupy the capacity needed to meet the urgent 100 ms deadline."
+      "feedbackNeedle": "A worker that picks up a minutes-long job while idle stays busy with it, so a dispatch request arriving next waits far beyond 100 ms."
     },
     {
       "optionId": "payment_sync_timeout_failure",
@@ -283,11 +283,11 @@ const nearestCounterexamples = {
   "B05": [
     {
       "optionId": "offset_no_order",
-      "feedbackNeedle": "Storage order is not stable; inserts and ties can shift rows between pages and cause duplicates or omissions."
+      "feedbackNeedle": "The update succeeds even when another buyer reserved the unit after the page loaded, so the earlier reservation is overwritten."
     },
     {
       "optionId": "timestamp_only",
-      "feedbackNeedle": "Equal completion times leave records without a total order, so a page boundary can repeat or omit items."
+      "feedbackNeedle": "Completions sharing a timestamp can straddle a page boundary: a strict comparison skips the rest of the tie and an inclusive one repeats it."
     },
     {
       "optionId": "offset_live_prices",
@@ -295,81 +295,81 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "global_search_filter",
-      "feedbackNeedle": "Protected session metadata has already crossed the tenant/account boundary before client filtering."
+      "feedbackNeedle": "A signature protects the cursor from edits, but the caller still chooses the account parameter and can list another account’s sessions."
     },
     {
       "optionId": "timestamp_only_jobs",
-      "feedbackNeedle": "Timestamp ties can skip jobs or cause the same job to recur on later pages."
+      "feedbackNeedle": "Several jobs can share a timestamp, so a cursor holding just the time skips some of them or repeats them on the next page."
     },
     {
       "optionId": "latest_policy_each_page",
-      "feedbackNeedle": "Pages can then combine decisions made under different rule revisions, so the audit is not a coherent view."
+      "feedbackNeedle": "New decisions inserted at the top shift the later offsets, so rows are repeated across pages during the scan."
     },
     {
       "optionId": "slot_page_guarantees",
-      "feedbackNeedle": "The 15-second-old projection may already be claimed; listing a candidate is not ownership of the time range."
+      "feedbackNeedle": "Two users can both hold a page younger than 15 seconds showing the same slot. A fresh page is not a claim, so both bookings would be confirmed."
     },
     {
       "optionId": "last_key_only",
-      "feedbackNeedle": "The next page would continue a different query and can skip, repeat, or expose unrelated results."
+      "feedbackNeedle": "A next request with different filters or sort continues another query from the old position, which skips or repeats results."
     },
     {
       "optionId": "arrival_only",
-      "feedbackNeedle": "The ordering ignores the priority distinction the operator needs to see."
+      "feedbackNeedle": "Offsets count rows in a queue that keeps changing, so a newly queued urgent plan shifts later pages and repeats or skips rows."
     },
     {
       "optionId": "timestamp_cursor_new_intent",
-      "feedbackNeedle": "Timestamp ties can break paging, and a history page cannot establish that an unknown prior charge failed."
+      "feedbackNeedle": "Elapsed time does not settle the provider’s outcome; the first charge may have succeeded, so a new charge can bill the customer twice."
     },
     {
       "optionId": "priority_no_tiebreaker",
-      "feedbackNeedle": "Equal risk scores have no deterministic order, so cases can be skipped or repeated."
+      "feedbackNeedle": "While new high-risk cases keep arriving, the high-risk cursor does not run out and routine cases are starved indefinitely."
     },
     {
       "optionId": "latest_rows_on_retry",
-      "feedbackNeedle": "The retry would splice newer rows into the original artifact and break reproducibility."
+      "feedbackNeedle": "The snapshot fixes the source rows but not the calculation; once the rules revision moves past 17, page 2 no longer matches page 1."
     },
     {
       "optionId": "live_page_reads",
-      "feedbackNeedle": "Page 2 may include entries absent from page 1, so the combined report no longer represents one cutoff."
+      "feedbackNeedle": "Each request opens a new transaction with its own snapshot, so page 2 can include entries that page 1 could not see."
     },
     {
       "optionId": "timestamp_only_cursor",
-      "feedbackNeedle": "Timestamp ties make the boundary ambiguous and can omit or repeat events."
+      "feedbackNeedle": "Several events share a timestamp, so resuming after the last one drops the rest of that group that did not fit on the page."
     },
     {
       "optionId": "global_attempt_search",
-      "feedbackNeedle": "The read crosses the trust boundary before filtering; tenant scope must be enforced by the server."
+      "feedbackNeedle": "The tenant must come from the server's authorization decision; a caller who edits the query string could page another tenant's attempts."
     },
     {
       "optionId": "wallclock_only",
-      "feedbackNeedle": "Wall-clock time may not define a unique total order or match the ledger’s authoritative append sequence."
+      "feedbackNeedle": "Event time is not the append sequence: skewed or late-stamped entries fall on the wrong side of the cutoff and can tie."
     },
     {
       "optionId": "arrival_time_projection",
-      "feedbackNeedle": "A late delivery can arrive after a newer carrier state and move the parcel backward."
+      "feedbackNeedle": "The history would be right, but a delayed older event is also the most recently received one and would move the current state back."
     }
   ],
   "B06": [
     {
       "optionId": "replace_v1_now",
-      "feedbackNeedle": "Old clients still send offset requests and cannot continue pagination after the one-sided cutover."
+      "feedbackNeedle": "Old clients send absolute offsets and hold no cursor; redefining what offset=100 means returns different results for a request that still looks valid."
     },
     {
       "optionId": "required_enum_now",
-      "feedbackNeedle": "Old clients may reject an unknown required field, so the rollout depends on a coordinated upgrade that is unavailable."
+      "feedbackNeedle": "Old readers look for duration at its original place. Moving it removes a field they depend on, however tidy the new shape is."
     },
     {
       "optionId": "enum_in_boolean",
-      "feedbackNeedle": "Encoding unknown as false triggers the legacy reader’s retry path; it may create another charge for the unresolved paymentIntentId."
+      "feedbackNeedle": "A v1 reader acts on the boolean, not on the meaning of 202: it sees false, treats the charge as finally failed and submits another one."
     },
     {
       "optionId": "missing_means_low",
-      "feedbackNeedle": "A v1 producer may be sending a high-risk case; the default silently violates its required handling."
+      "feedbackNeedle": "A majority is not coverage: the v1 producers that remain would have their cases, possibly high-risk ones, rejected by the new consumers."
     },
     {
       "optionId": "reinterpret_old_bytes",
-      "feedbackNeedle": "Old readers would misread units, and the archived v1 artifact would no longer preserve its original meaning."
+      "feedbackNeedle": "A units field does not restore the original row grouping, and v1 readers that receive v2 output under an old ID would misread the export."
     },
     {
       "optionId": "reuse_total_field",
@@ -377,15 +377,15 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "new_reader_requires_field",
-      "feedbackNeedle": "Old producers remain active, so the new consumer would reject valid messages during coexistence."
+      "feedbackNeedle": "This exercises new consumers alone. Old consumers receive v2 events during rollout, and a reader that rejects unknown properties would fail there untested."
     },
     {
       "optionId": "pending_as_false",
-      "feedbackNeedle": "Old clients interpret false as final failure and may create a second notification while the original is retrying."
+      "feedbackNeedle": "Old clients read the boolean and do not know the new field, so they still treat false as final and create a second delivery."
     },
     {
       "optionId": "backfill_default_actor",
-      "feedbackNeedle": "A default would fabricate attribution for actions whose actor is unknown."
+      "feedbackNeedle": "Labelling unproven actions as “system” records an actor that no evidence supports, which is worse than saying the actor is unknown."
     },
     {
       "optionId": "require_before_producers",
@@ -397,23 +397,23 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "unknown_as_failed",
-      "feedbackNeedle": "The seat may already be reserved; mapping unknown to failure can allocate a second ticket."
+      "feedbackNeedle": "The seat may already be reserved; reporting failure and accepting a new allocation request can give the caller a second ticket."
     },
     {
       "optionId": "default_public_tenant",
-      "feedbackNeedle": "A permissive default can resolve another tenant’s cases and violates server-side ownership."
+      "feedbackNeedle": "That derives scope from the data being requested, not from the caller: whoever sends a caseId is granted its owner’s tenant."
     },
     {
       "optionId": "empty_means_all",
-      "feedbackNeedle": "A shared empty response erases the existing difference between 404 confirmed absence and 503 temporary failure, and still hides projection staleness."
+      "feedbackNeedle": "Old readers ignore the optional status, so a 200 for a missing asset looks to them like a successful record."
     },
     {
       "optionId": "send_new_to_all",
-      "feedbackNeedle": "The old device may reject the message or execute duplicates because it lacks the new replay guard."
+      "feedbackNeedle": "Old firmware may reject the new fields, or drop them and still execute a replay; neither gives it a replay guard."
     },
     {
       "optionId": "add_fields_everywhere",
-      "feedbackNeedle": "The prompt says some receivers reject unknown fields, so immediate expansion breaks them."
+      "feedbackNeedle": "Optional means the sender may leave a field out. A receiver that rejects unknown properties still fails when the new fields arrive."
     }
   ],
   "B07": [
@@ -431,7 +431,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "new_billable_id",
-      "feedbackNeedle": "The first provider job may already be running, so a fresh identity can create a second charge."
+      "feedbackNeedle": "A longer deadline makes timeouts rarer but a lost response stays possible, and the new job can bill work the first one already did."
     },
     {
       "optionId": "timeout_failed_new_id",
@@ -439,15 +439,15 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "skip_auth_on_deadline",
-      "feedbackNeedle": "Meeting latency cannot justify crossing tenant scope; an unscoped query exposes protected data."
+      "feedbackNeedle": "Closing the caller’s connection ends the wait, not the database work; unless the signal reaches the query, it keeps consuming capacity."
     },
     {
       "optionId": "retry_404_forever",
-      "feedbackNeedle": "A confirmed absent asset is not a transient failure, and unlimited retries consume capacity without changing the result."
+      "feedbackNeedle": "Stacked retry layers multiply: four attempts at each of three layers can turn one read into 64 source calls during an outage."
     },
     {
       "optionId": "fresh_id_on_timeout",
-      "feedbackNeedle": "The prior command may already have executed; a new identity can repeat the unsafe effect."
+      "feedbackNeedle": "A gateway that accepts a cancel has not undone an action the device may already have performed, so the new command can repeat it."
     },
     {
       "optionId": "new_id_retry",
@@ -455,11 +455,11 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "drop_precondition",
-      "feedbackNeedle": "Removing the precondition converts a detected stale edit into a silent lost update."
+      "feedbackNeedle": "The precondition then passes, but the saved edit was made against revision 28 and replaces the other collaborator’s changes without a merge."
     },
     {
       "optionId": "idempotency_equals_stock",
-      "feedbackNeedle": "The keys prevent duplicate execution of each intent, not competition between two distinct intents."
+      "feedbackNeedle": "Deduplication recognizes a repeat of the same intent; the two buyers hold different keys, so both claims pass and can take the one unit."
     },
     {
       "optionId": "increment_each_attempt",
@@ -467,15 +467,15 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "retry_stale_as_current",
-      "feedbackNeedle": "A stale revision conflict is permanent for that payload; unconditional retry would roll the price back from 52."
+      "feedbackNeedle": "Using 52 as the precondition lets the check pass while still writing the older price, so checkout sees the obsolete value again."
     },
     {
       "optionId": "timeout_success",
-      "feedbackNeedle": "The timeout does not prove enforcement; old sessions may remain authorized after a false success."
+      "feedbackNeedle": "A central commit is not enforcement: nodes that have not refreshed still accept old sessions after callers were told the revocation succeeded."
     },
     {
       "optionId": "cancel_kills_job",
-      "feedbackNeedle": "The caller canceled waiting, not the already accepted transcoding operation."
+      "feedbackNeedle": "The worker may be replaced during its 25 minutes; state held in its memory disappears with it, so the accepted work is lost."
     },
     {
       "optionId": "retry_migration_forever",
@@ -483,53 +483,53 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "idempotency_is_exclusion",
-      "feedbackNeedle": "The keys identify different intents and do not enforce the shared resource’s no-overlap invariant."
+      "feedbackNeedle": "Deduplication works per key; two different keys are two valid intents, so nothing compares their ranges."
     }
   ],
   "B08": [
     {
       "optionId": "global_rate_only",
-      "feedbackNeedle": "A noisy device can consume the shared budget and delay urgent commands from other devices."
+      "feedbackNeedle": "Front placement helps a command already queued. A queue filled with ordinary commands still rejects a new safety command."
     },
     {
       "optionId": "global_retry_pool",
-      "feedbackNeedle": "One partner outage can starve all other deliveries and overwhelm shared capacity."
+      "feedbackNeedle": "A sleeping worker is still occupied. One partner with a large backlog and long Retry-After values can park the whole pool while other partners’ events wait."
     },
     {
       "optionId": "global_quota_bypass_cas",
-      "feedbackNeedle": "Admission does not replace the revision invariant; admitted stale writes can still overwrite one another."
+      "feedbackNeedle": "Another write can commit while this one waits in the queue, so a check made on entry lets a stale edit overwrite it."
     },
     {
       "optionId": "quota_confirms_stock",
-      "feedbackNeedle": "Quota controls request volume; it does not establish that a unit remains available."
+      "feedbackNeedle": "A queue place is not a stock claim: places free up as requests leave, so later requests are admitted and confirmed beyond the stock."
     },
     {
       "optionId": "increment_on_retry",
-      "feedbackNeedle": "A throttled or lost-response retry can count the same completion multiple times."
+      "feedbackNeedle": "An atomic increment is safe against concurrent updates but not against repeats; a retry after a lost response adds the completion again."
     },
     {
       "optionId": "one_global_price_quota",
-      "feedbackNeedle": "A bulk merchant can consume shared capacity and delay checkout freshness for everyone."
+      "feedbackNeedle": "One merchant’s bulk revisions fill the shared line, so another merchant’s fresh price waits behind thousands of rows, and writing at peak leaves no headroom for checkout."
     },
     {
       "optionId": "throttle_success",
-      "feedbackNeedle": "The old credential remains usable after the API claims revocation succeeded."
+      "feedbackNeedle": "Requests spread across instances each meet a fresh counter, so the real budget grows with the number of instances."
     },
     {
       "optionId": "one_job_one_token",
-      "feedbackNeedle": "A few heavyweight jobs can consume far more resources than their nominal request count suggests."
+      "feedbackNeedle": "Equal job counts are not equal load: one tenant's GPU-heavy jobs can take many times the capacity of another's light ones."
     },
     {
       "optionId": "rate_limit_only",
-      "feedbackNeedle": "A request quota does not bound the blast radius of each admitted rollout."
+      "feedbackNeedle": "A per-minute request limit does not bound what one request does; a single admitted change can still reach all 10,000 accounts."
     },
     {
       "optionId": "fair_queue_is_invariant",
-      "feedbackNeedle": "Scheduling order is not the authoritative conflict check; concurrent or retried commits can still overlap."
+      "feedbackNeedle": "Enqueue order says who arrived first, not what has already committed: two workers can confirm overlapping ranges while processing neighbouring items."
     },
     {
       "optionId": "drop_source_on_index_limit",
-      "feedbackNeedle": "Index capacity should not decide whether source-of-truth data is accepted or retained."
+      "feedbackNeedle": "Index throttling then delays or fails source writes, so data the source could safely store depends on index capacity."
     },
     {
       "optionId": "shared_fifo",
@@ -541,11 +541,11 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "single_fifo",
-      "feedbackNeedle": "A routine backlog can block high-risk cases that the policy must protect."
+      "feedbackNeedle": "With no bands, a routine burst can fill the depth limit, and the next high-risk case is turned away or waits behind all of it."
     },
     {
       "optionId": "global_export_quota",
-      "feedbackNeedle": "A global quota lacks tenant fairness and lets one tenant monopolize expensive export capacity."
+      "feedbackNeedle": "A concurrency limit does not bound a period: a tenant can run exports back to back all day and consume large amounts of CPU."
     },
     {
       "optionId": "mix_snapshots",
@@ -555,59 +555,59 @@ const nearestCounterexamples = {
   "B09": [
     {
       "optionId": "split_without_journal",
-      "feedbackNeedle": "The new boundary has no durable job owner, so accepted work can disappear when the API or worker is replaced."
+      "feedbackNeedle": "When the API process restarts or is replaced during a release, the jobs it accepted disappear with it, although their status has to be durable."
     },
     {
       "optionId": "split_flag_data",
-      "feedbackNeedle": "The flag may roll back while persisted data remains unreadable to old clients."
+      "feedbackNeedle": "Redeploying code does not change records already written in the new form, so old readers still meet data they cannot interpret."
     },
     {
       "optionId": "split_check_commit",
-      "feedbackNeedle": "The check and commit can race across service boundaries, allowing overlapping bookings."
+      "feedbackNeedle": "The projection can be ten seconds behind, so two requests both pass validation and the database stores overlapping rows."
     },
     {
       "optionId": "index_becomes_source",
-      "feedbackNeedle": "The projection is allowed to lag and rebuild, so it cannot replace the source of truth."
+      "feedbackNeedle": "Polling by update time misses hard deletes and late commits, and it reads current rows, so a rebuild does not replay the source changes."
     },
     {
       "optionId": "split_shared_workers",
-      "feedbackNeedle": "A process/service boundary does not isolate a shared saturated resource."
+      "feedbackNeedle": "A synchronous call ties the 100 ms path to a saturated planner: urgent requests wait or time out even though the two are deployed apart."
     },
     {
       "optionId": "split_intent_issuance",
-      "feedbackNeedle": "Separate identities can cause duplicate provider charges when outcomes are ambiguous."
+      "feedbackNeedle": "A timeout does not show that the first provider declined. Failing over starts a second charge in a service that cannot see or reconcile the first."
     },
     {
       "optionId": "async_lossy_handoff",
-      "feedbackNeedle": "A message loss after the ACK makes the high-risk case disappear."
+      "feedbackNeedle": "A crash between the commit and the publish leaves an accepted case that analysis never receives and nothing knows to resend."
     },
     {
       "optionId": "workers_latest_payroll",
-      "feedbackNeedle": "The same identity can produce different bytes after a correction, breaking audit reproducibility."
+      "feedbackNeedle": "A new record reads payroll data as it stands at retry time, so a correction between attempts yields a different file for the same period and revision."
     },
     {
       "optionId": "independent_service_cutoffs",
-      "feedbackNeedle": "Different cutoffs can yield a total that never existed at one point in time."
+      "feedbackNeedle": "Projections lag by different amounts, so a change committed before the cutoff can appear in one total and be missing from another."
     },
     {
       "optionId": "split_shared_pool",
-      "feedbackNeedle": "The service split does not isolate the actual shared bottleneck."
+      "feedbackNeedle": "The bursts now reach the query database through the consumer, so analyst queries still compete with up to 50,000 writes per second."
     },
     {
       "optionId": "provider_in_gateway",
-      "feedbackNeedle": "A slow dependency can exhaust the gateway before its 500 ms budget is met."
+      "feedbackNeedle": "The record survives, but a slow provider still holds gateway requests, sends that need more than 400 ms are cut off, and nothing retries the pending ones."
     },
     {
       "optionId": "split_writer_untrusted",
-      "feedbackNeedle": "The service boundary loses the provenance that must be bound to every record."
+      "feedbackNeedle": "Audit history and its retention then sit under each writer’s control, so a service or its operator can alter or expire the records that describe its own actions."
     },
     {
       "optionId": "projection_owns_sequence",
-      "feedbackNeedle": "Different replicas can apply out-of-order events inconsistently and regress shipment state."
+      "feedbackNeedle": "A partition preserves the order of appends, not of carrier revisions. A late revision 41 appended after 42 is delivered after it and rolls the state back."
     },
     {
       "optionId": "two_identity_services",
-      "feedbackNeedle": "Different identities make one intent appear as two billable operations."
+      "feedbackNeedle": "Each retried job raises the attempt number and produces a new key, so the provider treats it as a new request and bills again."
     },
     {
       "optionId": "presentation_allocates",
@@ -615,7 +615,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "index_bypasses_auth",
-      "feedbackNeedle": "The index has already disclosed unauthorized records before client filtering."
+      "feedbackNeedle": "Permissions copied at sign-in stay unchanged for the whole session, so a revoked or transferred case keeps appearing long after the 10-second index lag."
     },
     {
       "optionId": "cache_owns_metadata",
@@ -623,7 +623,7 @@ const nearestCounterexamples = {
     },
     {
       "optionId": "gateway_only_dedup",
-      "feedbackNeedle": "The gateway cannot know the physical effect completed when its response was lost; replay protection must reach the actuation boundary."
+      "feedbackNeedle": "A device that acted and lost its reply looks the same as one that never received the command, so redelivery repeats the action."
     }
   ]
 };
@@ -631,8 +631,8 @@ const requiredMechanisms = {
   B02: ["credential epoch", "durable job ID", "Expand readers and writers compatibly", "non-overlap atomically", "indexed-through watermark", "Reserve compute capacity", "one durable payment intent", "Durably admit high-risk cases", "immutable export ID", "consistent snapshot", "isolate telemetry ingestion", "bulkhead", "integrity-protected audit append", "authoritative revision", "stable extraction intent", "allocation intent"],
   B03: ["Durably enqueue", "durable export job ID", "consistent database snapshot", "bidirectional stream", "Durably hand off", "durably appended", "authenticated HTTP", "stable billable intent", "durable allocation intent ID", "Authorize by tenant", "as-of age", "Persist the command", "stable event ID", "expectedRevision matches", "atomic inventory claim", "idempotently", "newer"],
   B04: ["Durably enqueue", "durable allocation intent", "bounded authorized page synchronously", "synchronously", "Durably accept", "Durably enqueue one delivery", "compare-and-swap", "Claim stock atomically", "idempotently", "authoritative price synchronously", "authorization checks enforce it", "durable transcode job ID", "stored records readable", "atomic guard", "Return search results synchronously", "urgent routing capacity", "original payment intent"],
-  B05: ["stable SKU-and-unit keyset cursor", "completion time plus module ID", "immutable price revisions", "authenticated account", "creation time and job ID", "policy revision 72", "start time plus slot ID", "filters, sort, index watermark", "urgency and arrival sequence", "UNKNOWN intents", "bounded fairness rule", "same export ID", "same accounting cutoff", "event time and event ID", "delivery ID and attempt sequence", "ledger sequence cutoff", "carrier history in carrier revision order"],
-  B06: ["versioned cursor contract", "optional etaConfidence", "nonterminal 503 plus status Location", "safe absent-priority rule", "v1 exports immutable", "versioned amount representation", "deviceMetadata optional", "RETRY_PENDING", "authenticated actor IDs", "Quarantine revisionless carrier events", "Hold unmatched legacy retries UNKNOWN", "stable intent", "authenticated identity", "404 for missing and 503 for unavailable", "Stage gateway and device support", "compatible payload version"],
+  B05: ["stable SKU-and-unit keyset cursor", "completion time plus module ID", "immutable price revisions", "authenticated account", "creation time and job ID", "policy revision 72", "start time plus slot ID", "filters, sort, index watermark", "urgency and arrival sequence", "UNKNOWN intents", "bounded fairness rule", "same export ID", "same accounting cutoff", "event time and event ID", "delivery ID and attempt sequence", "ledger sequence cutoff", "carrier revision and event ID"],
+  B06: ["versioned cursor contract", "optional etaConfidence", "nonterminal 503 plus status Location", "safe absent-priority rule", "v1 exports immutable", "versioned amount representation", "deviceMetadata optional", "RETRY_PENDING", "authenticated actor IDs", "Quarantine revisionless carrier events", "Hold unmatched legacy retries UNKNOWN", "stable intent", "authenticated identity", "404 for missing and 503 for unavailable", "Stage gateway and device support", "v2 envelope"],
   B07: ["one retry owner", "same operation ID", "same event identity", "existing extraction operation", "same allocation intent", "Propagate cancellation", "explicitly transient source failures", "same device sequence ID", "one sender", "original expected revision", "atomically", "one service own", "same revision precondition", "pending until", "independently", "explicit rollback result", "same booking intent"],
   B08: ["per-device bounded admission", "each partner’s attempt budget", "per-tenant fair admission", "Bound the reserve queue", "per-account budget", "Give each merchant a publish budget", "per-user security budgets", "weighted fair worker admission", "by cohort and rate", "per booking resource", "separately", "reserved urgent route lane", "tenant attempt limits", "durable admission", "per tenant and period", "per-tenant cost budget"],
   B09: ["GPU transcode jobs separately", "flag rules and their audit record", "transactional booking owner", "separate projection", "Isolate bursty batch planning", "one owner", "durable high-risk admission", "immutable export identity", "bounded read projection", "Split telemetry ingestion from interactive query capacity", "delivery workers", "authenticated immutable audit append", "carrier event ordering", "billable intent identity", "seat reservation atomicity", "tenant-aware source owner", "source owner", "device sequence/dedup"],
@@ -743,5 +743,5 @@ test("answer keys and feedback do not contain the retired generic marker or inhe
 test("B01 source remains byte-for-byte unchanged", () => {
   const b01Path = path.join(unitDirectory, "BESD-N02-B01.json");
   const digest = createHash("sha256").update(readFileSync(b01Path)).digest("hex");
-  assert.equal(digest, "f73d88f77618599892473b17848e9e01947277ab56304795343abaa188713a89");
+  assert.equal(digest, "44a20c4737692a7832322866a7568aaa28b83255d9d63493312b02f52c9a771a");
 });

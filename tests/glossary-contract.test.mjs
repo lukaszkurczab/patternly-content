@@ -4,9 +4,7 @@ import path from "node:path";
 import test from "node:test";
 import {
   countSentences,
-  correctAnswerTexts,
   findAliasOccurrence,
-  validateBankGlossary,
   validateGlossary,
   validateGlossaryUsage
 } from "../scripts/content/glossary-contract.mjs";
@@ -129,22 +127,7 @@ test("usage: listed terms must exist and occur in prompt, not only in constraint
   assert.equal(validateGlossaryUsage(null, [untagged]).valid, true);
 });
 
-test("a definition that contains a correct answer is a defect until reviewed; stale reviews fail", () => {
+test("a definition may contain a correct answer: it is a hint the learner opens knowingly", () => {
   const bank = JSON.parse(JSON.stringify(glossary([sli, slo])));
-  const leaking = question({ correctText: "the share of successful requests" });
-  const result = validateGlossaryUsage(bank, [leaking]);
-  assert.equal(result.valid, false);
-  assert.deepEqual(result.overlaps.map(({ termId, questionId, field }) => [termId, questionId, field]), [["service-level-indicator", "q-1", "definition"]]);
-  const reviews = { schemaVersion: "patternly-glossary-reviews-v1", trackId: "test-track", answerOverlapReviews: [{ termId: "service-level-indicator", questionId: "q-1", note: "Option names a generic SLI; question asks which signal fits the checkout journey." }] };
-  assert.equal(validateBankGlossary({ glossary: bank, reviews, questions: [leaking], trackId: "test-track" }).valid, true);
-  assert.equal(validateBankGlossary({ glossary: bank, reviews, questions: [question()], trackId: "test-track" }).valid, false, "stale review");
-  assert.equal(validateBankGlossary({ glossary: null, reviews, questions: [], trackId: "test-track" }).valid, false);
-});
-
-test("correct answer texts cover choice and dimension questions, not ordering", () => {
-  for (const item of fixture.questions) {
-    const texts = correctAnswerTexts(item);
-    if (item.interaction.type === "ordering") assert.deepEqual(texts, []);
-    else assert.ok(texts.length > 0, item.interaction.type);
-  }
+  assert.equal(validateGlossaryUsage(bank, [question({ correctText: "the share of successful requests" })]).valid, true);
 });

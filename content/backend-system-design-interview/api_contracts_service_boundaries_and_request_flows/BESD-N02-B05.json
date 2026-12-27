@@ -13,22 +13,22 @@
         {
           "kind": "wrong_option",
           "targetId": "offset_no_order",
-          "text": "Storage order is not stable; inserts and ties can shift rows between pages and cause duplicates or omissions."
+          "text": "The update succeeds even when another buyer reserved the unit after the page loaded, so the earlier reservation is overwritten."
         },
         {
           "kind": "wrong_option",
           "targetId": "page_as_reservation",
-          "text": "The read may be stale after another buyer reserves stock; only the write owner can claim it."
+          "text": "A unit reserved by another buyer after the snapshot still reads as available there, so reserving from the snapshot can sell it twice."
         },
         {
           "kind": "wrong_option",
           "targetId": "client_filter",
-          "text": "The client transfer is unbounded and may disclose or process unrelated inventory."
+          "text": "When a unit on page one is reserved, later rows shift up and OFFSET skips one that the buyer never saw."
         },
         {
           "kind": "wrong_option",
           "targetId": "cache_cursor_only",
-          "text": "A cursor must continue the same query; reusing it under different filters can skip or expose rows."
+          "text": "Reservations and stock edits change the last-updated time, so rows move across the cursor position and are repeated or skipped between pages."
         }
       ]
     },
@@ -42,19 +42,19 @@
         },
         {
           "optionId": "offset_no_order",
-          "text": "Return the first 50 rows by storage order and use an offset for the next page."
+          "text": "Page on a SKU-and-unit keyset, then reserve with a plain status update of the chosen unit by its ID."
         },
         {
           "optionId": "page_as_reservation",
-          "text": "Treat every displayed available row as a guaranteed reservation and let checkout commit directly from the search result."
+          "text": "Materialize a bounded ten-minute snapshot of matching units and reserve from the availability it recorded."
         },
         {
           "optionId": "client_filter",
-          "text": "Fetch an unbounded inventory list and filter the requested SKU and availability in the client."
+          "text": "Page available units with LIMIT and OFFSET ordered by SKU and unit, then recheck before reservation."
         },
         {
           "optionId": "cache_cursor_only",
-          "text": "Use an opaque cursor but leave SKU/filter ordering out of its context so it can be reused for other inventory searches."
+          "text": "Sort the keyset on last-updated time and unit ID, then recheck availability before reservation."
         }
       ]
     },
@@ -76,28 +76,28 @@
     "difficulty": "foundational",
     "feedback": {
       "type": "choice_single",
-      "reason": "Stable history requires a total order, learner authorization, and a defined view of concurrent additions. The cursor does not govern progress-write idempotency.",
-      "details": "Authorize the account before querying. Use completedAt plus itemId as a deterministic order so timestamp ties are resolved, and bind the cursor to learner/filter/snapshot context. Define whether the scan pins a snapshot or allows new items only in a later refresh. Keep write deduplication separate: paging cannot stop a retried completion from incrementing progress.",
+      "reason": "Stable history requires a total order, learner authorization, and a defined view of concurrent additions.",
+      "details": "Authorize the account before querying. Use completedAt plus itemId as a deterministic order so timestamp ties are resolved, and bind the cursor to learner/filter/snapshot context. Define whether the scan pins a snapshot or allows new items only in a later refresh. A cursor is a position, not a credential, and client-side removal of repeats cannot bring back rows that a page boundary skipped.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "timestamp_only",
-          "text": "Equal completion times leave records without a total order, so a page boundary can repeat or omit items."
+          "text": "Completions sharing a timestamp can straddle a page boundary: a strict comparison skips the rest of the tie and an inclusive one repeats it."
         },
         {
           "kind": "wrong_option",
           "targetId": "shared_global_cursor",
-          "text": "The cursor must be bound to the authorized learner; client filtering does not protect another learner’s data."
+          "text": "New completions shift the positions behind a numeric offset, so later pages repeat or omit entries."
         },
         {
           "kind": "wrong_option",
           "targetId": "cursor_solves_write",
-          "text": "A read cursor controls listing order; it does not prevent duplicate progress increments on the write path."
+          "text": "A cursor is client-held input; a learner who alters or reuses one could read another learner’s history. Scope must come from the authenticated account."
         },
         {
           "kind": "wrong_option",
           "targetId": "offset_live_list",
-          "text": "New rows can move offsets and cause duplicates or omissions across the learner’s history."
+          "text": "Dropping repeats hides duplicates but cannot restore entries skipped among tied timestamps, and the order between them stays undefined."
         }
       ]
     },
@@ -107,23 +107,23 @@
       "options": [
         {
           "optionId": "learner_cursor_tiebreaker",
-          "text": "Order by completion time plus module ID and encode both in the cursor to break ties."
+          "text": "Take the learner from the session, order by completion time plus module ID, and encode both in the cursor."
         },
         {
           "optionId": "timestamp_only",
-          "text": "Order pages only by completedAt and use that value as the next cursor."
+          "text": "Order pages by completedAt and pass the last timestamp on the page as the next cursor."
         },
         {
           "optionId": "shared_global_cursor",
-          "text": "Reuse one global history cursor across learners and rely on each client to filter its own item IDs."
+          "text": "Page by numeric offset over completion time and keep the learner’s offset on the server."
         },
         {
           "optionId": "cursor_solves_write",
-          "text": "Assume stable cursor paging also makes repeated completion writes idempotent."
+          "text": "Take the learner scope from the cursor, which encodes learner ID, time and module ID."
         },
         {
           "optionId": "offset_live_list",
-          "text": "Use offset pages over a live list and allow concurrent new completions to shift later pages."
+          "text": "Order by completion time and let the client drop module IDs it saw on the previous page."
         }
       ]
     },
@@ -156,17 +156,17 @@
         {
           "kind": "wrong_option",
           "targetId": "timestamp_cursor",
-          "text": "Timestamp alone does not define a unique monotonic revision order or prevent a stale price from being accepted."
+          "text": "Timestamps can tie or arrive out of order, and the latest row on a page may already have been replaced by a newer revision."
         },
         {
           "kind": "wrong_option",
           "targetId": "cursor_authorizes_checkout",
-          "text": "A cursor identifies read position; it does not prove the price is still current at charge time."
+          "text": "A signature proves which revision the page came from; it does not prove that the price is still current at charge time."
         },
         {
           "kind": "wrong_option",
           "targetId": "client_latest_merge",
-          "text": "A client may not have received a newer committed revision; only the authority can validate current price."
+          "text": "A new revision can be published within that minute, so a recently read price can already be obsolete."
         }
       ]
     },
@@ -176,7 +176,7 @@
       "options": [
         {
           "optionId": "price_revision_cursor",
-          "text": "Page immutable price revisions by revision ID, not a moving offset into the current price."
+          "text": "Page immutable price revisions by revision ID, and have checkout validate the current revision before charging."
         },
         {
           "optionId": "offset_live_prices",
@@ -184,15 +184,15 @@
         },
         {
           "optionId": "timestamp_cursor",
-          "text": "Page by publish timestamp alone, which can tie or arrive out of order across publishers."
+          "text": "Page by publish timestamp, and have checkout charge the price with the latest timestamp on the page."
         },
         {
           "optionId": "cursor_authorizes_checkout",
-          "text": "Treat possession of a valid feed cursor as approval to charge the price returned on that page."
+          "text": "Sign each feed page with its revision, and have checkout charge its price after verifying the signature."
         },
         {
           "optionId": "client_latest_merge",
-          "text": "Fetch several pages and let the client choose the highest revision it has seen without validating with the price owner."
+          "text": "Walk the feed by revision ID, and have checkout accept prices that were read within the last minute."
         }
       ]
     },
@@ -214,28 +214,28 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "The endpoint is an account-scoped bounded listing. Deterministic paging and watermark expose the list view, while credential revocation remains an enforcement rule at authorization time.",
+      "reason": "The endpoint is an account-scoped bounded listing. A fixed order keeps the pages complete, and the list may lag behind; whether a session is revoked must be checked when a request is authorized.",
       "details": "Derive account scope from the authenticated principal, cap each page, and use a unique session ID after creation time to avoid ties. Return an as-of/watermark when the index can lag. A session absent from the list may be a projection issue; the authorization owner must check revocation epoch/status on each protected request.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "global_search_filter",
-          "text": "Protected session metadata has already crossed the tenant/account boundary before client filtering."
+          "text": "A signature protects the cursor from edits, but the caller still chooses the account parameter and can list another account’s sessions."
         },
         {
           "kind": "wrong_option",
           "targetId": "creation_time_only",
-          "text": "Tied timestamps do not define a deterministic continuation point."
+          "text": "Sessions sharing a creation time at a page boundary are skipped by an exclusive timestamp cursor; a unique tie-breaker is missing."
         },
         {
           "kind": "wrong_option",
           "targetId": "listing_is_revocation",
-          "text": "Listing sessions does not make authorization checks reject a token; the security owner must enforce revocation."
+          "text": "A signed session still verifies after it has been revoked, so trusting it until expiry keeps accepting it; authorization must consult the revocation authority."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_account_dump",
-          "text": "This violates the stated 100-row bound and increases the exposure and cost of the read."
+          "text": "The cache key omits the account, so a cursor presented by another account returns the cached page of the original owner."
         }
       ]
     },
@@ -249,19 +249,19 @@
         },
         {
           "optionId": "global_search_filter",
-          "text": "Search sessions globally and remove other accounts’ rows in the client after receiving the page."
+          "text": "Sign the cursor against tampering and take the account to query from a request parameter."
         },
         {
           "optionId": "creation_time_only",
-          "text": "Use createdAt alone as the cursor boundary even though many sessions can share the same timestamp."
+          "text": "Page the caller’s sessions by creation time, using a signed exclusive timestamp cursor."
         },
         {
           "optionId": "listing_is_revocation",
-          "text": "Treat the paginated session listing as the mechanism that invalidates a revoked credential."
+          "text": "Page sessions by time and ID, and let token checks trust each signed session until expiry."
         },
         {
           "optionId": "unbounded_account_dump",
-          "text": "Return every session for the account in one response and ask the client to find revoked entries."
+          "text": "Cache each page at the gateway under its cursor value and serve it to later requests bearing that cursor."
         }
       ]
     },
@@ -283,28 +283,28 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "The operator needs deterministic status listing, not a worker lifecycle guarantee. A stable immutable creation key and job ID provide a repeatable cursor; recovery remains another owner contract.",
+      "reason": "The operator needs deterministic status listing, not a worker lifecycle guarantee. A stable immutable creation key and job ID provide a repeatable cursor; recovering stalled jobs is handled in another part of the system.",
       "details": "Order by immutable createdAt plus unique jobId and define whether pages scan a fixed snapshot or reflect current status. Keep status fields visible without using mutable status as the sort key. The presence of a job in the list does not guarantee a worker lease/recovery path; that must be verified separately.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "timestamp_only_jobs",
-          "text": "Timestamp ties can skip jobs or cause the same job to recur on later pages."
+          "text": "Several jobs can share a timestamp, so a cursor holding just the time skips some of them or repeats them on the next page."
         },
         {
           "kind": "wrong_option",
           "targetId": "latest_status_cursor",
-          "text": "A row’s position can change during paging, breaking stable continuation."
+          "text": "A job changes status while the operator pages, so it can jump across the continuation point and be skipped or shown twice."
         },
         {
           "kind": "wrong_option",
           "targetId": "page_proves_recovery",
-          "text": "A list proves only that a record is visible; worker leases and durable job ownership are a separate contract."
+          "text": "Lease expiry moves each time a worker renews, so rows shift between pages, and recovery is tracked by a separate contract anyway."
         },
         {
           "kind": "wrong_option",
           "targetId": "offset_live_status",
-          "text": "Changes can shift offsets, producing duplicates or omissions across the operator’s scan."
+          "text": "New jobs arrive at the top of a newest-first list and push rows down, so the next offset repeats some jobs and misses others."
         }
       ]
     },
@@ -318,19 +318,19 @@
         },
         {
           "optionId": "timestamp_only_jobs",
-          "text": "Use only createdAt as the cursor, so every job with the same timestamp is treated as one boundary."
+          "text": "Take the creation time of the last job as the cursor, within the operator's filter scope."
         },
         {
           "optionId": "latest_status_cursor",
-          "text": "Order by mutable status and use that status as the continuation cursor while jobs transition from running to done."
+          "text": "Sort by current status and job ID, and resume each page from the last pair returned."
         },
         {
           "optionId": "page_proves_recovery",
-          "text": "Assume that because an acknowledged job appears in a paginated list, its worker will recover after a crash."
+          "text": "Key the cursor on worker lease expiry and job ID, so that stalled jobs are listed first."
         },
         {
           "optionId": "offset_live_status",
-          "text": "Use offsets over a live list and allow new jobs or status changes to shift the result between pages."
+          "text": "Page by offset and limit over jobs sorted newest first within the operator's filter scope."
         }
       ]
     },
@@ -353,27 +353,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The audit list must represent one cohort/policy view during concurrent writes. Revision pinning and a snapshot boundary keep that query coherent; rollback safety is independent of list pagination.",
-      "details": "Bind the query to cohort, policy revision 72, filters, and stable sort; use a snapshot or explicit as-of boundary. New decisions after the boundary belong to a later scan. This yields a reproducible audit page sequence. It does not reverse stored values; compatible persistence and flag rollback require a separate rollout design.",
+      "details": "Bind the query to cohort, policy revision 72, filters, and stable sort; use a snapshot or explicit as-of boundary. New decisions after the boundary belong to a later scan. Select rows by the revision recorded when each result was produced, which yields a reproducible audit page sequence. Keeping the feature reversible is a matter of rollout and data design, separate from this read.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "latest_policy_each_page",
-          "text": "Pages can then combine decisions made under different rule revisions, so the audit is not a coherent view."
+          "text": "New decisions inserted at the top shift the later offsets, so rows are repeated across pages during the scan."
         },
         {
           "kind": "wrong_option",
           "targetId": "cursor_solves_rollback",
-          "text": "Paging stabilizes the read only; it cannot make incompatible persisted data reversible."
+          "text": "Recomputing shows what revision 72 would decide now, not what was actually produced; an audit needs the recorded result and revision."
         },
         {
           "kind": "wrong_option",
           "targetId": "offset_unpinned",
-          "text": "Concurrent writes can cause duplicates or gaps, and the scan loses its audit revision boundary."
+          "text": "The revision current at scan time says nothing about which rules produced an earlier row; decisions from another revision would be mislabeled."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_export",
-          "text": "The query is unbounded and client sorting cannot restore a consistent policy snapshot."
+          "text": "During a rollout, instances can apply different revisions in the same time window, so a time range mixes them and is no substitute for the recorded revision."
         }
       ]
     },
@@ -383,23 +383,23 @@
       "options": [
         {
           "optionId": "rollout_revision_pinned_query",
-          "text": "Pin the scan to policy revision 72 and page with a deterministic decision ID tie-breaker."
+          "text": "Pin the scan to policy revision 72 and an as-of time, and page with a decision ID tie-breaker."
         },
         {
           "optionId": "latest_policy_each_page",
-          "text": "Evaluate each page against the latest policy as it is fetched and display all rows as one cohort audit."
+          "text": "Filter by policy revision 72 and page by numeric offset over decisions sorted newest first."
         },
         {
           "optionId": "cursor_solves_rollback",
-          "text": "Treat a stable audit cursor as proof that disabling the rollout can reverse any persisted data changes."
+          "text": "Recompute stored decision inputs under revision 72 and page those results by decision ID."
         },
         {
           "optionId": "offset_unpinned",
-          "text": "Use offset paging without pinning the policy revision, then let new decisions shift the remaining rows."
+          "text": "Page by decision ID and stamp each row with the policy revision that was active at scan start."
         },
         {
           "optionId": "unbounded_export",
-          "text": "Download every cohort decision without a row cap or snapshot and let the client sort the export."
+          "text": "Select decisions made while revision 72 was being rolled out and page them by decision ID."
         }
       ]
     },
@@ -422,27 +422,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The page is a read candidate set with bounded staleness. Deterministic ordering and freshness help the UI, while atomic reservation at the resource owner enforces no-overlap.",
-      "details": "Use startTime plus unique slotId for a complete order and include the projection’s as-of age. Before showing confirmed, perform an atomic reservation that rejects overlaps at the resource owner. Two clients can page the same candidate, so a read or client-side check cannot claim it. The read cursor and the write invariant solve different problems.",
+      "details": "Use startTime plus unique slotId for a complete order and include the projection’s as-of age. Before showing confirmed, perform an atomic reservation that rejects overlaps at the resource owner. Two clients can page the same candidate, so neither a recent page nor a re-read of the projection can claim it. The read cursor and the write invariant solve different problems.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "slot_page_guarantees",
-          "text": "The 15-second-old projection may already be claimed; listing a candidate is not ownership of the time range."
+          "text": "Two users can both hold a page younger than 15 seconds showing the same slot. A fresh page is not a claim, so both bookings would be confirmed."
         },
         {
           "kind": "wrong_option",
           "targetId": "start_time_only",
-          "text": "Ties can lead to missing or repeated candidates across pages."
+          "text": "The page is ordered by start time, so filtering the next page by ID alone skips or repeats slots unless ID order happens to follow start time."
         },
         {
           "kind": "wrong_option",
           "targetId": "no_freshness",
-          "text": "The caller cannot interpret a potentially 15-second-stale candidate or know when to revalidate."
+          "text": "The cached list may be 15 seconds behind, so it can still show a slot that another user has already booked."
         },
         {
           "kind": "wrong_option",
           "targetId": "client_overlap_check",
-          "text": "Other clients have independent views; only the authoritative reservation boundary can serialize conflicting bookings."
+          "text": "Each instance has its own lock, so two requests served by different instances can both pass the check and book the slot."
         }
       ]
     },
@@ -456,19 +456,19 @@
         },
         {
           "optionId": "slot_page_guarantees",
-          "text": "Treat a slot’s presence on any page as a reservation and allow the UI to confirm it without a write-side check."
+          "text": "Page by start time plus slot ID and confirm bookings for slots from a page under 15 seconds old."
         },
         {
           "optionId": "start_time_only",
-          "text": "Use startTime alone as the cursor and omit slotId when multiple slots share the same time."
+          "text": "Sort by start time but keep just the slot ID in the cursor, and revalidate at booking."
         },
         {
           "optionId": "no_freshness",
-          "text": "Return a normal available result without saying when the slot projection was produced."
+          "text": "Keyset on start time plus slot ID, and book if the cached slot list still shows it."
         },
         {
           "optionId": "client_overlap_check",
-          "text": "Let each browser check its displayed list for overlaps and submit an unconditional booking if none is visible."
+          "text": "Order by start time plus slot ID, and guard booking with a lock inside each API instance."
         }
       ]
     },
@@ -496,12 +496,12 @@
         {
           "kind": "wrong_option",
           "targetId": "last_key_only",
-          "text": "The next page would continue a different query and can skip, repeat, or expose unrelated results."
+          "text": "A next request with different filters or sort continues another query from the old position, which skips or repeats results."
         },
         {
           "kind": "wrong_option",
           "targetId": "offset_watermark_only",
-          "text": "A watermark without a stable continuation key does not prevent offset shifts or tie ambiguity."
+          "text": "New or rebuilt entries move rows across the offset, so later pages skip or repeat results and come from a different index state."
         },
         {
           "kind": "wrong_option",
@@ -525,15 +525,15 @@
         },
         {
           "optionId": "last_key_only",
-          "text": "Store only the last sort key and allow the caller to change filters or sort on the next page."
+          "text": "Bind the last sort key and expiry, and take filters and sort from each next request."
         },
         {
           "optionId": "offset_watermark_only",
-          "text": "Pin the index watermark but use an offset over rows that can change with indexing and sorting."
+          "text": "Bind filters, sort, offset and expiry, and query the newest index for each page."
         },
         {
           "optionId": "cursor_means_complete",
-          "text": "Treat a valid cursor as proof that the source and index contain every matching record."
+          "text": "Treat a valid cursor as proof that the source and index contain all matching records."
         },
         {
           "optionId": "no_expiry_version",
@@ -543,7 +543,7 @@
     },
     "mentalUnitId": "BESD-N02-B05",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A search request uses filters F and sort S against an index currently at watermark 812. A cursor may be reused for only 10 minutes. What must the opaque search-after cursor bind so later pages neither change query meaning nor hide indexing lag?",
+    "prompt": "A search request applies the caller's filters and sort order to an index that keeps ingesting and is sometimes rebuilt. A user may continue to later pages for up to 10 minutes, and callers need to know how fresh the results are. What must the opaque search-after cursor bind so later pages neither change query meaning nor hide indexing lag?",
     "questionId": "besd-n02-b05-i025",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/queries-limit.html",
@@ -565,22 +565,22 @@
         {
           "kind": "wrong_option",
           "targetId": "arrival_only",
-          "text": "The ordering ignores the priority distinction the operator needs to see."
+          "text": "Offsets count rows in a queue that keeps changing, so a newly queued urgent plan shifts later pages and repeats or skips rows."
         },
         {
           "kind": "wrong_option",
           "targetId": "priority_only",
-          "text": "Equal priorities lack deterministic continuation and can move unpredictably between pages."
+          "text": "Many plans share a priority level, so the cursor cannot say which of them were already returned and pages skip or repeat them."
         },
         {
           "kind": "wrong_option",
           "targetId": "pagination_is_capacity",
-          "text": "A read page cap does not control the compute admission or worker capacity of those jobs."
+          "text": "The score changes as plans wait, so rows move relative to the stored cursor value between two page requests."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_list",
-          "text": "An unbounded response increases query cost and transfers server-side queue semantics to each client."
+          "text": "A ratio between bands is a scheduling fairness policy; the operator asked to list by urgency, and interleaving puts lower priority plans ahead of urgent ones."
         }
       ]
     },
@@ -594,19 +594,19 @@
         },
         {
           "optionId": "arrival_only",
-          "text": "Sort only by arrival time so a long low-priority backlog always precedes newly queued urgent plans."
+          "text": "Order by priority and arrival sequence, then page with offset and limit over the current queue."
         },
         {
           "optionId": "priority_only",
-          "text": "Sort only by priority and omit a stable sequence for equal-priority plans."
+          "text": "Sort rows by priority level and resume the next bounded page after the last priority in the cursor."
         },
         {
           "optionId": "pagination_is_capacity",
-          "text": "Assume capping the GET /jobs page also limits how much CPU queued route computations can consume."
+          "text": "Sort by a score of priority plus current waiting time, and carry the last score in a bounded cursor."
         },
         {
           "optionId": "unbounded_list",
-          "text": "Return the full route-plan queue and let the client sort it by priority and age."
+          "text": "Interleave priority bands at a fixed ratio on each page, keeping one arrival cursor per band."
         }
       ]
     },
@@ -634,22 +634,22 @@
         {
           "kind": "wrong_option",
           "targetId": "timestamp_cursor_new_intent",
-          "text": "Timestamp ties can break paging, and a history page cannot establish that an unknown prior charge failed."
+          "text": "Elapsed time does not settle the provider’s outcome; the first charge may have succeeded, so a new charge can bill the customer twice."
         },
         {
           "kind": "wrong_option",
           "targetId": "history_dedup",
-          "text": "Pagination controls which records are listed; only the effect owner’s stable intent/idempotency contract prevents a second charge."
+          "text": "A cursor controls which rows the next page returns; it never reaches the provider and cannot stop a second charge."
         },
         {
           "kind": "wrong_option",
           "targetId": "provider_status_without_scope",
-          "text": "Amount/time matching is ambiguous and exposes cross-customer metadata; history must be account-scoped."
+          "text": "Status changes while the customer pages: an intent resolved from UNKNOWN moves in the order and can be repeated or skipped."
         },
         {
           "kind": "wrong_option",
           "targetId": "offset_live_intents",
-          "text": "Concurrent additions can shift page positions, repeating or omitting intents."
+          "text": "Amount and minute do not identify an intent: two genuine purchases can match, and a retry a few minutes later slips through."
         }
       ]
     },
@@ -659,23 +659,23 @@
       "options": [
         {
           "optionId": "payment_history_and_intent",
-          "text": "Keep UNKNOWN intents in the history and page by creation time plus intent ID."
+          "text": "Page by creation time plus intent ID; keep UNKNOWN intents and reconcile before a new charge."
         },
         {
           "optionId": "timestamp_cursor_new_intent",
-          "text": "Page by creation timestamp alone and start a new payment intent whenever the old one is not on the current page."
+          "text": "After a set delay, mark UNKNOWN intents failed and allow a new charge; page by creation time and ID."
         },
         {
           "optionId": "history_dedup",
-          "text": "Assume a correct intent-history cursor deduplicates provider side effects when the customer retries."
+          "text": "Page by creation time plus intent ID; rely on the signed history cursor to deduplicate retries."
         },
         {
           "optionId": "provider_status_without_scope",
-          "text": "Query a provider-wide transaction list and let the client locate its own payment by amount and approximate time."
+          "text": "Sort by status plus intent ID for paging; reconcile UNKNOWN intents before a new charge."
         },
         {
           "optionId": "offset_live_intents",
-          "text": "Use offset pages over a live intent list while new attempts are added, with no deterministic tie-breaker."
+          "text": "Block a new charge when amount and minute match an earlier one; page by creation time and ID."
         }
       ]
     },
@@ -698,27 +698,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The page must reflect risk priority with repeatable ordering and a fairness boundary. It only lists durable accepted cases; durability is established at admission, not by sorting.",
-      "details": "Partition by risk priority and order within each band by stable arrival sequence/event ID. Apply a bounded fairness rule so routine cases make progress while high-risk cases retain priority. Query only the durable queue; a page cannot repair an earlier false ACK. This separates admission guarantee from analyst view ordering.",
+      "details": "Partition by risk priority and order within each band by stable arrival sequence/event ID. Apply a bounded fairness rule so routine cases make progress while high-risk cases retain priority. Query the durably admitted cases; the listing orders them and does not establish their durability. Keep the sort keys stable while analysts page, so fairness comes from how pages are composed rather than from values that change under the cursor.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "priority_no_tiebreaker",
-          "text": "Equal risk scores have no deterministic order, so cases can be skipped or repeated."
+          "text": "While new high-risk cases keep arriving, the high-risk cursor does not run out and routine cases are starved indefinitely."
         },
         {
           "kind": "wrong_option",
           "targetId": "fifo_all_cases",
-          "text": "A long low-risk queue can starve the cases that the workflow prioritizes."
+          "text": "Aging is a fairness idea, but a score that changes between requests moves rows across the cursor, so cases are skipped or repeated."
         },
         {
           "kind": "wrong_option",
           "targetId": "page_creates_acceptance",
-          "text": "A query cannot retroactively guarantee that an earlier acknowledgment had durable storage."
+          "text": "A fresh random sample on each request gives no stable continuation: some routine cases can repeat while others are never shown."
         },
         {
           "kind": "wrong_option",
           "targetId": "high_risk_forever",
-          "text": "Strict priority can starve routine work indefinitely, contrary to the fairness requirement."
+          "text": "Reordering within a page leaves newer high-risk cases on later pages behind older routine ones, so they do not appear first."
         }
       ]
     },
@@ -732,19 +732,19 @@
         },
         {
           "optionId": "priority_no_tiebreaker",
-          "text": "Sort only by risk score and use that possibly repeated value as the cursor."
+          "text": "Page high-risk first and move on to routine cases once the high-risk cursor has no further rows."
         },
         {
           "optionId": "fifo_all_cases",
-          "text": "Use global FIFO so routine backlog always precedes newer high-risk cases."
+          "text": "Raise a routine case’s risk score as it waits and page by that live score plus case ID."
         },
         {
           "optionId": "page_creates_acceptance",
-          "text": "Treat appearing on an analyst page as proof the original submission was durably accepted."
+          "text": "Fill part of each page with routine cases sampled at random and the rest with high-risk ones."
         },
         {
           "optionId": "high_risk_forever",
-          "text": "Always drain high-risk cases first and never service lower-priority cases while any high-risk item exists."
+          "text": "Page in arrival order and pin the high-risk cases of each page to the top for analysts."
         }
       ]
     },
@@ -771,22 +771,22 @@
         {
           "kind": "wrong_option",
           "targetId": "latest_rows_on_retry",
-          "text": "The retry would splice newer rows into the original artifact and break reproducibility."
+          "text": "The snapshot fixes the source rows but not the calculation; once the rules revision moves past 17, page 2 no longer matches page 1."
         },
         {
           "kind": "wrong_option",
           "targetId": "offset_current_rows",
-          "text": "Corrections can shift row positions and change which records appear on page 2."
+          "text": "Many rows share a department, so their relative order can differ between queries and an offset may repeat or skip employees."
         },
         {
           "kind": "wrong_option",
           "targetId": "period_only_cursor",
-          "text": "A period does not identify the source snapshot or calculation rules that produced the first page."
+          "text": "A corrected row disappears from page 2 altogether instead of showing the value it had in snapshot 550."
         },
         {
           "kind": "wrong_option",
           "targetId": "sort_after_download",
-          "text": "Client sorting cannot reconstruct the pinned historical snapshot after rows have changed."
+          "text": "The cache key carries no export identity and the entry can be missing or evicted, so a retry may build page 2 from newer data."
         }
       ]
     },
@@ -800,19 +800,19 @@
         },
         {
           "optionId": "latest_rows_on_retry",
-          "text": "Recompute page 2 from snapshot 557 because it is the latest payroll state for the same period."
+          "text": "Resolve the row cursor against snapshot 550, applying the payroll rules current at request time."
         },
         {
           "optionId": "offset_current_rows",
-          "text": "Use offset paging over the current payroll table without pinning a snapshot or rules revision."
+          "text": "Pin snapshot 550 and rules revision 17, and page by offset over rows sorted by department name."
         },
         {
           "optionId": "period_only_cursor",
-          "text": "Bind the cursor to period 2026-09 alone and let the export rules revision default to the current value."
+          "text": "Continue from a row cursor on the current table, leaving out rows modified after page 1 was sent."
         },
         {
           "optionId": "sort_after_download",
-          "text": "Return an unbounded set of rows and let the client sort and deduplicate after receiving all current versions."
+          "text": "Cache generated pages by period and page number, and serve retries from that cache until expiry."
         }
       ]
     },
@@ -835,27 +835,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The report total and every page must share one source cutoff. A snapshot-bound cursor gives page continuity and auditability while making freshness explicit.",
-      "details": "Create a report snapshot or cutoff before page 1 and embed its identity plus filters and continuation key in each cursor. Include the as-of watermark in responses. If the snapshot expires, return an explicit restart/expired result or create a new report ID; do not mix current page data into the old report. Separate table cutoffs are not a coherent financial snapshot.",
+      "details": "Create a report snapshot or cutoff before page 1 and embed its identity plus filters and continuation key in each cursor. Include the as-of watermark in responses. If the snapshot expires, return an explicit restart/expired result or create a new report ID; do not mix current page data into the old report. A new transaction per page request sees a new snapshot, so the isolation level alone does not carry the cutoff between pages.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "live_page_reads",
-          "text": "Page 2 may include entries absent from page 1, so the combined report no longer represents one cutoff."
+          "text": "Each request opens a new transaction with its own snapshot, so page 2 can include entries that page 1 could not see."
         },
         {
           "kind": "wrong_option",
           "targetId": "cursor_only_key",
-          "text": "A stable row key does not freeze the source state across pages."
+          "text": "The total stays at the cutoff while later rows include newer entries, so the pages no longer add up to it."
         },
         {
           "kind": "wrong_option",
           "targetId": "separate_table_cutoffs",
-          "text": "Different cutoffs can combine values that never coexisted and break reconciliation."
+          "text": "Page 1 was already delivered against the original total; revising it on page 2 leaves two different totals for one report."
         },
         {
           "kind": "wrong_option",
           "targetId": "restart_silently",
-          "text": "The same report identity would then refer to mixed or changing output without telling the caller."
+          "text": "Removing repeated IDs does not remove newly arrived entries or restore changed values, so the pages still mix two states."
         }
       ]
     },
@@ -869,19 +869,19 @@
         },
         {
           "optionId": "live_page_reads",
-          "text": "Read each page from the latest accounting state when requested and combine them under the original report ID."
+          "text": "Open a repeatable-read transaction for each page request and continue with a keyset cursor."
         },
         {
           "optionId": "cursor_only_key",
-          "text": "Store only the last row key in the cursor and read later pages from whatever snapshot is current."
+          "text": "Freeze the total at the cutoff, then serve the detail rows of later pages from the live ledger."
         },
         {
           "optionId": "separate_table_cutoffs",
-          "text": "Page each underlying table from its own newest watermark and sum the resulting aggregates."
+          "text": "Mark entries posted after page 1 as adjustments on page 2 and return a revised report total there."
         },
         {
           "optionId": "restart_silently",
-          "text": "If the cursor expires, silently restart page 2 from the latest snapshot but retain the same report ID."
+          "text": "Continue by keyset over the current ledger and have the client drop entry IDs it has already seen."
         }
       ]
     },
@@ -903,28 +903,28 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "type": "choice_single",
-      "reason": "A deterministic event key and explicit query budget make time-series reads repeatable and bounded. Capacity isolation and watermark report the ingestion/read relationship.",
-      "details": "Constrain the time window and response cost, and use eventId after eventTimestamp to establish a total order. Return the ingestion watermark or as-of state so callers know which source events are included. Keep query-serving connections separate from bursty ingest admission; LIMIT alone cannot protect a shared pool.",
+      "reason": "A deterministic event key and explicit query budget make time-series reads repeatable and bounded. A separate read pool keeps ingestion bursts from taking the connections that queries need.",
+      "details": "Constrain the time window and response cost, and use eventId after eventTimestamp to establish a total order, comparing the two as one ordered pair when a page resumes. Keep query-serving connections separate from bursty ingest admission all the way to the database; LIMIT alone cannot protect a shared pool.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "timestamp_only_cursor",
-          "text": "Timestamp ties make the boundary ambiguous and can omit or repeat events."
+          "text": "Several events share a timestamp, so resuming after the last one drops the rest of that group that did not fit on the page."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_range",
-          "text": "This ignores the stated cost bound and can monopolize query resources."
+          "text": "Separate pods do not separate database connections; ingestion bursts can use up the shared pooler and leave queries waiting."
         },
         {
           "kind": "wrong_option",
           "targetId": "shared_ingest_pool",
-          "text": "An ingest burst can consume the query budget despite a bounded result page."
+          "text": "A wide request still reads its whole range at once and holds several connections, so the maximum range and row budget no longer bound its cost."
         },
         {
           "kind": "wrong_option",
           "targetId": "page_as_complete",
-          "text": "The caller cannot distinguish a complete time range from events not yet indexed."
+          "text": "A later event with a smaller ID fails the ID condition and is skipped; the cursor must compare (time, ID) as one ordered pair."
         }
       ]
     },
@@ -934,23 +934,23 @@
       "options": [
         {
           "optionId": "telemetry_bounded_time_cursor",
-          "text": "Order by event time and event ID; bound the requested time range and cursor lifetime."
+          "text": "Order by event time and event ID, cap time range and rows, and read from a separate connection pool."
         },
         {
           "optionId": "timestamp_only_cursor",
-          "text": "Continue pages using eventTimestamp alone even when many measurements have the same timestamp."
+          "text": "Cap time range and rows, resume after the last event timestamp, and read from a separate connection pool."
         },
         {
           "optionId": "unbounded_range",
-          "text": "Allow any historical time range and return every matching event in one response."
+          "text": "Order by event time and event ID, cap range and rows, and query from separate API pods via the ingest pooler."
         },
         {
           "optionId": "shared_ingest_pool",
-          "text": "Run reads through the same worker/connection pool used to absorb producer bursts."
+          "text": "Split wider ranges into capped windows, run them in parallel on a separate pool, and merge by time and ID."
         },
         {
           "optionId": "page_as_complete",
-          "text": "Return a bounded page without indicating how far ingestion has applied and imply it includes all current source events."
+          "text": "Resume where time and ID both exceed the last row's, with capped range and rows on a separate pool."
         }
       ]
     },
@@ -973,27 +973,27 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The audit list needs tenant-scoped deterministic paging. Slow provider isolation is an independent outbound-call contract, not a property of the read cursor.",
-      "details": "Authorize the tenant on the server and order by attemptTime plus unique attemptId. Bind the cursor to tenant and filters and cap each page. Separately set provider deadlines, bounded in-flight work, and a provider-specific circuit policy so delivery slowness cannot exhaust request workers. A paginated history does not impose those runtime limits.",
+      "details": "Authorize the tenant on the server and order by delivery ID plus attempt sequence. Bind the cursor to tenant and filters and cap each page. Separately set provider deadlines, bounded in-flight work, and a provider-specific circuit policy so delivery slowness cannot exhaust request workers. A paginated history does not impose those runtime limits.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "global_attempt_search",
-          "text": "The read crosses the trust boundary before filtering; tenant scope must be enforced by the server."
+          "text": "The tenant must come from the server's authorization decision; a caller who edits the query string could page another tenant's attempts."
         },
         {
           "kind": "wrong_option",
           "targetId": "attempt_time_only",
-          "text": "Tied timestamps cannot uniquely locate the next page boundary."
+          "text": "Calls to a slow provider still hold each added worker; scaling delays exhaustion but does not bound or isolate provider calls."
         },
         {
           "kind": "wrong_option",
           "targetId": "paging_bulkhead",
-          "text": "Read pagination does not control outbound provider concurrency or request-worker isolation."
+          "text": "Page size limits the rows returned by one read, not how many provider calls are in flight; that needs its own deadlines and concurrency bound."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_history",
-          "text": "The result is unbounded and may reveal unrelated notifications while consuming excessive query capacity."
+          "text": "New attempts arrive at the top of a newest-first list and shift the offsets, so the next page repeats rows and the history is not deterministic."
         }
       ]
     },
@@ -1003,23 +1003,23 @@
       "options": [
         {
           "optionId": "notification_attempt_cursor",
-          "text": "Page attempts by delivery ID and attempt sequence within the authorized tenant."
+          "text": "Page by delivery ID and attempt sequence within the authorized tenant; limit provider calls separately."
         },
         {
           "optionId": "global_attempt_search",
-          "text": "Query attempts across tenants and ask the administrator’s browser to remove rows outside its tenant."
+          "text": "Filter by the tenant ID sent in the query string, page by delivery ID and sequence; limit provider calls separately."
         },
         {
           "optionId": "attempt_time_only",
-          "text": "Use attemptTime alone as the cursor even when multiple attempts share the same timestamp."
+          "text": "Scope to the authorized tenant, page by delivery ID and sequence, and add request workers when providers slow."
         },
         {
           "optionId": "paging_bulkhead",
-          "text": "Assume that paging the attempt log limits how many provider calls can be in flight."
+          "text": "Page by delivery ID and attempt sequence within the authorized tenant; page size also caps provider calls."
         },
         {
           "optionId": "unbounded_history",
-          "text": "Return every attempt for every notification in a single response and let the client sort locally."
+          "text": "Use newest-first OFFSET pages of attempts within the authorized tenant; limit provider calls separately."
         }
       ]
     },
@@ -1047,22 +1047,22 @@
         {
           "kind": "wrong_option",
           "targetId": "wallclock_only",
-          "text": "Wall-clock time may not define a unique total order or match the ledger’s authoritative append sequence."
+          "text": "Event time is not the append sequence: skewed or late-stamped entries fall on the wrong side of the cutoff and can tie."
         },
         {
           "kind": "wrong_option",
           "targetId": "client_filter_entries",
-          "text": "Other tenants’ audit records have already been disclosed before client-side filtering."
+          "text": "The transaction sees what had committed when it began, which can include entries after 9200; it fixes a moment, not the requested sequence."
         },
         {
           "kind": "wrong_option",
           "targetId": "ledger_sequence_no_snapshot",
-          "text": "The reviewer asked for an as-of boundary; including later entries changes the reviewed set mid-scan."
+          "text": "Sequence 9200 is a position in the ledger, not a per-tenant row count; counting 9200 tenant entries can reach past the requested cutoff."
         },
         {
           "kind": "wrong_option",
           "targetId": "retention_freeze",
-          "text": "An immutable ledger still follows its declared retention and access obligations; immutability is not unlimited retention."
+          "text": "The cache key omits the tenant, so one tenant’s audit entries can be served to a reviewer of another tenant."
         }
       ]
     },
@@ -1076,19 +1076,19 @@
         },
         {
           "optionId": "wallclock_only",
-          "text": "Order by event wall-clock timestamp and use it as the only cursor despite clock skew and tied times."
+          "text": "Cut off at the timestamp of entry 9200 and page the tenant’s entries by event time."
         },
         {
           "optionId": "client_filter_entries",
-          "text": "Read a global page and let the reviewer filter out entries belonging to other tenants."
+          "text": "Hold one repeatable-read transaction across pages and list the tenant’s entries in it."
         },
         {
           "optionId": "ledger_sequence_no_snapshot",
-          "text": "Use sequence 9200 as a starting point but let later appended entries enter later pages of the same review."
+          "text": "Take the tenant’s first 9200 entries in sequence order and split them into fixed pages."
         },
         {
           "optionId": "retention_freeze",
-          "text": "Prevent all retention expiry and access-policy enforcement so every ledger row remains visible indefinitely."
+          "text": "Cache result pages under the cutoff and page number, and serve them to later reviewers."
         }
       ]
     },
@@ -1110,28 +1110,28 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "type": "choice_single",
-      "reason": "The event feed needs a deterministic source order, while the current-state projection needs its own monotonic write guard. Sorting a read page cannot enforce a state transition.",
-      "details": "Use the carrier’s sequence/revision as the business order and eventId as a deterministic tie-breaker. Include arrival metadata separately when operators need it. The authoritative projection writer compares the incoming revision atomically with stored state and ignores/quarantines lower revisions. A stable history cursor helps explain out-of-order delivery but does not prevent regression by itself.",
+      "reason": "The event feed needs a deterministic source order that keeps late events, while the current-state projection needs its own atomic monotonic write guard.",
+      "details": "Use the carrier’s sequence/revision as the business order and eventId as a deterministic tie-breaker. Include arrival metadata separately when operators need it. The authoritative projection writer compares the incoming revision atomically with stored state and ignores/quarantines lower revisions. Keeping late events in the history while refusing them as current state shows out-of-order delivery without regressing the projection.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "arrival_time_projection",
-          "text": "A late delivery can arrive after a newer carrier state and move the parcel backward."
+          "text": "The history would be right, but a delayed older event is also the most recently received one and would move the current state back."
         },
         {
           "kind": "wrong_option",
           "targetId": "sequence_only_ties",
-          "text": "Without a stable tie-breaker, page continuation can skip or duplicate same-sequence events."
+          "text": "A late event lands in the middle of revision order, so an offset then points at different rows and pages skip or repeat events."
         },
         {
           "kind": "wrong_option",
           "targetId": "sorted_history_is_guard",
-          "text": "Read ordering does not control the update transaction; the projection writer must enforce monotonic revision."
+          "text": "Two writers can both read the old revision before either updates, so the one carrying the lower revision may write last and move the projection back."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_unsorted",
-          "text": "Storage order is not a declared business order and the unbounded response is hard to page repeatably."
+          "text": "Late events are still part of what happened; dropping them leaves gaps in a history that should show the carrier’s events."
         }
       ]
     },
@@ -1141,23 +1141,23 @@
       "options": [
         {
           "optionId": "parcel_carrier_sequence_page",
-          "text": "Show carrier history in carrier revision order while separately exposing the current projection."
+          "text": "Page by carrier revision and event ID; atomically apply a higher revision to the projection."
         },
         {
           "optionId": "arrival_time_projection",
-          "text": "Sort by receiver arrival time and overwrite current shipment state with the last event returned."
+          "text": "Order history by carrier revision and set the projection from the most recently received event."
         },
         {
           "optionId": "sequence_only_ties",
-          "text": "Use carrier sequence alone even when multiple event types share one sequence value."
+          "text": "Page by carrier revision and offset; atomically apply a higher revision to the projection."
         },
         {
           "optionId": "sorted_history_is_guard",
-          "text": "Assume that sorting history pages by sequence automatically prevents the write-side projection from regressing."
+          "text": "Page by revision and event ID; read the stored revision, then update in a second statement."
         },
         {
           "optionId": "unbounded_unsorted",
-          "text": "Return all events in storage order and let clients infer the carrier’s progression."
+          "text": "Guard ingestion by revision and drop older events from both the history and the current projection."
         }
       ]
     },

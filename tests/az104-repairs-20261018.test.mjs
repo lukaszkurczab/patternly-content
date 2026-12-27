@@ -99,8 +99,8 @@ test("the P1 corrections make the decisive facts explicit and preserve negative 
   assert.match(nic.feedback.details.boundaryOrTradeoff, /single NIC cannot span two subnets/i);
 
   const licensing = question(identity, "AZ104-N01-B08.json", "012");
-  assert.match(licensing.prompt, /inherit the tenant's location/i);
-  assert.match(licensing.prompt, /where the product is unavailable/i);
+  assert.match(licensing.prompt, /not in the tenant's own country/i);
+  assert.doesNotMatch(licensing.prompt, /usage location/i, "the cause is diagnosed, not stated");
   assert.match(licensing.feedback.reason, /falls back to the tenant location/i);
   assert.match(licensing.feedback.details.boundaryOrTradeoff, /hide bad onboarding data/i);
   assert.match(option(licensing, "A").text, /usage location, then verify the assignment/i);
@@ -111,14 +111,15 @@ test("the P1 corrections make the decisive facts explicit and preserve negative 
   assert.equal(option(contractor, "B").text, "A cloud-only member user created in the Contoso tenant");
   assert.doesNotMatch(["A", "C", "D"].map((id) => option(contractor, id).text).join(" "), /;|that delegates|that introduces|rather than people/i);
   assert.match(contractor.feedback.reason, /created and owned in the Contoso directory/i);
-  assert.match(contractor.feedback.details.boundaryOrTradeoff, /who authenticates them/i);
+  assert.match(contractor.feedback.details.boundaryOrTradeoff, /relationship to the tenant/i);
   assert.match(contractor.feedback.details.errorCorrection, /home organization should remain the authority/i);
 
   const provider = question(governance, "AZ104-N02-B02.json", "003");
-  assert.match(provider.prompt, /supported Microsoft\.ContainerService API version and a supported region/i);
-  assert.match(provider.prompt, /reports Microsoft\.ContainerService as NotRegistered/i);
+  assert.match(provider.prompt, /supported API version and region/i);
+  assert.match(provider.prompt, /subscription that has never run AKS/i);
+  assert.doesNotMatch(provider.prompt, /NotRegistered/i, "the state is diagnosed, not stated");
   assert.match(option(provider, "C").text, /confirm regional availability/i);
-  assert.match(provider.feedback.reason, /not the error-code name alone/i);
+  assert.match(provider.feedback.reason, /may lack the resource provider registration/i);
   assert.match(provider.feedback.details.boundaryOrTradeoff, /Registering globally/i);
 });
 
@@ -137,14 +138,13 @@ test("the three reviewed option sets avoid answer-length cues and remain one-dec
   assert.match(option(subnet, "A").text, /connected prefixes, add a nonoverlapping range, then create a subnet with at least 168 usable addresses/i);
   assert.match(option(subnet, "B").text, /this VNet's own subnets, add a range, then create a subnet/i);
   assert.match(wrongFeedback(subnet, "B").text, /check must cover connected prefixes/i);
-  assert.match(option(subnet, "C").text, /create a subnet with at least 168 usable addresses, then add the range that contains it/i);
+  assert.match(option(subnet, "C").text, /delete the peerings, add a nonoverlapping range and re-peer, then create a subnet with 168 usable addresses/i);
   assert.match(option(subnet, "D").text, /create a \/25 subnet to hold the 168 addresses/i);
 
   const dependency = question(network, "AZ104-N07-B01.json", "010");
   assert.match(option(dependency, "D").text, /two distinct nonoverlapping subnets/i);
   const exposure = question(network, "AZ104-N07-B02.json", "007");
   assert.match(exposure.prompt, /limits inbound access to an approved partner range/i);
-  assert.match(exposure.constraints.join(" "), /Nothing else on the internet may reach the VM/i);
   assert.match(option(exposure, "A").text, /DDoS protection/i);
   assert.match(option(exposure, "C").text, /allows the partner range with the NIC/i);
   assert.match(exposure.feedback.details.mechanismOrProperty, /Associate the NSG with the NIC or subnet before exposing/i);
@@ -184,7 +184,8 @@ test("all 102 N02-B01/B02 distractors are proposals, not pre-submit explanations
   }
 
   const location = question(governance, "AZ104-N02-B02.json", "002");
-  assert.match(location.prompt, /metadata location is West Europe/i);
+  assert.match(location.prompt, /resource group was created in West Europe/i);
+  assert.match(location.feedback.reason, /has a metadata location/i);
   assert.match(location.prompt, /VM .*North Europe/i);
   assert.equal(location.answer.optionId, "D");
   assert.match(option(location, "C").text, /second resource group per region/i);
@@ -316,8 +317,8 @@ for (const { row, key } of october21) test(`October 21 ${row.questionId}: identi
 test("October 21 closest counterexamples: data access, export-only delivery, nonexistent CLI", () => {
   const reader = october21[1].row;
   const replacement = option(reader, "blob_data_reader_for_configuration");
-  assert.match(replacement.text, /Storage Blob Data Reader.*configuration is stored as blob data/i);
-  assert.match(wrongFeedback(reader, replacement.optionId).text, /blob contents.*violate the no-blob-data constraint/i);
+  assert.match(replacement.text, /Reader and Data Access/i);
+  assert.match(wrongFeedback(reader, replacement.optionId).text, /account keys.*blob data/i);
   assert.match(reader.feedback.details.scenarioApplication, /Reader on the storage account.*do not add a Storage Blob Data role/i);
   const dangling = structuredClone(reader);
   dangling.feedback.messages[0].targetId = "A";

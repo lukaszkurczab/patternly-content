@@ -4,14 +4,11 @@
       "optionId": "A",
       "type": "choice_single"
     },
-    "constraints": [
-      "The Windows clients are domain-joined, and the account is in a region that supports both protocols."
-    ],
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "An NFS share or a Blob NFS container follows a Linux permission model and has no Windows ACLs.",
-        "errorCorrection": "NFS shares do not support Windows ACLs or identity-based SMB authentication. An Azure file share is created for one protocol, although an account can hold shares of each supported protocol. Blob NFS does not provide Windows ACLs or SMB identity-based access.",
+        "boundaryOrTradeoff": "An NFS share follows a Linux permission model and has no Windows ACLs, and Blob roles do not apply to file shares.",
+        "errorCorrection": "NFS shares do not support Windows ACLs or identity-based SMB authentication. An Azure file share is created for one protocol, although an account can hold shares of each supported protocol. Blob data roles authorize blob and container data and do not apply to file shares; Windows ACLs come from an identity source.",
         "mechanismOrProperty": "The Kerberos and Windows ACL authorization model applies to Azure Files over SMB.",
         "scenarioApplication": "The team creates an SMB share, enables a supported identity source and sets share roles and NTFS ACLs for the Windows users.",
         "transfer": "Linux clients in the same account would need a separate NFS share.",
@@ -31,7 +28,7 @@
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Blob NFS does not provide Windows ACLs or SMB identity-based access."
+          "text": "Blob data roles authorize blob and container data and do not apply to file shares; Windows ACLs come from an identity source."
         }
       ],
       "reason": "The Windows ACL and Kerberos identity model of Azure Files belongs to SMB shares, so the share has to use SMB.",
@@ -53,7 +50,7 @@
         },
         {
           "optionId": "D",
-          "text": "Create a Blob container with NFS 3.0 enabled for the Windows clients to mount."
+          "text": "Create an SMB share and use Storage Blob Data roles to carry the Windows ACLs."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -74,14 +71,11 @@
       "optionId": "D",
       "type": "choice_single"
     },
-    "constraints": [
-      "The Linux clients run in one VNet in the same region as the storage account."
-    ],
     "difficulty": null,
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "The protocol is a creation-time property of the share, so there is no later switch from SMB.",
-        "errorCorrection": "A share uses one protocol that is chosen at creation, so it cannot be switched from SMB to NFS later. NFS shares do not authenticate with storage account keys and cannot be reached over the public endpoint without restriction; they need a private endpoint or service endpoint. Azure Files NFS needs a premium SSD account.",
+        "errorCorrection": "A share uses one protocol that is chosen at creation, so it cannot be switched from SMB to NFS later. NFS shares do not authenticate with storage account keys and cannot be reached over the public endpoint without restriction; they need a private endpoint or service endpoint. NFS shares on HDD media are only in preview and need sign-up, so the supported choice is a premium SSD account.",
         "mechanismOrProperty": "NFS is selected per share and has documented account and deployment constraints.",
         "scenarioApplication": "The team creates an NFS share in a premium account, allows the Linux VNet through a private or service endpoint and mounts it.",
         "transfer": "Windows clients on the same data would need a second, SMB share.",
@@ -101,7 +95,7 @@
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Azure Files NFS needs a premium SSD account."
+          "text": "NFS shares on HDD media are only in preview and need sign-up, so the supported choice is a premium SSD account."
         }
       ],
       "reason": "NFS 4.1 is chosen when a share is created and is available on premium SSD accounts with restricted network access.",
@@ -123,7 +117,7 @@
         },
         {
           "optionId": "D",
-          "text": "Create an NFS share in a premium SSD account, restricted to the VNet with a private or service endpoint."
+          "text": "Create an NFS share in a premium SSD account with a private endpoint in the VNet."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -144,15 +138,11 @@
       "optionId": "C",
       "type": "choice_single"
     },
-    "constraints": [
-      "The share still exists and other files in it have changed since yesterday.",
-      "The fix must be available without recreating the share."
-    ],
     "difficulty": null,
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Snapshots serve item-level recovery, whereas sync and soft delete answer different failures.",
-        "errorCorrection": "A snapshot is read-only and cannot replace the live share. File Sync propagates the corrupted file to every endpoint. Soft delete recovers deleted shares and not earlier file content.",
+        "errorCorrection": "The share-rm restore command undeletes a soft-deleted share; it does not roll back a single file from a snapshot. File Sync propagates the corrupted file to every endpoint. Soft delete recovers deleted shares and not earlier file content.",
         "mechanismOrProperty": "A share snapshot exposes read-only point-in-time files for item-level recovery.",
         "scenarioApplication": "The team opens yesterday's snapshot, copies the corrupted file into the live share and leaves the other changed files alone.",
         "transfer": "The restore previous versions feature of Windows can read the same snapshots.",
@@ -162,7 +152,7 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "A snapshot is read-only and cannot replace the live share."
+          "text": "The share-rm restore command undeletes a soft-deleted share; it does not roll back a single file from a snapshot."
         },
         {
           "kind": "wrong_option",
@@ -182,7 +172,7 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Promote the snapshot in place as the live share to recover the file."
+          "text": "Run az storage share-rm restore with the snapshot time to roll back the file."
         },
         {
           "optionId": "B",
@@ -215,16 +205,13 @@
       "optionId": "B",
       "type": "choice_single"
     },
-    "constraints": [
-      "The account holds about thirty shares that different teams manage."
-    ],
     "difficulty": null,
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Blob soft delete covers blobs, and snapshots disappear with a deleted share unless share soft delete holds it.",
         "errorCorrection": "Snapshots are deleted together with the share, so they do not protect against share deletion. Blob soft delete covers blobs, not Azure file shares. Share soft delete is an account-level setting that applies to all file shares in the account.",
         "mechanismOrProperty": "Soft delete retains the deleted share for undelete during the configured interval.",
-        "scenarioApplication": "The team turns on share soft delete with 21-day retention for the account and tells the teams they can request an undelete.",
+        "scenarioApplication": "Share soft delete is turned on for the account with 21-day retention, so a removed share can be undeleted in that window.",
         "transfer": "The retained share is billed until the period ends.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/files/files-data-protection-overview"
       },
@@ -285,14 +272,11 @@
       "optionId": "A",
       "type": "choice_single"
     },
-    "constraints": [
-      "The branch servers run Windows Server, and each branch works on its own set of folders."
-    ],
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "Backup creates recovery points and gives no local cache, while a direct mount gives the share and no cache.",
-        "errorCorrection": "Azure Backup provides independent recovery points, but it does not give branch servers a local cache of the Azure Files namespace. A Recovery Services vault provides backup recovery points, not a local cache; File Sync needs a Storage Sync Service, a sync group, a cloud endpoint and server endpoints. A direct mount gives no local cache, so branch users still wait on WAN latency.",
+        "boundaryOrTradeoff": "A vault creates recovery points and gives no local cache, while a direct mount gives the share and no cache.",
+        "errorCorrection": "Storage Mover migrates data and does not keep a branch server in continuous sync with a local cache of the central namespace. A Recovery Services vault provides backup recovery points, not a local cache; File Sync needs a Storage Sync Service, a sync group, a cloud endpoint and server endpoints. SMB Multichannel raises throughput to a premium share, but every read still goes to Azure, so the branch server keeps no local cache.",
         "mechanismOrProperty": "File Sync caches and synchronizes the centralized Azure Files namespace to Windows Servers.",
         "scenarioApplication": "The team creates the Storage Sync Service and a sync group with the share as the cloud endpoint, then registers each branch server and adds its path.",
         "transfer": "Cloud tiering can keep only the hot files on a small branch disk.",
@@ -302,7 +286,7 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Azure Backup provides independent recovery points, but it does not give branch servers a local cache of the Azure Files namespace."
+          "text": "Storage Mover migrates data and does not keep a branch server in continuous sync with a local cache of the central namespace."
         },
         {
           "kind": "wrong_option",
@@ -312,7 +296,7 @@
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A direct mount gives no local cache, so branch users still wait on WAN latency."
+          "text": "SMB Multichannel raises throughput to a premium share, but every read still goes to Azure, so the branch server keeps no local cache."
         }
       ],
       "reason": "File Sync connects a server to the share and keeps hot data cached locally, so branch users get local speed over a central namespace.",
@@ -326,7 +310,7 @@
         },
         {
           "optionId": "B",
-          "text": "Deploy Azure Backup with a vault and an independent retention policy for each branch."
+          "text": "Use Azure Storage Mover to copy the share to each branch server on a schedule."
         },
         {
           "optionId": "C",
@@ -334,7 +318,7 @@
         },
         {
           "optionId": "D",
-          "text": "Mount the Azure file share on each branch server over SMB across the WAN."
+          "text": "Enable SMB Multichannel on a premium file share and mount it from each branch server."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -355,16 +339,13 @@
       "optionId": "C",
       "type": "choice_single"
     },
-    "constraints": [
-      "The share is for a team that may later add Linux clients."
-    ],
     "difficulty": null,
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Creation-time choices need a decision up front, and later settings can be tuned.",
-        "errorCorrection": "The quota can be raised or lowered after creation within service limits. The access tier of a standard share can be changed after creation. Share-level permissions are Azure role assignments that can be changed at any time.",
+        "errorCorrection": "Root squash can be changed after an NFS share has been created. The access tier of a standard share can be changed after creation. The identity source of the account can be disabled and configured again.",
         "mechanismOrProperty": "The protocol is chosen when the share is created, while quota, tier and role assignments can change later.",
-        "scenarioApplication": "For the team's Linux clients, a separate NFS share is created, and the SMB share keeps serving Windows.",
+        "scenarioApplication": "If requirements change later, the quota or permissions can be adjusted on the same share, but a switch between SMB and NFS needs a new share.",
         "transfer": "Changing a share's protocol means creating a new share and copying the data.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/files/create-classic-file-share"
       },
@@ -372,7 +353,7 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "The quota can be raised or lowered after creation within service limits."
+          "text": "Root squash can be changed after an NFS share has been created."
         },
         {
           "kind": "wrong_option",
@@ -382,7 +363,7 @@
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Share-level permissions are Azure role assignments that can be changed at any time."
+          "text": "The identity source of the account can be disabled and configured again."
         }
       ],
       "reason": "The protocol is fixed when the share is created, while quota, tier and permissions can be adjusted later.",
@@ -392,7 +373,7 @@
       "options": [
         {
           "optionId": "A",
-          "text": "The provisioned quota size of the share."
+          "text": "The root squash setting, on a share that uses NFS."
         },
         {
           "optionId": "B",
@@ -404,7 +385,7 @@
         },
         {
           "optionId": "D",
-          "text": "The share-level permissions of the users."
+          "text": "The identity source used to authenticate SMB users."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -425,15 +406,12 @@
       "optionId": "C",
       "type": "choice_single"
     },
-    "constraints": [
-      "The share was not deleted, and about thirty percent of its files were corrupted by a faulty script."
-    ],
     "difficulty": null,
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Undelete reactivates a deleted share, and a share that still exists is recovered from its snapshot by copying.",
-        "errorCorrection": "Snapshots are read-only and cannot be promoted, so clients cannot be pointed at one as the live share. File Sync replicates between server endpoints and the share; it does not restore a share from one of its snapshots. The restore command undeletes a soft-deleted share; this share is not deleted and its snapshot content stays where it is.",
-        "mechanismOrProperty": "A share snapshot is read-only and is not promoted in place; whole-share recovery is a copy operation into a writable destination.",
+        "errorCorrection": "A mounted snapshot is read-only, so users cannot continue their work on it. Point-in-time restore applies to block blobs and does not restore Azure file shares. `az storage share-rm restore` undeletes a soft-deleted share; it does not copy data back out of a snapshot.",
+        "mechanismOrProperty": "A share snapshot is read-only; whole-share recovery is a copy operation into a writable destination, and in-place revert is only a limited preview.",
         "scenarioApplication": "The team copies the tree from the snapshot back to the live share or to a new share and switches clients after validation.",
         "transfer": "Azure Backup can automate the same copy-back for a protected share.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/files/storage-snapshots-files"
@@ -442,31 +420,31 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "Snapshots are read-only and cannot be promoted, so clients cannot be pointed at one as the live share."
+          "text": "A mounted snapshot is read-only, so users cannot continue their work on it."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "File Sync replicates between server endpoints and the share; it does not restore a share from one of its snapshots."
+          "text": "Point-in-time restore applies to block blobs and does not restore Azure file shares."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "The restore command undeletes a soft-deleted share; this share is not deleted and its snapshot content stays where it is."
+          "text": "`az storage share-rm restore` undeletes a soft-deleted share; it does not copy data back out of a snapshot."
         }
       ],
-      "reason": "A snapshot is read-only and is never promoted, so recovery copies its content into a writable destination.",
+      "reason": "A snapshot is read-only, so the usual whole-share recovery copies its content into a writable destination.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Promote the snapshot in place as the live share."
+          "text": "Remount the clients on the snapshot URI and continue working there."
         },
         {
           "optionId": "B",
-          "text": "Resync the snapshot onto the share with Azure File Sync."
+          "text": "Run a point-in-time restore on the account to the snapshot's time."
         },
         {
           "optionId": "C",
@@ -495,16 +473,13 @@
       "optionId": "B",
       "type": "choice_single"
     },
-    "constraints": [
-      "The share was deleted two days ago, and share soft delete has a 14-day retention."
-    ],
     "difficulty": null,
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "A retained share comes back as it was, and sync copies or snapshot copies are second-best paths.",
         "errorCorrection": "File Sync is not a restore mechanism for a deleted share, and the server copy may be partial or tiered. Snapshots are soft-deleted together with the share, so they cannot be copied until the share is undeleted. Snapshots are soft-deleted with the share, so the share has to be undeleted first.",
         "mechanismOrProperty": "Undelete reactivates the retained share state, after which effective configuration must be verified.",
-        "scenarioApplication": "The administrator lists the deleted shares, undeletes the right one within 14 days and verifies access.",
+        "scenarioApplication": "The administrator lists the deleted shares, undeletes the right one within the retention period and verifies access.",
         "transfer": "Retention that has ended removes the undelete option.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/files/files-data-protection-overview"
       },
@@ -565,9 +540,6 @@
       "optionId": "A",
       "type": "choice_single"
     },
-    "constraints": [
-      "The branch has one Windows Server 2022 file server holding about 2 TB of data."
-    ],
     "difficulty": null,
     "feedback": {
       "details": {
@@ -602,7 +574,7 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Create the Sync Service, sync group and cloud endpoint, register the agent, add the server."
+          "text": "Create the Sync Service, sync group and cloud endpoint, register the server, add its server endpoint."
         },
         {
           "optionId": "B",
@@ -614,7 +586,7 @@
         },
         {
           "optionId": "D",
-          "text": "Deploy the Sync Service, add the server endpoint, register the agent, create the sync group and cloud endpoint."
+          "text": "Deploy the Sync Service, add the server endpoint, register the server, create the sync group and cloud endpoint."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -635,16 +607,13 @@
       "optionId": "D",
       "type": "choice_single"
     },
-    "constraints": [
-      "Snapshots on the share are taken by a nightly script."
-    ],
     "difficulty": null,
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "A retention policy keeps the count in check, whereas the limit itself is not adjustable.",
         "errorCorrection": "The limit of 200 snapshots per share is fixed and cannot be raised. Azure Backup for Azure Files takes share snapshots, and they count toward the same 200-snapshot limit. The 200-snapshot limit applies per share in every tier, so premium storage does not raise it.",
         "mechanismOrProperty": "Azure Files enforces a maximum of 200 snapshots per share and doesn't silently replace an existing recovery point.",
-        "scenarioApplication": "The team deletes the snapshots beyond the retention policy, and the nightly script then creates the new one.",
+        "scenarioApplication": "The team deletes the snapshots beyond the retention policy and then creates the new one.",
         "transfer": "Azure Backup counts toward the same limit when it protects the share.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/files/storage-snapshots-files"
       },
@@ -705,9 +674,6 @@
       "optionId": "C",
       "type": "choice_single"
     },
-    "constraints": [
-      "The share was deleted three days ago and undeleted this morning."
-    ],
     "difficulty": null,
     "feedback": {
       "details": {
@@ -775,16 +741,13 @@
       "optionId": "B",
       "type": "choice_single"
     },
-    "constraints": [
-      "The server is a Windows Server 2019 VM in a branch office behind a firewall."
-    ],
     "difficulty": null,
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Tiering and change detection concern file content, while registration and health concern the connection.",
-        "errorCorrection": "That discards the topology and does not address the connectivity cause. Cloud change detection finds changes made directly in the share; it does not make a registered server appear offline. Cloud tiering frees local space by tiering files; it does not stop the agent from contacting the service.",
+        "errorCorrection": "The storage account firewall controls access to the file share; an offline server has stopped reaching the Storage Sync Service. Cloud change detection finds changes made directly in the share; it does not make a registered server appear offline. Cloud tiering frees local space by tiering files; it does not stop the agent from contacting the service.",
         "mechanismOrProperty": "Registered-server health depends on the local agent processes and outbound service connectivity.",
-        "scenarioApplication": "The administrator checks the agent services on the VM and the firewall's outbound rules to the File Sync endpoints.",
+        "scenarioApplication": "The administrator checks the agent services on the server and the firewall's outbound rules to the File Sync endpoints.",
         "transfer": "The registered server's last contact time points to when the connection broke.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/file-sync/file-sync-introduction"
       },
@@ -792,7 +755,7 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "That discards the topology and does not address the connectivity cause."
+          "text": "The storage account firewall controls access to the file share; an offline server has stopped reaching the Storage Sync Service."
         },
         {
           "kind": "wrong_option",
@@ -812,7 +775,7 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Delete the sync group and recreate it from scratch."
+          "text": "Check the storage account's firewall rules for the Azure file share."
         },
         {
           "optionId": "B",
@@ -845,16 +808,13 @@
       "optionId": "A",
       "type": "choice_single"
     },
-    "constraints": [
-      "The share is created from a pipeline against a premium account in a supported region."
-    ],
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "Creation and update are different commands, and file service properties belong to the account.",
-        "errorCorrection": "That is a data-plane command with no protocol parameter, so the share gets the default SMB protocol instead of an explicit one. The update command changes an existing share, for example its quota; it does not create a share. File service properties set account-wide options such as SMB versions or multichannel; they create no share and take no quota.",
+        "boundaryOrTradeoff": "A share is created by its own command, while file service properties belong to the account.",
+        "errorCorrection": "`az storage fs create` makes a Data Lake Storage file system, which is a blob container and not an Azure file share. A FileStorage account can hold premium shares, but the share with its protocol and capacity is a separate resource. File service properties set account-wide options such as SMB versions or multichannel; they create no share and take no quota.",
         "mechanismOrProperty": "The resource-manager share command expresses protocol and provisioned configuration at creation.",
-        "scenarioApplication": "The pipeline runs share-rm create with the account, the share name, the NFS or SMB protocol and the provisioned quota.",
+        "scenarioApplication": "The administrator runs share-rm create with the account, the share name, the NFS or SMB protocol and the provisioned quota.",
         "transfer": "The same command with update changes the quota later.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/files/create-classic-file-share"
       },
@@ -862,12 +822,12 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "That is a data-plane command with no protocol parameter, so the share gets the default SMB protocol instead of an explicit one."
+          "text": "`az storage fs create` makes a Data Lake Storage file system, which is a blob container and not an Azure file share."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "The update command changes an existing share, for example its quota; it does not create a share."
+          "text": "A FileStorage account can hold premium shares, but the share with its protocol and capacity is a separate resource."
         },
         {
           "kind": "wrong_option",
@@ -875,7 +835,7 @@
           "text": "File service properties set account-wide options such as SMB versions or multichannel; they create no share and take no quota."
         }
       ],
-      "reason": "The resource-manager share command carries the protocol and quota as creation parameters, which the data-plane command does not.",
+      "reason": "The resource-manager share command creates the share with its protocol and provisioned capacity set in one operation.",
       "type": "choice_single"
     },
     "interaction": {
@@ -886,11 +846,11 @@
         },
         {
           "optionId": "B",
-          "text": "Use az storage share create with the account key and its default protocol."
+          "text": "Call az storage fs create with the account and a name for the new file system."
         },
         {
           "optionId": "C",
-          "text": "Update the existing share with az storage share-rm update and a new quota."
+          "text": "Create a FileStorage account with az storage account create and a premium SKU."
         },
         {
           "optionId": "D",
@@ -915,16 +875,13 @@
       "optionId": "D",
       "type": "choice_single"
     },
-    "constraints": [
-      "The company wants recovery from user mistakes and local access from branch servers."
-    ],
     "difficulty": null,
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "A sync partner mirrors damage, and a snapshot does not.",
-        "errorCorrection": "The roles are reversed: File Sync propagates changes, while a snapshot is the read-only point-in-time copy. File Sync propagates deletions and corruption too, and a share snapshot is taken by Azure Files without any agent. Share snapshots are taken of the Azure file share itself; File Sync syncs endpoints and does not take the snapshots.",
+        "errorCorrection": "The live share holds the current file; earlier content survives in a share snapshot, not beside the live file. A completed sync brings the new content to the other servers, so they do not keep the old file for later. The Storage Sync Service holds the sync topology and server registrations, not copies of replaced files.",
         "mechanismOrProperty": "Synchronization serves hybrid access, while snapshots provide independent recovery state.",
-        "scenarioApplication": "The company uses File Sync for branch access and share snapshots or backup for recovery from user mistakes.",
+        "scenarioApplication": "The team copies the file from the last good snapshot into the share, and sync then carries the repaired file to the branches.",
         "transfer": "Never treat a sync copy as the only protection for a share.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/files/files-data-protection-overview"
       },
@@ -932,17 +889,17 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "The roles are reversed: File Sync propagates changes, while a snapshot is the read-only point-in-time copy."
+          "text": "The live share holds the current file; earlier content survives in a share snapshot, not beside the live file."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "File Sync propagates deletions and corruption too, and a share snapshot is taken by Azure Files without any agent."
+          "text": "A completed sync brings the new content to the other servers, so they do not keep the old file for later."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Share snapshots are taken of the Azure file share itself; File Sync syncs endpoints and does not take the snapshots."
+          "text": "The Storage Sync Service holds the sync topology and server registrations, not copies of replaced files."
         }
       ],
       "reason": "Sync moves changes to every endpoint, including mistakes, whereas a snapshot freezes the share at a point in time for recovery.",
@@ -952,19 +909,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "A snapshot propagates changes between servers, and File Sync keeps read-only copies."
+          "text": "In the cloud endpoint share, which stores the previous file beside the new one."
         },
         {
           "optionId": "B",
-          "text": "File Sync gives point-in-time recovery for deleted files, while a snapshot needs the agent installed."
+          "text": "On another branch server, which keeps the old file until a user opens it."
         },
         {
           "optionId": "C",
-          "text": "A share snapshot is taken on each server endpoint, while File Sync snapshots the cloud share."
+          "text": "In the Storage Sync Service, which retains replaced files for a set period."
         },
         {
           "optionId": "D",
-          "text": "File Sync propagates changes across endpoints, while a snapshot is a read-only restore point."
+          "text": "In a share snapshot taken before the change, as sync copies damage onward."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -972,7 +929,7 @@
     },
     "mentalUnitId": "AZ104-N04-B08",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "What is the boundary between Azure File Sync and a share snapshot?",
+    "prompt": "A file is overwritten with bad content on one branch server in an Azure File Sync topology, and the change has synced everywhere. Where can the earlier content still be found?",
     "questionId": "az104-AZ104-N04-B08-014",
     "sourceRefs": [
       "azure-files-data-protection",

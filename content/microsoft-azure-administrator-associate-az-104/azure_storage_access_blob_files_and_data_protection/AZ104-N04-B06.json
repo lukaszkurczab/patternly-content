@@ -275,10 +275,10 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The rule selects by literal prefix and acts on a schedule, and it cannot undo an Archive move.",
-        "errorCorrection": "Lifecycle rules can move blobs to cooler tiers or delete them but cannot rehydrate blobs. Prefix filters take literal prefixes and do not accept wildcards. Lifecycle evaluation runs asynchronously, usually about once a day, not at save time.",
-        "mechanismOrProperty": "The rule needs a supported blob type, precise filter, valid actions, and time for evaluation.",
-        "scenarioApplication": "The team saves a rule for block blobs with the logs/ prefix that cools them after 30 days and deletes them later, then checks after the next run.",
+        "boundaryOrTradeoff": "Append blobs support the delete action in lifecycle rules but not tiering.",
+        "errorCorrection": "The boundary is the filter: blob type and a literal prefix that starts with the container name.",
+        "mechanismOrProperty": "The rule needs a supported blob type, a precise filter, valid actions, and time for a run to evaluate it.",
+        "scenarioApplication": "The team saves a block blob rule for app/logs/ that cools the blobs after 30 days and deletes them later.",
         "transfer": "Blob names are case-sensitive, so a prefix in a filter has to match the spelling of the stored names.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/blobs/lifecycle-management-overview"
       },
@@ -286,39 +286,39 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Lifecycle rules can move blobs to cooler tiers or delete them but cannot rehydrate blobs."
+          "text": "A prefixMatch string starts with the container name, so this one points at a container named logs."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Prefix filters take literal prefixes and do not accept wildcards."
+          "text": "Prefix strings are matched literally and wildcards are not expanded, so these log blobs do not match."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Lifecycle evaluation runs asynchronously, usually about once a day, not at save time."
+          "text": "This rule selects append blobs, so the block blobs are skipped, and tiering does not apply to append blobs."
         }
       ],
-      "reason": "A lifecycle rule combines a blob type, an exact filter and tier or delete actions, and it is evaluated on the service's schedule.",
+      "reason": "The filter names the block blob type and a literal prefix that begins with the container name, with both actions.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Define a block blob rule with the logs/ prefix and tier and delete actions."
+          "text": "Match blockBlob with prefix app/logs/, then tierToCool and delete"
         },
         {
           "optionId": "B",
-          "text": "Add a rehydrate action to the rule for archived log blobs."
+          "text": "Set prefixMatch to logs/ for blockBlob, with tierToCool and delete"
         },
         {
           "optionId": "C",
-          "text": "Define the rule on a container prefix with a wildcard such as logs/*."
+          "text": "Filter on app/logs/* for blockBlob, with tierToCool and delete"
         },
         {
           "optionId": "D",
-          "text": "Define a rule whose tier action runs immediately when the policy is saved."
+          "text": "Select appendBlob under app/logs/, with tierToCool and delete"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -326,7 +326,7 @@
     },
     "mentalUnitId": "AZ104-N04-B06",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "Which approach creates a lifecycle rule for `logs/` blobs?",
+    "prompt": "Log block blobs are stored in the folder logs/ of the container app. They must move to Cool and later be deleted. Which lifecycle rule definition does this?",
     "questionId": "az104-AZ104-N04-B06-005",
     "sourceRefs": [
       "blob-lifecycle",
@@ -812,49 +812,49 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Names in blob storage are case-sensitive, and the lifecycle filter follows that.",
-        "errorCorrection": "Matching is case-sensitive, which explains the difference between the two prefixes. Lifecycle rules can act on archived blobs and Archive does not explain the casing difference. Lifecycle age conditions are evaluated for each blob separately, so new uploads do not reset the age of other blobs.",
-        "mechanismOrProperty": "The two prefixes are distinct filter values even when users treat them as the same logical folder.",
-        "scenarioApplication": "The team adds a second filter for Logs/ or renames the blobs consistently so one rule covers them.",
-        "transfer": "Naming conventions for prefixes avoid duplicated rules.",
+        "errorCorrection": "The deciding point is how the prefix is compared with blob names, not the tier or age of the new blobs.",
+        "mechanismOrProperty": "Two spellings that differ in capitals are distinct filter values even when users treat them as one folder.",
+        "scenarioApplication": "The team adds a second prefix with the new spelling, or makes the service write the old spelling again.",
+        "transfer": "Naming conventions for folder prefixes avoid duplicated rules.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/blobs/lifecycle-management-overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Matching is case-sensitive, which explains the difference between the two prefixes."
+          "text": "Lifecycle rules can move blobs that inherit the default access tier, so this does not keep them in Hot."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Lifecycle rules can act on archived blobs and Archive does not explain the casing difference."
+          "text": "A prefix matches the start of the blob name, so blobs in deeper folders under it still match."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Lifecycle age conditions are evaluated for each blob separately, so new uploads do not reset the age of other blobs."
+          "text": "Each lifecycle run evaluates the blobs that exist then, including blobs uploaded after the rule was saved."
         }
       ],
-      "reason": "Prefix filters compare names character by character, so a different capital letter makes a different prefix.",
+      "reason": "Prefix filters are case-sensitive, so a folder written with a different capital letter falls outside the filter.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Lifecycle prefix matching is case-sensitive, so logs/ and Logs/ differ."
+          "text": "The rewrite changed the capital letters in the folder name it writes to"
         },
         {
           "optionId": "B",
-          "text": "Prefix matching is case-insensitive, so the rule fails on blob type instead."
+          "text": "Blobs from the rewrite sit on the default tier, outside tiering rules"
         },
         {
           "optionId": "C",
-          "text": "The Logs/ blobs are in Archive, which lifecycle rules skip."
+          "text": "A prefix filter covers one folder level, and the rewrite nests blobs deeper"
         },
         {
           "optionId": "D",
-          "text": "The age condition counts from the newest upload, so Logs/ uploads reset it."
+          "text": "Blobs uploaded after the rule was saved fall outside what it evaluates"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -862,7 +862,7 @@
     },
     "mentalUnitId": "AZ104-N04-B06",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "A prefix-filtered lifecycle rule affects `logs/` but not `Logs/`. Why?",
+    "prompt": "A lifecycle rule with a prefix filter moves old block blobs to Cool. Since a service was rewritten, its blobs in the same container stay in Hot past the age limit, while older uploads move as expected. To users, the folder path reads as before. What is the most likely cause?",
     "questionId": "az104-AZ104-N04-B06-013",
     "sourceRefs": [
       "blob-lifecycle",

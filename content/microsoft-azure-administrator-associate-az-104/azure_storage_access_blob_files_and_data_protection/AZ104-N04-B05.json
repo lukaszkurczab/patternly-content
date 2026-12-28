@@ -477,7 +477,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Preparation happens before the switch, because after AD DS is gone clients cannot mount until the new source works.",
-        "errorCorrection": "Entra Kerberos cannot be enabled while AD DS is still the active identity source. Entra Kerberos does not use the AD DS computer object; rejoining the domain re-enables AD DS instead of switching. Prerequisites checked after the switch can leave clients unable to mount once AD DS is gone.",
+        "errorCorrection": "Prepare first, then disable the old source, enable the new one and test last.",
         "mechanismOrProperty": "Only one identity source can be active, so the transition contains an explicit interruption boundary.",
         "scenarioApplication": "The team verifies prerequisites, schedules an outage, disables AD DS, enables Entra Kerberos and retests the mounts.",
         "transfer": "A rollback plan covers re-enabling AD DS if the prerequisites turn out wrong.",
@@ -492,12 +492,12 @@
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Entra Kerberos does not use the AD DS computer object; rejoining the domain re-enables AD DS instead of switching."
+          "text": "Checking prerequisites after AD DS is gone can leave clients without mounts while gaps are fixed."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Prerequisites checked after the switch can leave clients unable to mount once AD DS is gone."
+          "text": "A retest before Entra Kerberos is enabled has no working identity source, so the mounts fail."
         }
       ],
       "reason": "Only one identity source can be active, and Entra Kerberos can be enabled only after AD DS is disabled, which creates a planned interruption.",
@@ -515,11 +515,11 @@
         },
         {
           "optionId": "C",
-          "text": "Verify prerequisites, plan the outage, disable AD DS, rejoin the account to the domain, retest."
+          "text": "Plan the outage, disable AD DS, check prerequisites, enable Entra Kerberos, retest."
         },
         {
           "optionId": "D",
-          "text": "Plan the outage, disable AD DS, enable Entra Kerberos, retest, check client prerequisites."
+          "text": "Check prerequisites, plan the outage, disable AD DS, retest, enable Entra Kerberos."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -677,50 +677,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "Reader is read-only and Elevated Contributor adds ACL changes, so Contributor is the middle level.",
-        "errorCorrection": "`--enable-files-adds true` enables AD DS as the identity source and grants no share-level access to any group. The SMB Share Reader role allows reads, while the group needs read and write access. Elevated Contributor also lets the group change NTFS ACLs, which is more than normal read and write access.",
-        "mechanismOrProperty": "The role assignment establishes identity-based share-level authorization at the narrow resource scope.",
-        "scenarioApplication": "The administrator assigns the SMB Share Contributor role to the group at the share's resource scope.",
-        "transfer": "The assignment can take several minutes to propagate before the first test.",
+        "boundaryOrTradeoff": "SMB Share Elevated Contributor is the share-level role that also lets users modify ACLs.",
+        "errorCorrection": "The share role sets the upper limit, so NTFS Full control does not add permission changes.",
+        "mechanismOrProperty": "Access over SMB is checked against both the share-level role and the NTFS permissions.",
+        "scenarioApplication": "The members edit and remove files in the folder, while an administrator manages its NTFS permissions.",
+        "transfer": "Pick the share role by the highest action needed, then narrow access per folder with NTFS.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/files/storage-files-identity-assign-share-level-permissions"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "`--enable-files-adds true` enables AD DS as the identity source and grants no share-level access to any group."
+          "text": "The share-level role limits what NTFS allows, and this role does not include changing ACLs."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "The SMB Share Reader role allows reads, while the group needs read and write access."
+          "text": "This role already includes delete access on files and directories in the share."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Elevated Contributor also lets the group change NTFS ACLs, which is more than normal read and write access."
+          "text": "The two permission layers need not match; access is limited to what both of them allow."
         }
       ],
-      "reason": "A role assignment at the share scope gives the group share-level read and write without extra rights on the account.",
+      "reason": "SMB Share Contributor gives share-level read, write and delete, and NTFS Full control does not add the right to modify ACLs beyond it.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Run az storage account update with --enable-files-adds true for the account."
+          "text": "Read and change files, and edit their NTFS permissions because NTFS grants Full control"
         },
         {
           "optionId": "B",
-          "text": "Run az role assignment create with Storage File Data SMB Share Reader for the group."
+          "text": "Create and edit files, but not delete them until a higher share role is granted"
         },
         {
           "optionId": "C",
-          "text": "Run az role assignment create for SMB Share Contributor scoped to the file share."
+          "text": "Read, change and delete files, but not edit the NTFS permissions on them"
         },
         {
           "optionId": "D",
-          "text": "Create a role assignment for SMB Share Elevated Contributor scoped to the group's share."
+          "text": "Open nothing until the share role and the NTFS permissions grant identical rights"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -728,7 +728,7 @@
     },
     "mentalUnitId": "AZ104-N04-B05",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "Which CLI operation grants normal read/write SMB access to a group at one share?",
+    "prompt": "A group is assigned Storage File Data SMB Share Contributor on an Azure file share. NTFS permissions on a folder in it grant the group Full control. What can the members do there over SMB?",
     "questionId": "az104-AZ104-N04-B05-011",
     "sourceRefs": [
       "azure-files-share-permissions",

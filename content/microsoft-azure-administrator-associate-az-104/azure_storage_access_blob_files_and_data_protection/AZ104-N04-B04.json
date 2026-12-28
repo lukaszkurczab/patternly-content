@@ -75,9 +75,9 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Reissuing changes only new tokens, and an edit to the policy reaches the tokens already issued.",
-        "errorCorrection": "Revoking user delegation keys ends user delegation SAS, not service SAS signed with an account key. Issued tokens keep naming the first policy, so a second one does not change their expiry. A SAS expiration policy does not rewrite any expiry, and its action is not supported for service SAS with a stored access policy.",
+        "errorCorrection": "The expiry changes without new URLs only when the policy the tokens already name is edited under the same identifier.",
         "mechanismOrProperty": "The server-side policy remains a mutable bound for linked service SAS tokens.",
-        "scenarioApplication": "The team shortens the expiry on the policy and waits for the change to propagate, and the clients keep their URLs.",
+        "scenarioApplication": "The team shortens the expiry on the existing policy and waits up to 30 seconds for it to apply, and the clients keep their URLs.",
         "transfer": "Tokens issued without a policy cannot be shortened this way.",
         "url": "https://learn.microsoft.com/en-us/rest/api/storageservices/define-stored-access-policy"
       },
@@ -90,7 +90,7 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Issued tokens keep naming the first policy, so a second one does not change their expiry."
+          "text": "The URLs still carry the old identifier, so they stop working instead of getting the earlier expiry."
         },
         {
           "kind": "wrong_option",
@@ -98,26 +98,26 @@
           "text": "A SAS expiration policy does not rewrite any expiry, and its action is not supported for service SAS with a stored access policy."
         }
       ],
-      "reason": "A policy-linked token reads its expiry from the policy at each request, so editing the policy changes every token that points to it.",
+      "reason": "The si value binds each URL to a stored access policy, and its expiry is read at each request, so editing that policy changes every linked token.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Revoke the user delegation keys for the account so that the tokens stop working."
+          "text": "Revoke the user delegation keys of the account and request a new key with a shorter lifetime."
         },
         {
           "optionId": "B",
-          "text": "Add a second stored access policy with the shorter expiry to the same container."
+          "text": "Delete the policy that `si` names and create one with the earlier expiry under a new identifier."
         },
         {
           "optionId": "C",
-          "text": "Set a SAS expiration policy on the account with the shorter interval."
+          "text": "Set a SAS expiration policy on the account with a shorter interval and the Block action."
         },
         {
           "optionId": "D",
-          "text": "Update the expiry on the linked stored access policy and allow for propagation."
+          "text": "Change the expiry time in the stored access policy that the `si` value names."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -125,7 +125,7 @@
     },
     "mentalUnitId": "AZ104-N04-B04",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "A group of issued service SAS tokens, all tied to one stored access policy, needs its expiry shortened. How can this be done centrally?",
+    "prompt": "An application has handed out many service SAS URLs. Each contains an `si` value and no `se` value, and clients must keep using the URLs they have. Access through them now has to end sooner. What should the administrator do?",
     "questionId": "az104-AZ104-N04-B04-002",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -209,9 +209,9 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Fields copied into the token do not link it to the policy, so the control stays with the token.",
-        "errorCorrection": "Testing before the policy exists fails authorization because the identifier points to nothing, so the policy has to exist before the test. Duplicating fields in the token gives no central control and conflicts with the policy. Ad hoc tokens carry their own constraints, so a policy created afterwards cannot govern them.",
+        "errorCorrection": "Control after issue requires a token type that supports a stored policy and a token that actually refers to it.",
         "mechanismOrProperty": "The policy must exist before linked tokens can defer their constraints to it.",
-        "scenarioApplication": "The team creates the policy with its bounds, issues each client a SAS with its identifier, tests one, and records which clients hold tokens.",
+        "scenarioApplication": "The team creates the policy with its expiry, issues each client a service SAS with its identifier, tests one, and records which clients hold tokens.",
         "transfer": "The record of clients matters later, when a policy change has to be communicated.",
         "url": "https://learn.microsoft.com/en-us/rest/api/storageservices/define-stored-access-policy"
       },
@@ -219,39 +219,39 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "Testing before the policy exists fails authorization because the identifier points to nothing, so the policy has to exist before the test."
+          "text": "A user delegation SAS does not support stored access policies, so its terms stay in the token."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Duplicating fields in the token gives no central control and conflicts with the policy."
+          "text": "Tokens that carry no policy identifier are not linked to a matching policy, so editing it leaves them unchanged."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Ad hoc tokens carry their own constraints, so a policy created afterwards cannot govern them."
+          "text": "An account SAS does not accept a stored access policy, which applies to service SAS."
         }
       ],
-      "reason": "A token can defer to a policy only when the policy already exists, so the policy is created before any token references it.",
+      "reason": "A service SAS that names a stored access policy takes its expiry from the policy, so editing or deleting the policy changes the issued tokens.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Issue SAS with a policy identifier, test, create the policy with bounds, record the clients."
+          "text": "Issue user delegation SAS that name a stored access policy holding the expiry."
         },
         {
           "optionId": "B",
-          "text": "Create the policy with bounds, issue SAS with its identifier, test, record the clients."
+          "text": "Create a stored access policy with the expiry, then issue service SAS that name it."
         },
         {
           "optionId": "C",
-          "text": "Create the policy with bounds, issue SAS that repeat its permissions and expiry, test, record the clients."
+          "text": "Issue service SAS that state the expiry, then create a stored access policy that matches."
         },
         {
           "optionId": "D",
-          "text": "Generate ad hoc SAS tokens, create the policy with bounds, test, record the clients."
+          "text": "Create a stored access policy with the expiry, then issue account SAS that name it."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -259,7 +259,7 @@
     },
     "mentalUnitId": "AZ104-N04-B04",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "Which sequence creates centrally governed container SAS tokens?",
+    "prompt": "SAS tokens for a container must allow their expiry to be changed, or access withdrawn, after they are handed out. Which approach works?",
     "questionId": "az104-AZ104-N04-B04-004",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -544,7 +544,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Policy linkage belongs to key-signed service SAS, and Entra-signed tokens use a different revocation path.",
-        "errorCorrection": "Identifier length is not the cause; user delegation SAS cannot link to policies at all. The five-policy limit affects creating policies, not linking a user delegation SAS. User delegation SAS uses Entra credentials and does not support policy linkage.",
+        "errorCorrection": "Stored access policies work with service SAS signed by an account key, not with SAS signed by a delegation key.",
         "mechanismOrProperty": "Its authorization and validity are expressed in the delegation signature rather than a service stored policy.",
         "scenarioApplication": "The team switches to a service SAS with a policy where central revocation is required, or revokes the delegation keys.",
         "transfer": "An account SAS cannot be linked to a policy either.",
@@ -554,17 +554,17 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Identifier length is not the cause; user delegation SAS cannot link to policies at all."
+          "text": "The Delegator role allows requesting the delegation key and has no bearing on linking a stored policy."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "The five-policy limit affects creating policies, not linking a user delegation SAS."
+          "text": "A newer delegation key changes nothing, because this SAS type supports no stored access policy."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "User delegation SAS uses Entra credentials and does not support policy linkage."
+          "text": "Stored access policies are defined on containers, not blobs, and a blob SAS signed with an account key can use them."
         }
       ],
       "reason": "A user delegation SAS gets its validity from the delegation key and the signer's role, so it has no place for a policy identifier.",
@@ -574,19 +574,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "User delegation SAS does not support linking to a stored access policy."
+          "text": "A SAS signed with a delegation key does not accept stored access policies."
         },
         {
           "optionId": "B",
-          "text": "The policy identifier exceeds the 64-character limit for stored access policies."
+          "text": "The identity that got the key lacks the Storage Blob Delegator role on the policy."
         },
         {
           "optionId": "C",
-          "text": "The container already holds five stored access policies, which is the limit."
+          "text": "The policy was saved after the delegation key was issued, so a newer key is needed."
         },
         {
           "optionId": "D",
-          "text": "The generator needs the account key so that it can read the stored policy."
+          "text": "The policy sits on the container, and a blob SAS needs a policy defined on the blob."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -594,7 +594,7 @@
     },
     "mentalUnitId": "AZ104-N04-B04",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "A user delegation SAS generator rejects an attempt to set a stored policy identifier. What is the cause?",
+    "prompt": "A script obtains a user delegation key and uses it to sign a SAS for a blob. It then adds `si=read-policy`, naming a stored access policy that exists on the container, and requests with the SAS fail. What is the cause?",
     "questionId": "az104-AZ104-N04-B04-009",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -688,17 +688,17 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "Generating a token does not change or delete the stored policy."
+          "text": "The issued tokens name the partners policy, so adding another policy leaves their access unchanged."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Public access settings control anonymous reads, not stored access policies."
+          "text": "Delegation keys sign user delegation SAS, while tokens tied to a stored policy are signed with account keys."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Renewing the key revokes every SAS signed with it across the account, not just the tokens of one container policy."
+          "text": "Generating another token does not change the stored policy or the tokens already handed out."
         }
       ],
       "reason": "Deleting the policy removes the server-side record that the linked tokens point to, so they are refused once the change has propagated.",
@@ -708,19 +708,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Run az storage container generate-sas with the policy name and a past --expiry."
+          "text": "Create a second policy with a past expiry using az storage container policy create."
         },
         {
           "optionId": "B",
-          "text": "Turn off public access with az storage container set-permission."
+          "text": "Run az storage account revoke-delegation-keys for the account with the container."
         },
         {
           "optionId": "C",
-          "text": "Run az storage container policy delete for the named policy, then verify."
+          "text": "Run az storage container policy delete for the policy named partners."
         },
         {
           "optionId": "D",
-          "text": "Renew the key that signed the linked SAS tokens with az storage account keys renew."
+          "text": "Generate a SAS naming partners with a past expiry using az storage container generate-sas."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -728,7 +728,7 @@
     },
     "mentalUnitId": "AZ104-N04-B04",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "Which CLI operation revokes a container's stored access policy?",
+    "prompt": "Clients hold SAS tokens tied to a container's stored access policy named partners. Access through these tokens must end. Which operation does this?",
     "questionId": "az104-AZ104-N04-B04-011",
     "sourceRefs": [
       "microsoft-az-104-study-guide",

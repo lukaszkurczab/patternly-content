@@ -1079,50 +1079,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The same CLI command produces a service SAS when it is given an account key instead.",
-        "errorCorrection": "Signing with the account key produces a service SAS; a user delegation SAS needs --auth-mode login with --as-user. `az storage account generate-sas` produces an account SAS signed with an account key and has no user delegation option. A stored access policy is not a token, and policies apply to service SAS signed with keys.",
-        "mechanismOrProperty": "The login/as-user path requests a user delegation signature rather than using an account key.",
-        "scenarioApplication": "The user calls generate-sas for the container with login authorization and as-user, and sets permissions and expiry.",
-        "transfer": "The signer's data role is checked when the SAS is used, so a role removal affects the token.",
+        "boundaryOrTradeoff": "A user delegation SAS cannot use a stored access policy, so permissions and expiry go on the command.",
+        "errorCorrection": "Only a token signed with a user delegation key works once shared key is disabled.",
+        "mechanismOrProperty": "The login and as-user options request a user delegation key instead of an account key.",
+        "scenarioApplication": "The user runs generate-sas for the container with login, as-user, permissions and expiry.",
+        "transfer": "The signer's data permissions limit what the token can do.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-sas-overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Signing with the account key produces a service SAS; a user delegation SAS needs --auth-mode login with --as-user."
+          "text": "Without --as-user the command does not request a user delegation signature, and key signing is disabled."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "`az storage account generate-sas` produces an account SAS signed with an account key and has no user delegation option."
+          "text": "An account SAS is signed with an account key, so it fails while shared key is disabled."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A stored access policy is not a token, and policies apply to service SAS signed with keys."
+          "text": "A stored access policy backs a key-signed service SAS, which this account does not accept."
         }
       ],
-      "reason": "Logging in and requesting a user-delegation signature replaces the account key, so the CLI produces an Entra-based token.",
+      "reason": "Signing in and passing --as-user produces a user delegation SAS, which does not use the account key.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Run az storage container generate-sas with --auth-mode login --as-user and limits."
+          "text": "Run az storage container generate-sas with --auth-mode login, --as-user, --permissions and --expiry."
         },
         {
           "optionId": "B",
-          "text": "Run az storage container generate-sas with --account-key, --permissions and --expiry."
+          "text": "Use az storage container generate-sas with --auth-mode login, --permissions and --expiry."
         },
         {
           "optionId": "C",
-          "text": "Use az storage account generate-sas with --services b and --resource-types c and limits."
+          "text": "Call az storage account generate-sas with --services b, --resource-types c and --expiry."
         },
         {
           "optionId": "D",
-          "text": "Create a stored access policy with az storage container policy create."
+          "text": "Pass --policy-name of a stored access policy to az storage container generate-sas."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1130,7 +1130,7 @@
     },
     "mentalUnitId": "AZ104-N04-B03",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "Which Azure CLI approach generates a user delegation SAS for a container?",
+    "prompt": "A team must hand out a SAS for one blob container, and the storage account has shared key authorization disabled. Which Azure CLI approach produces a token that works?",
     "questionId": "az104-AZ104-N04-B03-017",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -1146,50 +1146,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "Container-level commands sign a token for one Blob container, and account-level commands sign for services.",
-        "errorCorrection": "A share SAS and its stored access policy apply to one file share, so the token cannot reach the other services. `az storage container generate-sas --as-user` creates a user delegation SAS for one Blob container, not a multi-service token. `az storage blob generate-sas` signs a service SAS for a single blob, even though the account key is used.",
-        "mechanismOrProperty": "Account-level generation exposes the signed service and resource-type fields needed for a multi-service token.",
-        "scenarioApplication": "The administrator runs generate-sas at account level with the four services and the required resource types.",
-        "transfer": "The account-level token is signed with a key, so key rotation invalidates it.",
+        "boundaryOrTradeoff": "An account SAS reaches several services, so it is broader and riskier than a SAS for one resource.",
+        "errorCorrection": "An account SAS works only when its services, resource types and permissions each cover the operation.",
+        "mechanismOrProperty": "An account SAS carries signed services, resource types and permissions, and each operation requires a particular combination of them.",
+        "scenarioApplication": "Generate the token for File and Queue with service and object resource types, read and list permissions and a short expiry.",
+        "transfer": "Look up the account SAS operation table before choosing flags for a new client.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-sas-overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "A share SAS and its stored access policy apply to one file share, so the token cannot reach the other services."
+          "text": "Listing shares is a service-level operation, which the object resource type does not cover."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "`az storage container generate-sas --as-user` creates a user delegation SAS for one Blob container, not a multi-service token."
+          "text": "The letter b selects Blob storage, so the token has no access to the file service."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "`az storage blob generate-sas` signs a service SAS for a single blob, even though the account key is used."
+          "text": "Peeking at messages is an object-level operation, which service and container types do not cover."
         }
       ],
-      "reason": "Only the account-level command exposes the services and resource-types fields, which are what a multi-service token needs.",
+      "reason": "One account SAS can span File and Queue; listing shares needs the service resource type and peeking messages needs the object type.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Run az storage share generate-sas with a stored access policy naming all services."
+          "text": "Run az storage account generate-sas with --services fq --resource-types o --permissions rl."
         },
         {
           "optionId": "B",
-          "text": "Generate the token with az storage container generate-sas --as-user and --auth-mode login."
+          "text": "Use az storage account generate-sas with --services bq --resource-types so --permissions rl."
         },
         {
           "optionId": "C",
-          "text": "Call az storage blob generate-sas with --account-key, --permissions, --expiry and --full-uri."
+          "text": "Call az storage account generate-sas with --services fq --resource-types sc --permissions rl."
         },
         {
           "optionId": "D",
-          "text": "Use az storage account generate-sas with services, resource types, permissions and expiry."
+          "text": "Execute az storage account generate-sas with --services fq --resource-types so --permissions rl."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1197,7 +1197,7 @@
     },
     "mentalUnitId": "AZ104-N04-B03",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "Which CLI command family generates one SAS token that grants access to Blob, File, Queue and Table services at once?",
+    "prompt": "A tool needs a single SAS token with which it can list the file shares of an account and peek at messages in its queues. Which command produces it?",
     "questionId": "az104-AZ104-N04-B03-018",
     "sourceRefs": [
       "microsoft-az-104-study-guide",

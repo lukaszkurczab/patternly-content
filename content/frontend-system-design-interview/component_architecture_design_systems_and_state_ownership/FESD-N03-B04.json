@@ -8,7 +8,7 @@
     "feedback": {
       "type": "choice_single",
       "reason": "Values that can be computed from other state should be derived, not stored.",
-      "details": "const fullName = `${firstName} ${lastName}` is always correct and costs nothing. Storing it creates two sources of truth that must be kept in sync by hand.\n\nThis is the first rule of minimal state in most frontend interviews.",
+      "details": "const fullName = `${firstName} ${lastName}` is always correct and costs nothing. Storing it creates two sources of truth that must be kept in sync by hand. Computing it during render means the next edit is reflected without any extra update code.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -114,7 +114,7 @@
     },
     "mentalUnitId": "FESD-N03-B04",
     "nodeId": "component_architecture_design_systems_and_state_ownership",
-    "prompt": "A list component stores filteredItems in state and updates it in a useEffect when items or the search text change. Users see a flash of the unfiltered list. Why?",
+    "prompt": "A list component stores filteredItems in state and updates it in a useEffect when items or the search text change. Users see a flash of the previous list. Why?",
     "questionId": "fesd-n03-b04-i022",
     "sourceRefs": [
       "https://react.dev/learn/managing-state",
@@ -139,7 +139,7 @@
         {
           "kind": "wrong_option",
           "targetId": "refetch_the_selected_product",
-          "text": "This adds requests and still keeps two copies to reconcile."
+          "text": "Memoising returns the same stored copy again; nothing reads the new price from the list."
         },
         {
           "kind": "wrong_option",
@@ -149,7 +149,7 @@
         {
           "kind": "wrong_option",
           "targetId": "copy_the_product_again",
-          "text": "A fresh copy at open time still goes stale if the list is refetched while the panel stays open."
+          "text": "A ref returns the object that was put in it, which is still the old copy."
         }
       ]
     },
@@ -167,17 +167,17 @@
         },
         {
           "optionId": "refetch_the_selected_product",
-          "text": "Refetch the selected product each time the list is refetched."
+          "text": "Wrap the copy in useMemo with the product list as its dependency."
         },
         {
           "optionId": "copy_the_product_again",
-          "text": "Copy the product again each time the details panel opens."
+          "text": "Keep the copy in a ref, which returns the current value on render."
         }
       ]
     },
     "mentalUnitId": "FESD-N03-B04",
     "nodeId": "component_architecture_design_systems_and_state_ownership",
-    "prompt": "A page stores selectedProduct as a copy of the product object. After the product list is refetched with a new price, the details panel shows the old price. What design avoids this?",
+    "prompt": "A page stores selectedProduct as a copy of the product object. After the product list is refetched with a new price, the open details panel shows the old price. What design avoids this without any extra request?",
     "questionId": "fesd-n03-b04-i023",
     "sourceRefs": [
       "https://react.dev/learn/managing-state",
@@ -328,7 +328,7 @@
         {
           "kind": "wrong_option",
           "targetId": "store_it_in_state",
-          "text": "This stores a copy and still computes it, plus an extra render."
+          "text": "Recomputing in an effect stores a copy and still computes it, plus an extra render."
         },
         {
           "kind": "wrong_option",
@@ -360,13 +360,13 @@
         },
         {
           "optionId": "derive_it_with_usememo",
-          "text": "Derive it with useMemo keyed on transactions and grouping."
+          "text": "Wrap the calculation in useMemo with both inputs as dependencies."
         }
       ]
     },
     "mentalUnitId": "FESD-N03-B04",
     "nodeId": "component_architecture_design_systems_and_state_ownership",
-    "prompt": "Computing a sorted, grouped view of 20,000 transactions takes 40 ms. It is derived from the transactions and the selected grouping. How should it be handled?",
+    "prompt": "Computing a sorted, grouped view of 20,000 transactions for the chosen grouping takes 40 ms. How should it be handled?",
     "questionId": "fesd-n03-b04-i026",
     "sourceRefs": [
       "https://react.dev/learn/managing-state",
@@ -391,17 +391,17 @@
         {
           "kind": "wrong_option",
           "targetId": "an_event_that_tells",
-          "text": "Events between stores keep the copies and add timing issues."
+          "text": "The two copies still update at different times, and nothing refetches when the avatar changes while the window stays focused."
         },
         {
           "kind": "wrong_option",
           "targetId": "a_timer_that_refreshes",
-          "text": "Timers leave stale data for minutes and add requests."
+          "text": "Writing to a shared key does not update the other store already in memory, and the two can overwrite each other."
         },
         {
           "kind": "wrong_option",
           "targetId": "a_longer_cache_time",
-          "text": "Longer caching makes stale avatars last even longer for users."
+          "text": "Each store must subscribe and each writer must publish, so the next field or update path can leave a stale copy again."
         }
       ]
     },
@@ -411,7 +411,7 @@
       "options": [
         {
           "optionId": "an_event_that_tells",
-          "text": "An event that tells each feature to refetch the user later."
+          "text": "Refetch on focus, so each reloads its copy."
         },
         {
           "optionId": "one_shared_cache_entry",
@@ -419,11 +419,11 @@
         },
         {
           "optionId": "a_longer_cache_time",
-          "text": "A longer cache time so the user data changes less often."
+          "text": "An event bus that publishes avatar changes to each feature's own store."
         },
         {
           "optionId": "a_timer_that_refreshes",
-          "text": "A timer that refreshes both stores at a short interval."
+          "text": "Both features persist their store to localStorage under one shared key."
         }
       ]
     },
@@ -454,7 +454,7 @@
         {
           "kind": "wrong_option",
           "targetId": "the_router_blocks_back",
-          "text": "Back works; the component just ignores the new URL value."
+          "text": "A new key is not needed for a render; the table can render again and still keep its state, which nothing updates from the URL."
         },
         {
           "kind": "wrong_option",
@@ -482,17 +482,17 @@
         },
         {
           "optionId": "the_page_is_copied",
-          "text": "The page is copied into state once, so later URL changes are missed."
+          "text": "The state is set from the URL just once, so later changes are missed."
         },
         {
           "optionId": "the_router_blocks_back",
-          "text": "The router blocks Back navigation for pages that hold their own state."
+          "text": "The table gets no new key on Back, so React does not render it again."
         }
       ]
     },
     "mentalUnitId": "FESD-N03-B04",
     "nodeId": "component_architecture_design_systems_and_state_ownership",
-    "prompt": "A paginated table reads ?page=3 from the URL into state on mount. When the user presses Back, the URL changes to ?page=2 but the table stays on page 3. Why?",
+    "prompt": "A paginated table keeps its page in component state, started from ?page= in the URL. After the user presses Back, the URL reads ?page=2 but the table still shows page 3. Why?",
     "questionId": "fesd-n03-b04-i028",
     "sourceRefs": [
       "https://react.dev/learn/managing-state",
@@ -512,7 +512,7 @@
     "feedback": {
       "type": "choice_single",
       "reason": "Model mutually exclusive states as one value so that impossible combinations cannot be represented.",
-      "details": "A discriminated union such as { status: 'error', error } or { status: 'success', data } makes 'loading and error' impossible. TypeScript then checks that each case is handled.\n\nServer-state libraries expose a similar status field.",
+      "details": "A discriminated union such as { status: 'error', error } or { status: 'success', data } makes 'loading and error' impossible. With an exhaustiveness check (never), TypeScript can also verify that each case is handled.\n\nServer-state libraries expose a similar status field.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -580,17 +580,17 @@
         {
           "kind": "wrong_option",
           "targetId": "compute_isvalid_on_mount",
-          "text": "A value computed on mount and on submit is stale in between, so the button state can still be wrong."
+          "text": "Changing a ref does not render again, so the button can keep its old state."
         },
         {
           "kind": "wrong_option",
           "targetId": "debounce_the_handlers_that",
-          "text": "Debouncing delays the update, but the stored flag can still disagree with the field values."
+          "text": "A stable handler does not fix a stored flag that was computed from outdated values."
         },
         {
           "kind": "wrong_option",
           "targetId": "store_isvalid_per_field",
-          "text": "Per-field flags can still drift from the values."
+          "text": "A global store holds the same separate flag, which can still disagree with the fields."
         }
       ]
     },
@@ -600,15 +600,15 @@
       "options": [
         {
           "optionId": "compute_isvalid_on_mount",
-          "text": "Compute isValid on mount and refresh it on submit."
+          "text": "Keep the flag in a ref and read it when rendering the button."
         },
         {
           "optionId": "store_isvalid_per_field",
-          "text": "Store isValid per field and combine them on submit."
+          "text": "Move the flag and fields to a global store, keeping the handlers."
         },
         {
           "optionId": "debounce_the_handlers_that",
-          "text": "Debounce the handlers that set isValid while the user types."
+          "text": "Wrap the change handlers in useCallback so that they stay stable."
         },
         {
           "optionId": "compute_validity_from_the",
@@ -963,7 +963,7 @@
         {
           "kind": "wrong_option",
           "targetId": "strict_mode_double_invokes",
-          "text": "Strict mode repeats renders to expose impure code, but it does not add a second item to state."
+          "text": "Strict Mode calls updaters twice to expose impure ones; a pure updater gives the same result, and the second copy here appears when the response arrives."
         },
         {
           "kind": "wrong_option",
@@ -1021,12 +1021,12 @@
         {
           "kind": "wrong_option",
           "targetId": "store_isexpired_in_localstorage",
-          "text": "Persisting a stale flag keeps it wrong for longer."
+          "text": "The saved load time does not move, so the result stays the same."
         },
         {
           "kind": "wrong_option",
           "targetId": "recheck_isexpired_when_the",
-          "text": "The card would show 'Valid' until someone clicks it."
+          "text": "Nothing makes the parent re-render at the expiry moment, so the card can keep showing Valid while the page sits idle."
         },
         {
           "kind": "wrong_option",
@@ -1045,7 +1045,7 @@
         },
         {
           "optionId": "store_isexpired_in_localstorage",
-          "text": "Store isExpired in localStorage so that it updates across reloads."
+          "text": "Compute isExpired during render from the time saved at page load."
         },
         {
           "optionId": "compute_isexpired_in_a",
@@ -1053,7 +1053,7 @@
         },
         {
           "optionId": "recheck_isexpired_when_the",
-          "text": "Recheck isExpired when the user clicks the coupon's button."
+          "text": "Compute isExpired from the current time whenever the parent component re-renders."
         }
       ]
     },
@@ -1152,12 +1152,12 @@
         {
           "kind": "wrong_option",
           "targetId": "reload_the_header_each",
-          "text": "Reloading parts of the page is heavy and still racy."
+          "text": "The count is still a separate copy, so any change that fires no event, such as removal in the drawer, still drifts."
         },
         {
           "kind": "wrong_option",
           "targetId": "poll_the_cart_api",
-          "text": "Polling adds load and still shows stale counts in between."
+          "text": "Removing an item in the drawer does not change the route, so the header stays wrong until the user navigates."
         }
       ]
     },
@@ -1171,15 +1171,15 @@
         },
         {
           "optionId": "fire_one_more_event",
-          "text": "Fire one more event from the drawer when items are removed."
+          "text": "Fire another event from the drawer on removal."
         },
         {
           "optionId": "reload_the_header_each",
-          "text": "Reload the header each time a cart action is completed."
+          "text": "Lift cartCount into a global store that the same events keep updated."
         },
         {
           "optionId": "poll_the_cart_api",
-          "text": "Poll the cart API from the header at a two-second interval."
+          "text": "Recount in the header from the cart API after each route change."
         }
       ]
     },
@@ -1234,7 +1234,7 @@
         },
         {
           "optionId": "setinterval_is_throttled_in",
-          "text": "setInterval is throttled in React, so later callbacks are dropped."
+          "text": "setInterval is throttled in React, so later setCount calls are dropped."
         },
         {
           "optionId": "state_updates_inside_timers",

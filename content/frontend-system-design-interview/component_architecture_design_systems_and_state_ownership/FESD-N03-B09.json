@@ -76,12 +76,12 @@
         {
           "kind": "wrong_option",
           "targetId": "build_time_integration_where",
-          "text": "Build-time packages require a shell rebuild and redeploy for each change."
+          "text": "Build caching shortens builds, but the apps are compiled into the shell, so a release still needs a shell build."
         },
         {
           "kind": "wrong_option",
           "targetId": "git_submodules_that_pull",
-          "text": "Submodules bring source into the shell build, so every team's change needs a shell rebuild."
+          "text": "A new package version reaches users only after the shell is rebuilt."
         },
         {
           "kind": "wrong_option",
@@ -96,7 +96,7 @@
       "options": [
         {
           "optionId": "git_submodules_that_pull",
-          "text": "Git submodules that pull each team's source into the shell repository."
+          "text": "Publish each app as an npm package that the shell installs."
         },
         {
           "optionId": "runtime_loading_from_urls",
@@ -108,7 +108,7 @@
         },
         {
           "optionId": "build_time_integration_where",
-          "text": "Build-time integration, where each part is an npm package of the shell."
+          "text": "A monorepo where the shell imports each app's source and builds them with caching."
         }
       ]
     },
@@ -134,7 +134,7 @@
     "feedback": {
       "type": "choice_single",
       "reason": "Framework runtimes should be shared singletons across microfrontends.",
-      "details": "Module Federation's shared config (singleton: true, requiredVersion) makes all remotes use one React instance from the shell. Teams must agree on compatible versions, which is a real coordination cost.\n\nDesign-system and router libraries often need the same treatment.",
+      "details": "Module Federation's shared config (singleton: true, requiredVersion) makes the shell and remotes use one React instance, the highest version offered, with a warning if it does not satisfy a requiredVersion. Teams must agree on compatible versions, which is a real coordination cost.\n\nDesign-system and router libraries often need the same treatment.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -275,7 +275,7 @@
         {
           "kind": "wrong_option",
           "targetId": "each_app_uses_hash",
-          "text": "Hash routes break deep links, SEO and consistent navigation."
+          "text": "Hash routes can be linked, but the server never sees them, which limits server rendering and search indexing."
         }
       ]
     },
@@ -323,7 +323,7 @@
     "feedback": {
       "type": "choice_single",
       "reason": "Each microfrontend's styles must be scoped so they cannot affect others.",
-      "details": "CSS Modules or a per-app prefix limit selectors to one app, and shadow DOM gives strong isolation for web components. A shared design system keeps the look consistent without global overrides.\n\nGlobal resets should live in the shell, owned by one team.",
+      "details": "CSS Modules scope class names and a per-app prefix limits selectors, while bare element selectors must be prefixed or avoided, and shadow DOM gives strong isolation for web components. A shared design system keeps the look consistent without global overrides.\n\nGlobal resets should live in the shell, owned by one team.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -333,12 +333,12 @@
         {
           "kind": "wrong_option",
           "targetId": "adding_important_to_each",
-          "text": "!important wars make styles harder to maintain for all teams."
+          "text": "Layers decide which rule wins when rules collide, but a selector such as button still matches the other apps' buttons."
         },
         {
           "kind": "wrong_option",
           "targetId": "asking_the_new_team",
-          "text": "Manual testing misses cases; scoping prevents the leaks."
+          "text": "Higher specificity protects only the properties that those apps set, so other leaked declarations still apply."
         }
       ]
     },
@@ -356,11 +356,11 @@
         },
         {
           "optionId": "adding_important_to_each",
-          "text": "Adding !important to each style in the existing apps."
+          "text": "CSS cascade layers, with one layer declared for each app."
         },
         {
           "optionId": "asking_the_new_team",
-          "text": "Asking the new team to test their CSS on the other apps."
+          "text": "Selectors in the existing apps made more specific with an id prefix."
         }
       ]
     },
@@ -396,12 +396,12 @@
         {
           "kind": "wrong_option",
           "targetId": "freezing_the_payload_shape",
-          "text": "A frozen shape blocks legitimate change, while compatible versioning lets the contract evolve and old consumers keep working."
+          "text": "Types are checked at build time, so a shell built against the old package keeps running after checkout deploys."
         },
         {
           "kind": "wrong_option",
           "targetId": "rolling_back_checkout_whenever",
-          "text": "Rollbacks limit damage but do not prevent the break itself."
+          "text": "Validation lets the shell detect a bad payload and fail gracefully, but it still cannot process the changed event."
         }
       ]
     },
@@ -411,11 +411,11 @@
       "options": [
         {
           "optionId": "freezing_the_payload_shape",
-          "text": "Freezing the payload shape for the life of the product."
+          "text": "Shared TypeScript types for the payload, published in a package."
         },
         {
           "optionId": "versioned_backward_compatible_contracts",
-          "text": "Versioned, backward-compatible contracts, checked in CI tests."
+          "text": "Contracts for the event that evolve compatibly, tested in CI."
         },
         {
           "optionId": "deploying_the_shell_and",
@@ -423,13 +423,13 @@
         },
         {
           "optionId": "rolling_back_checkout_whenever",
-          "text": "Rolling back checkout whenever the shell reports a new error."
+          "text": "Runtime validation of the payload in the shell before it is used."
         }
       ]
     },
     "mentalUnitId": "FESD-N03-B09",
     "nodeId": "component_architecture_design_systems_and_state_ownership",
-    "prompt": "The checkout microfrontend changes the payload of an event that the shell listens to and deploys. The shell breaks in production. What practice prevents this?",
+    "prompt": "The checkout microfrontend changes the payload of an event that the shell listens to, and checkout then deploys on its own. The shell breaks in production. Both teams must keep deploying independently. What practice prevents this?",
     "questionId": "fesd-n03-b09-i028",
     "sourceRefs": [
       "https://react.dev/learn/managing-state",
@@ -512,7 +512,7 @@
     "feedback": {
       "type": "choice_single",
       "reason": "Iframes give the strongest isolation but make the embedded app feel less integrated.",
-      "details": "Iframes isolate scripts, styles and crashes. But resizing to content, deep links, focus management and shared state need extra work (postMessage, resize observers).\n\nThey are often a good first step in migrating a legacy app.",
+      "details": "Iframes isolate scripts and styles, and a cross-site frame may also run in its own process. But resizing to content, deep links, focus management and shared state need extra work (postMessage, resize observers).\n\nThey are often a good first step in migrating a legacy app.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -522,7 +522,7 @@
         {
           "kind": "wrong_option",
           "targetId": "better_seo_and_slower",
-          "text": "Crawlers treat iframe content separately from the host page, so it does not count as the host page's content."
+          "text": "The content stays a separate document and is not merged into the host page, so better SEO does not follow."
         },
         {
           "kind": "wrong_option",
@@ -648,12 +648,12 @@
         {
           "kind": "wrong_option",
           "targetId": "the_shell_loads_too",
-          "text": "Fonts may matter, but duplicated JS is the usual cause here."
+          "text": "Splitting files costs a little compression, not hundreds of kilobytes, and merging chunks leaves the duplicated code in place."
         },
         {
           "kind": "wrong_option",
           "targetId": "each_app_loads_images",
-          "text": "Lazy loading helps images; it does not explain JS growth."
+          "text": "The federation runtime is only a small part of 400 KB, and iframes make each app load its own copies of the libraries."
         }
       ]
     },
@@ -663,11 +663,11 @@
       "options": [
         {
           "optionId": "each_app_loads_images",
-          "text": "Each app loads images twice; add lazy loading to the images."
+          "text": "The federation runtime is large; serve each app in its own iframe."
         },
         {
           "optionId": "the_shell_loads_too",
-          "text": "The shell loads too many fonts; remove the fonts from the shell."
+          "text": "Small chunks compress poorly; merge each remote into one large file."
         },
         {
           "optionId": "remotes_ship_source_maps",
@@ -706,7 +706,7 @@
         {
           "kind": "wrong_option",
           "targetId": "a_shared_library_that",
-          "text": "Several copies refresh at different times and invalidate each other."
+          "text": "Retrying hides some failures, but the apps still refresh separately and invalidate tokens."
         },
         {
           "kind": "wrong_option",
@@ -716,7 +716,7 @@
         {
           "kind": "wrong_option",
           "targetId": "the_backend_issues_a",
-          "text": "A separate session cookie per app domain splits the session, so signing in or out in one app does not carry over to the others."
+          "text": "Sharing the stored token does not stop two apps refreshing at once, and it exposes the token to scripts."
         }
       ]
     },
@@ -726,7 +726,7 @@
       "options": [
         {
           "optionId": "a_shared_library_that",
-          "text": "A shared library that each app imports to run its own token refresh."
+          "text": "Have apps retry a failed request once with a new token after a 401."
         },
         {
           "optionId": "the_shell_owns_auth",
@@ -734,7 +734,7 @@
         },
         {
           "optionId": "the_backend_issues_a",
-          "text": "The backend issues a separate session cookie for each app's domain."
+          "text": "Keep the refresh token in localStorage so the apps read the latest one."
         },
         {
           "optionId": "a_single_central_redirect",
@@ -769,17 +769,17 @@
         {
           "kind": "wrong_option",
           "targetId": "rely_on_each_remote",
-          "text": "Unit tests inside a remote do not exercise the shell contract."
+          "text": "Microfrontend remotes are loaded at runtime, so a lockfile does not control them, and pinning is not a test."
         },
         {
           "kind": "wrong_option",
           "targetId": "test_the_integration_manually",
-          "text": "Manual checks tied to shell releases miss breakages caused by frequent independent remote deploys."
+          "text": "Type checks cover declared shapes but do not load the remote builds, so loading and runtime failures pass."
         },
         {
           "kind": "wrong_option",
           "targetId": "run_end_to_end",
-          "text": "Testing only against the last released remotes misses breakages from new remote builds that are about to be deployed."
+          "text": "A mocked shell does not exercise the real loading, shared dependencies or contracts, which is where integration breaks."
         }
       ]
     },
@@ -789,15 +789,15 @@
       "options": [
         {
           "optionId": "run_end_to_end",
-          "text": "Run end-to-end tests in the shell repo against the last released remotes."
+          "text": "Run each remote's unit tests with a mocked shell in the remote's pipeline."
         },
         {
           "optionId": "test_the_integration_manually",
-          "text": "Test the integration manually in staging before each major shell release."
+          "text": "Type-check the shell against the remotes' published contract types."
         },
         {
           "optionId": "rely_on_each_remote",
-          "text": "Rely on each remote team's unit tests to cover the integration."
+          "text": "Pin each remote to an exact version in the shell's lockfile and rebuild."
         },
         {
           "optionId": "run_contract_and_smoke",
@@ -832,17 +832,17 @@
         {
           "kind": "wrong_option",
           "targetId": "the_header_team_since",
-          "text": "Display location does not make the header the owner of cart rules."
+          "text": "Storage events do not fire in the document that made the change, so microfrontends on the same page miss updates, and any app can overwrite the stored cart."
         },
         {
           "kind": "wrong_option",
           "targetId": "each_team_keeping_its",
-          "text": "Several copies of the cart drift and show different counts."
+          "text": "A store that every app writes to directly spreads cart rules across the writers, whoever owns it, and couples their releases to one data shape."
         },
         {
           "kind": "wrong_option",
           "targetId": "the_shell_team_storing",
-          "text": "A mutable global couples every team to one unowned object."
+          "text": "Two writers with separate copies need conflict rules, and the copies drift when an event is missed or arrives out of order."
         }
       ]
     },
@@ -852,19 +852,19 @@
       "options": [
         {
           "optionId": "the_cart_team_exposing",
-          "text": "The cart team, exposing it through events or a small API."
+          "text": "The cart team, which takes updates and publishes changes through events or a small API."
         },
         {
           "optionId": "each_team_keeping_its",
-          "text": "Each team, keeping its own cart copy in its microfrontend."
+          "text": "The cart team, holding the cart in a shared store that each microfrontend writes to directly."
         },
         {
           "optionId": "the_shell_team_storing",
-          "text": "The shell team, storing it in a global object on window."
+          "text": "The product and checkout teams jointly, each changing its own copy and syncing through events."
         },
         {
           "optionId": "the_header_team_since",
-          "text": "The header team, since the header is where the count is shown."
+          "text": "The browser's localStorage, kept by the cart team, so that other apps react to storage events."
         }
       ]
     },
@@ -958,12 +958,12 @@
         {
           "kind": "wrong_option",
           "targetId": "each_remote_overwrites_one",
-          "text": "Fixed names fight caching and can mix old and new chunks."
+          "text": "The shared scope negotiates versions of shared dependencies such as React; it does not discover or choose which remote build to load."
         },
         {
           "kind": "wrong_option",
           "targetId": "the_shell_loads_each",
-          "text": "A fixed URL gives no controlled way to roll out or roll back a specific build, and stale cached files may be served."
+          "text": "An ETag only says whether the file at a known URL has changed; it does not rank builds or point the shell to a new URL."
         },
         {
           "kind": "wrong_option",
@@ -978,15 +978,15 @@
       "options": [
         {
           "optionId": "the_shell_reads_each",
-          "text": "The shell reads each remote's version from a lockfile built into it."
+          "text": "The shell reads remote versions from a lockfile built into it."
         },
         {
           "optionId": "each_remote_overwrites_one",
-          "text": "Each remote overwrites one fixed file name on the CDN for each release."
+          "text": "Module Federation's shared scope picks the newest build of each remote."
         },
         {
           "optionId": "the_shell_loads_each",
-          "text": "The shell loads each remote from a fixed major-version URL."
+          "text": "The CDN's ETag header tells the shell which remote build is newest."
         },
         {
           "optionId": "a_manifest_that_maps",
@@ -1021,12 +1021,12 @@
         {
           "kind": "wrong_option",
           "targetId": "publish_each_microfrontend_as",
-          "text": "Packages bring back build-time coupling, and each change needs a release before the others can try it."
+          "text": "The developer still has to fetch and build the other apps, and it replaces runtime composition with build-time coupling."
         },
         {
           "kind": "wrong_option",
           "targetId": "mock_the_full_shell",
-          "text": "Hand-made shells drift from the real one and miss bugs."
+          "text": "A singleton setting stops the framework being loaded twice at runtime; the other apps' remotes still have to be served from somewhere."
         },
         {
           "kind": "wrong_option",
@@ -1041,7 +1041,7 @@
       "options": [
         {
           "optionId": "deploy_each_change_to",
-          "text": "Deploy each change to a shared staging shell first."
+          "text": "Deploy each change from the local branch to a shared staging shell first."
         },
         {
           "optionId": "run_the_deployed_shell",
@@ -1049,11 +1049,11 @@
         },
         {
           "optionId": "publish_each_microfrontend_as",
-          "text": "Publish each microfrontend as an npm package for the others."
+          "text": "Link the other apps as local npm packages built from source."
         },
         {
           "optionId": "mock_the_full_shell",
-          "text": "Mock the full shell by hand in each microfrontend."
+          "text": "Share the framework as a singleton in each local federation config."
         }
       ]
     },
@@ -1084,7 +1084,7 @@
         {
           "kind": "wrong_option",
           "targetId": "the_split_is_too_coarse",
-          "text": "Smaller remotes would add even more integration overhead here."
+          "text": "Remotes can use the same design system and tokens, so a consistent look is manageable and is not the main issue."
         },
         {
           "kind": "wrong_option",
@@ -1094,7 +1094,7 @@
         {
           "kind": "wrong_option",
           "targetId": "the_split_makes_the",
-          "text": "Parallel loading is not the issue; the boundaries add overhead that one owning team does not need."
+          "text": "Remotes loaded into one page can share state through events or a shared module; the trouble is the cost of the boundaries."
         }
       ]
     },
@@ -1104,7 +1104,7 @@
       "options": [
         {
           "optionId": "the_split_makes_the",
-          "text": "The split makes the widgets load in parallel, which slows the page."
+          "text": "Cart state splits apart, since remotes run in separate realms."
         },
         {
           "optionId": "the_split_is_too",
@@ -1112,7 +1112,7 @@
         },
         {
           "optionId": "the_split_is_too_coarse",
-          "text": "The split is too coarse; each widget should split into smaller remotes."
+          "text": "The widgets lose a shared look, since each remote isolates its CSS."
         },
         {
           "optionId": "the_split_hurts_seo",
@@ -1147,12 +1147,12 @@
         {
           "kind": "wrong_option",
           "targetId": "one_shared_error_project",
-          "text": "Lower sampling reduces data volume and adds no ownership information."
+          "text": "The URL names the route, but one page hosts several microfrontends, so it does not say whose code failed."
         },
         {
           "kind": "wrong_option",
           "targetId": "source_maps_uploaded_for",
-          "text": "Source maps for the shell alone do not tag errors with the owning remote."
+          "text": "A session id connects the events of a visit, but it does not say which remote's code raised the error."
         },
         {
           "kind": "wrong_option",
@@ -1175,11 +1175,11 @@
         },
         {
           "optionId": "one_shared_error_project",
-          "text": "One shared error project with a lower sampling rate for remotes."
+          "text": "One error boundary around the page that logs the URL with each error."
         },
         {
           "optionId": "source_maps_uploaded_for",
-          "text": "Source maps uploaded for the shell bundle but not for remotes."
+          "text": "A session id attached to each error to link the events of one visit."
         }
       ]
     },
@@ -1215,12 +1215,12 @@
         {
           "kind": "wrong_option",
           "targetId": "the_browser_clears_window",
-          "text": "Single-page navigation keeps window; the shape is the issue."
+          "text": "Copying on read would not help when the shape itself changes, because readers would get a copy with the new shape."
         },
         {
           "kind": "wrong_option",
           "targetId": "extensions_and_analytics_can",
-          "text": "Visibility is a concern, but the bugs come from no contract."
+          "text": "The scripts share one thread, so the bugs follow a change of shape rather than the timing of a write."
         }
       ]
     },
@@ -1230,11 +1230,11 @@
       "options": [
         {
           "optionId": "the_browser_clears_window",
-          "text": "The browser clears window objects on each navigation."
+          "text": "Each microfrontend reads a live reference instead of a deep copy."
         },
         {
           "optionId": "a_shared_mutable_global",
-          "text": "A shared mutable global with no owner or contract."
+          "text": "A shared mutable global that has no owner or contract."
         },
         {
           "optionId": "writing_to_window_triggers",
@@ -1242,7 +1242,7 @@
         },
         {
           "optionId": "extensions_and_analytics_can",
-          "text": "Extensions and analytics can see the object's contents."
+          "text": "Writes go unbatched, so readers see half-updated objects."
         }
       ]
     },
@@ -1273,17 +1273,17 @@
         {
           "kind": "wrong_option",
           "targetId": "give_each_new_section",
-          "text": "Separate logins and tokens make the mixed period feel inconsistent; shared auth and design tokens are needed."
+          "text": "The shell changes the frame around the app, but every legacy page still runs on the old stack, so nothing has been migrated."
         },
         {
           "kind": "wrong_option",
           "targetId": "sync_data_nightly_between",
-          "text": "Nightly syncing leaves two parallel products and never retires the legacy app; users are not moved route by route."
+          "text": "Two full products with a sync job keep both alive and never retire the legacy app."
         },
         {
           "kind": "wrong_option",
           "targetId": "host_new_sections_on",
-          "text": "Separate domains split sessions, SEO and the user experience."
+          "text": "Layer-based microfrontends have to change together for each page, so no page can move to the new stack on its own."
         }
       ]
     },
@@ -1293,19 +1293,19 @@
       "options": [
         {
           "optionId": "sync_data_nightly_between",
-          "text": "Sync data nightly between a new app and the untouched legacy app."
+          "text": "Run both apps and sync their data while users pick which one to use."
         },
         {
           "optionId": "give_each_new_section",
-          "text": "Give each new section its own login and its own design tokens."
+          "text": "Load the whole legacy app in an iframe inside a new shell with a new header and navigation."
         },
         {
           "optionId": "host_new_sections_on",
-          "text": "Host new sections on separate domains with independent sessions."
+          "text": "Build one microfrontend per technical layer, so the data and UI layers move over in turn."
         },
         {
           "optionId": "route_sections_to_new",
-          "text": "Route sections to new apps one by one around the legacy app."
+          "text": "Route one section at a time to a new app, and the rest to the legacy app."
         }
       ]
     },

@@ -51,7 +51,7 @@
     },
     "mentalUnitId": "FESD-N05-B07",
     "nodeId": "rendering_routing_hydration_and_application_delivery",
-    "prompt": "A bug appears only in production, although staging passed all tests. What practice avoids this class of problem?",
+    "prompt": "Staging and production each build the frontend from the same commit. A bug appears only in production, although staging passed all tests. What practice avoids this class of problem?",
     "questionId": "fesd-n05-b07-i020",
     "sourceRefs": [
       "https://web.dev/articles/rendering-on-the-web",
@@ -70,18 +70,18 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "Configuration that the host provides at run time lets the same bundle run in staging and production, because the values are read when the page loads, not when the bundle is built. A query parameter, browser storage or a cookie each depend on the visitor or on an earlier visit.",
-      "details": "The page fetches a small file or a global that the environment serves, and the code reads the API URL from it at start-up. Staging serves a config with the staging URL and production serves its own, while the bundle stays byte-for-byte the same. Values in the link, in storage or in a cookie can be absent on a first visit, or be changed by users or links from elsewhere.\n\nKeep secrets out of runtime config, since it is delivered to the browser. Fetch the config before the app starts so that every request uses the right URL.",
+      "reason": "Configuration that the host provides at run time lets the same bundle run in staging and production, because the values are read when the page loads, not when the bundle is built. Reading process.env in the browser or setting a CDN variable does not change built files, and a cookie depends on the visit.",
+      "details": "The page fetches a small file or a global that the environment serves, and the code reads the API URL from it at start-up. Staging serves a config with the staging URL and production serves its own, while the bundle stays byte-for-byte the same. The browser has no process.env, a CDN variable does not rewrite built files, and a cookie can be missing, stale or altered in the browser.\n\nKeep secrets out of runtime config, since it is delivered to the browser. Fetch the config before the app starts so that every request uses the right URL.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "url_in_query_param",
-          "text": "A query parameter can be changed by anyone who shares a link, so users could point the app at another server, and a first visit has no value."
+          "text": "The value was fixed at build time, and the browser has no process.env to read."
         },
         {
           "kind": "wrong_option",
           "targetId": "url_in_local_storage",
-          "text": "A first visit has nothing in localStorage yet, and a stored value stays in that browser after the environment changes."
+          "text": "A static file server does not rewrite a built bundle when an environment variable changes."
         },
         {
           "kind": "wrong_option",
@@ -96,11 +96,11 @@
       "options": [
         {
           "optionId": "url_in_query_param",
-          "text": "Read the API URL from a query parameter added to the page link."
+          "text": "Read process.env again in the browser when the app starts up."
         },
         {
           "optionId": "url_in_local_storage",
-          "text": "Store the API URL in localStorage on the first visit and read it afterwards."
+          "text": "Set the API_URL environment variable on the CDN that serves the bundle."
         },
         {
           "optionId": "cdn_cookie_url",
@@ -149,7 +149,7 @@
         {
           "kind": "wrong_option",
           "targetId": "service_worker_fixed",
-          "text": "A service worker at a fixed path has to be refetched to update, so long-lived caching would stop clients from getting new versions."
+          "text": "A service worker sits at a fixed path and its content changes between releases, so it must not be marked immutable."
         }
       ]
     },
@@ -323,7 +323,7 @@
     "feedback": {
       "type": "choice_single",
       "reason": "Old clients keep requesting the chunk names that their HTML refers to, so the deploy has to keep those files available for a grace period. Replacing every file in place removes the chunks that open tabs still need.",
-      "details": "A page loaded before the deploy holds references to old chunk URLs, and lazy imports resolve them later. The new release adds its hashed files and leaves the previous release's files for several days before cleanup. Renaming by date still removes the old names, a purge makes the CDN fetch missing files, and forced reloads interrupt users.\n\nDeploy by adding files first, switching the entry point, and removing old files after a delay. Handle a failed chunk load with a retry or a reload prompt as a backup.",
+      "details": "A page loaded before the deploy holds references to old chunk URLs, and lazy imports resolve them later. The new release adds its hashed files and leaves the previous release's files for several days before cleanup. Renaming by date still removes the old names, a purge makes the CDN refetch files that no longer exist, and forced reloads interrupt users.\n\nDeploy by adding files first, switching the entry point, and removing old files after a delay. Handle a failed chunk load with a retry or a reload prompt as a backup.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -385,23 +385,23 @@
     "difficulty": "advanced",
     "feedback": {
       "type": "choice_single",
-      "reason": "A separate URL for each pull request lets reviewers open the real production build in isolation and compare several changes at once. A shared dev server, folder or URL lets one PR replace another and does not test the built output.",
-      "details": "Static hosting platforms can publish each build under a unique subdomain or path and remove it when the PR closes. The reviewer opens pr-482.preview.example.com, which serves the exact build of that branch with production-like settings. A dev server serves unbuilt code, and shared locations show whichever PR was built last.\n\nLink the preview from the PR and delete it on merge or close. Use test data or a staging API so that previews do not touch production data.",
+      "reason": "A separate URL for each pull request lets reviewers open the real production build in isolation and compare several changes at once. Local checkouts and downloaded bundles add setup work, and a dev server does not test the built output.",
+      "details": "Static hosting platforms can publish each build under a unique subdomain or path and remove it when the PR closes. The reviewer opens pr-482.preview.example.com, which serves the exact build of that branch with production-like settings. A dev server serves unbuilt code, and local checkouts or downloaded files need setup before anyone can try them.\n\nLink the preview from the PR and delete it on merge or close. Use test data or a staging API so that previews do not touch production data.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "shared_dev_server",
-          "text": "A dev server serves unbuilt code from one machine, so reviewers do not see the optimized output that production will serve."
+          "text": "Local builds cost each reviewer setup time and can differ from the hosted configuration."
         },
         {
           "kind": "wrong_option",
           "targetId": "overwrite_staging",
-          "text": "Replacing the previous preview means a second PR overwrites the first, so reviewers cannot compare or keep their own."
+          "text": "A downloaded bundle still has to be served and configured before anyone can try it."
         },
         {
           "kind": "wrong_option",
           "targetId": "single_newest_url",
-          "text": "A single URL shows only the newest PR, so reviewers of earlier PRs lose their preview whenever another build runs."
+          "text": "A dev server serves unbuilt code, so reviewers do not see the output that production will serve."
         }
       ]
     },
@@ -411,15 +411,15 @@
       "options": [
         {
           "optionId": "shared_dev_server",
-          "text": "Run the dev server for the branch on a shared machine that reviewers can open."
+          "text": "Let reviewers check out each branch and build it on their own laptops."
         },
         {
           "optionId": "overwrite_staging",
-          "text": "Publish each PR build to the staging site, replacing the previous preview."
+          "text": "Build each PR in CI and attach the bundle as a downloadable artifact."
         },
         {
           "optionId": "single_newest_url",
-          "text": "Deploy each PR build to one preview URL that follows the newest PR."
+          "text": "Give each PR its own URL that runs the dev server for the branch."
         },
         {
           "optionId": "own_url_per_pr",
@@ -449,22 +449,22 @@
     "feedback": {
       "type": "choice_single",
       "reason": "A lockfile records the exact versions that were resolved, including nested dependencies, so installs on different machines and in CI produce the same tree. Without it, a version range can resolve to a newer release on another day.",
-      "details": "Package managers read the lockfile first and fall back to ranges only for packages that it does not list. A teammate and the CI server run the install and get the same versions, so a bug can be reproduced. Registries do not report app usage, the bundler still compiles what the app imports, and browsers do not share dependencies between sites.\n\nCommit the lockfile, use the frozen install command in CI, and review lockfile changes in pull requests. Update dependencies deliberately instead of by accident.",
+      "details": "Package managers keep the lockfile's versions while they still satisfy the manifest, and resolve the rest from the ranges. A teammate and the CI server run the install and get the same versions, so a bug can be reproduced. The manifest declares ranges, audit tools and CI caches are separate steps, and versions move only when the lockfile is changed.\n\nCommit the lockfile, use the frozen install command in CI, and review lockfile changes in pull requests. Update dependencies deliberately instead of by accident.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "authors_see_usage",
-          "text": "A lockfile stays in the app's repository, and package authors do not receive information about who installs their code."
+          "text": "Ranges are declared in package.json; the lockfile records the versions resolved from them."
         },
         {
           "kind": "wrong_option",
           "targetId": "bundler_skips_dependencies",
-          "text": "The bundler still processes the dependencies that the code imports, and the lockfile only decides which versions are installed."
+          "text": "Vulnerability checks are done by audit tools; a lockfile records versions and does not judge them."
         },
         {
           "kind": "wrong_option",
           "targetId": "browser_reuses_cache",
-          "text": "The browser's cache is keyed by URL and does not share files between unrelated apps because of a lockfile."
+          "text": "A CI cache is configured separately; the lockfile is often its cache key, but committing it does not cache anything."
         }
       ]
     },
@@ -474,15 +474,15 @@
       "options": [
         {
           "optionId": "authors_see_usage",
-          "text": "To let package authors see which apps use their code."
+          "text": "To declare the version ranges that the app is willing to accept."
         },
         {
           "optionId": "bundler_skips_dependencies",
-          "text": "To let the bundler skip compiling the dependencies."
+          "text": "To check the resolved packages for known security vulnerabilities."
         },
         {
           "optionId": "browser_reuses_cache",
-          "text": "To allow browsers to reuse the dependencies of other apps."
+          "text": "To let CI reuse a cached node_modules folder between builds."
         },
         {
           "optionId": "same_versions_each_install",
@@ -512,7 +512,7 @@
     "feedback": {
       "type": "choice_single",
       "reason": "When an app uses one function but ships a large library, the first suspect is an import that cannot be tree-shaken, such as importing the whole package. Switching to a named or per-function import, or to a smaller library, removes the unused code from the bundle.",
-      "details": "Tree shaking removes unused exports only from modules that are statically analyzable and marked as free of side effects. Changing import _ from the full package to a single function import cuts the library's share of the bundle. Compression, a public CDN and caching change how the bytes are delivered, but the app still ships the unused code.\n\nInspect the bundle with an analyzer, and check import style before tuning delivery. Consider native APIs for small tasks such as date formatting.",
+      "details": "Tree shaking removes unused exports most reliably from statically analyzable modules, especially ones marked as free of side effects. Changing a whole-package import to a single function import cuts the library's share of the bundle. Compression, a public CDN and caching change how the bytes are delivered, but the app still ships the unused code.\n\nInspect the bundle with an analyzer, and check import style before tuning delivery. Consider native APIs for small tasks such as date formatting.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -575,17 +575,17 @@
     "feedback": {
       "type": "choice_single",
       "reason": "Content-addressed caching skips work whose inputs have not changed, so the install and compile steps are reused between runs. Other changes move the work around or run it faster without removing it.",
-      "details": "A cache key made from the lockfile hash and the source hashes is valid exactly as long as the inputs stay the same. A change to one component restores the cached node_modules and reuses cached output for packages that did not change. Skipping tests, parallel installs and bigger machines do not remove repeated work.\n\nChoose cache keys carefully so that stale caches are never restored, and measure the hit rate. Remote build caches share outputs between developers and CI.",
+      "details": "A cache key made from the lockfile hash and the source hashes is valid exactly as long as the inputs stay the same. A change to one component restores the cached node_modules and reuses cached output for packages that did not change. Committed dependencies, parallel jobs and bigger machines do not remove repeated compile work.\n\nChoose cache keys carefully so that stale caches are never restored, and measure the hit rate. Remote build caches share outputs between developers and CI.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "unit_tests_first",
-          "text": "Reordering tests removes a safety check and leaves the install and compile steps taking as long as before."
+          "text": "Checked-in dependencies bloat the repository, can be platform-specific and leave compiling as slow."
         },
         {
           "kind": "wrong_option",
           "targetId": "parallel_full_installs",
-          "text": "Parallel jobs that each install everything repeat the slow step several times, so the pipeline spends more compute without saving time."
+          "text": "Parallel jobs each need their own install, and unchanged code is still compiled again."
         },
         {
           "kind": "wrong_option",
@@ -600,11 +600,11 @@
       "options": [
         {
           "optionId": "unit_tests_first",
-          "text": "Run the unit tests first and move the integration tests after the deploy."
+          "text": "Commit the node_modules folder to the repository to skip the install."
         },
         {
           "optionId": "parallel_full_installs",
-          "text": "Split the build into more parallel jobs that each run the full install."
+          "text": "Split the compile step into parallel jobs on separate runners."
         },
         {
           "optionId": "larger_machine",
@@ -618,7 +618,7 @@
     },
     "mentalUnitId": "FESD-N05-B07",
     "nodeId": "rendering_routing_hydration_and_application_delivery",
-    "prompt": "A CI pipeline builds, tests and deploys, and builds take 15 minutes. What helps most?",
+    "prompt": "A CI pipeline builds, tests and deploys, and builds take 15 minutes, mostly spent installing dependencies and compiling. What helps most?",
     "questionId": "fesd-n05-b07-i029",
     "sourceRefs": [
       "https://web.dev/articles/rendering-on-the-web",
@@ -627,10 +627,7 @@
       "https://www.rfc-editor.org/rfc/rfc9111.html",
       "https://web.dev/articles/vitals"
     ],
-    "trackId": "frontend-system-design-interview",
-    "constraints": [
-      "Profiling shows that the time goes to the install and compile steps."
-    ]
+    "trackId": "frontend-system-design-interview"
   },
   {
     "answer": {
@@ -640,8 +637,8 @@
     "difficulty": "foundational",
     "feedback": {
       "type": "choice_single",
-      "reason": "Anything that ships to the browser is public, so secret keys have to stay on servers or in CI, where a backend can call the API on the client's behalf. Inlined variables, public config files and obfuscated strings all end up readable in the delivered files.",
-      "details": "Bundlers replace referenced environment variables with their values, and the output file can be read by anyone who loads the page. The browser calls the team's own backend, which holds the secret in its environment and forwards the request. Obfuscation slows down reading but does not prevent it, and a public file has no access control.\n\nTreat frontend variables as public configuration, and keep credentials in secret stores. Rotate any key that was ever shipped to a client.",
+      "reason": "Anything that ships to the browser is public, so secret keys have to stay on servers or in CI, where a backend can call the API on the client's behalf. Inlined variables, imported packages and encrypted files in the bundle all end up readable in the delivered files.",
+      "details": "Bundlers replace referenced environment variables with their values, and the output file can be read by anyone who loads the page. The browser calls the team's own backend, which holds the secret in its environment and forwards the request. A private package is copied into the output once imported, and encryption inside the bundle only delays reading because the key ships too.\n\nTreat frontend variables as public configuration, and keep credentials in secret stores. Rotate any key that was ever shipped to a client.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -651,12 +648,12 @@
         {
           "kind": "wrong_option",
           "targetId": "config_file_next_to_bundle",
-          "text": "A file that is served without a login is public, so the key is readable by anyone who requests it."
+          "text": "An imported value ends up in the built files, whatever the registry's access rules are."
         },
         {
           "kind": "wrong_option",
           "targetId": "obfuscated_string",
-          "text": "Obfuscation makes a string harder to read but not impossible, so the key can be recovered from the delivered code."
+          "text": "The app needs the decryption key too, so anyone with the code can recover the secret."
         }
       ]
     },
@@ -670,7 +667,7 @@
         },
         {
           "optionId": "config_file_next_to_bundle",
-          "text": "In a public config file that is served beside the bundle."
+          "text": "In a private npm package that the app imports at build time."
         },
         {
           "optionId": "server_or_ci_only",
@@ -678,13 +675,13 @@
         },
         {
           "optionId": "obfuscated_string",
-          "text": "In an obfuscated string inside the JavaScript code."
+          "text": "In an encrypted file in the bundle that the app decrypts on load."
         }
       ]
     },
     "mentalUnitId": "FESD-N05-B07",
     "nodeId": "rendering_routing_hydration_and_application_delivery",
-    "prompt": "Where should secret API keys used by the backend live in a frontend build pipeline?",
+    "prompt": "Where should secret API keys live in a frontend build pipeline?",
     "questionId": "fesd-n05-b07-i030",
     "sourceRefs": [
       "https://web.dev/articles/rendering-on-the-web",
@@ -704,12 +701,12 @@
     "feedback": {
       "type": "choice_single",
       "reason": "A stylesheet with a fixed name can be served from a browser's cache while the HTML is new, so those users get new markup with old styles. Hashed file names prevent this, because new HTML references a new CSS URL.",
-      "details": "The cache decides per file, and the HTML and the CSS have different freshness, so a visitor can hold a mix of versions. Users who loaded styles.css earlier keep it until it expires, while the new page markup expects the new rules. Rule order, compression and fonts do not depend on how long a file name was cached.\n\nGive assets hashed names or short caching if the name must stay fixed. Purging a CDN does not clear browser caches.",
+      "details": "The cache decides per file, and the HTML and the CSS have different freshness, so a visitor can hold a mix of versions. Users who loaded styles.css earlier keep it until it expires, while the new page markup expects the new rules. Browsers do not merge two copies of a stylesheet, and neither compression nor a blocked font explains a broken layout for some users.\n\nGive assets hashed names or short caching if the name must stay fixed. Purging a CDN does not clear browser caches.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "rule_order_browsers",
-          "text": "Browsers follow the same cascade rules, so a difference in rule order does not explain why only some users see the problem."
+          "text": "A browser cache stores and reuses whole responses; it does not merge old rules into a newly downloaded stylesheet."
         },
         {
           "kind": "wrong_option",
@@ -719,7 +716,7 @@
         {
           "kind": "wrong_option",
           "targetId": "blocked_font_file",
-          "text": "A blocked font changes the text face, and it does not break the layout of every element as the report describes."
+          "text": "A blocked font changes the text face and some spacing, but it does not leave new markup without the style rules that it expects."
         }
       ]
     },
@@ -729,7 +726,7 @@
       "options": [
         {
           "optionId": "rule_order_browsers",
-          "text": "Some browsers apply the new stylesheet's rules in a different order."
+          "text": "Some browsers merge cached old rules into the new stylesheet."
         },
         {
           "optionId": "cdn_compression_regions",
@@ -756,10 +753,7 @@
       "https://www.rfc-editor.org/rfc/rfc9111.html",
       "https://web.dev/articles/vitals"
     ],
-    "trackId": "frontend-system-design-interview",
-    "constraints": [
-      "The stylesheet keeps the same file name in each release."
-    ]
+    "trackId": "frontend-system-design-interview"
   },
   {
     "answer": {
@@ -895,8 +889,8 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "Immutable artifacts make a rollback a pointer change instead of a rebuild, so traffic can return to the previous release within moments. Rebuilding, reverting through the pipeline or purging caches takes as long as a new release or does not restore an old version reliably.",
-      "details": "A release is a stored, versioned set of files, and the active release is selected by an alias or a deploy record. The team points the alias at the previous release, and the CDN starts serving it without a build. A hotfix or a revert has to run the full pipeline, and a purge returns whatever the origin serves now, not an earlier version.\n\nRetain several past releases and rehearse the rollback procedure. Keep database and API compatibility so that an older frontend still works.",
+      "reason": "Immutable artifacts make a rollback a pointer change instead of a rebuild, so traffic can return to the previous release within moments. A hotfix or a git revert still runs a pipeline, and a shorter TTL does not restore an old version.",
+      "details": "A release is a stored, versioned set of files, and the active release is selected by an alias or a deploy record. The team points the alias at the previous release, and the CDN starts serving it without a build. A hotfix or a git revert still has to run a pipeline, and a shorter TTL returns whatever the origin serves now, not an earlier version.\n\nRetain several past releases and rehearse the rollback procedure. Keep database and API compatibility so that an older frontend still works.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -906,12 +900,12 @@
         {
           "kind": "wrong_option",
           "targetId": "revert_and_redeploy",
-          "text": "Reverting the commit and waiting for the pipeline takes as long as the rebuild that the team wants to avoid."
+          "text": "A revert changes the repository; the CDN serves the old code only after a new build and deploy."
         },
         {
           "kind": "wrong_option",
           "targetId": "purge_cdn_old_version",
-          "text": "A purge empties the cache and makes the CDN fetch from the origin, which still serves the broken release."
+          "text": "A shorter TTL changes how soon edges refetch; the origin still serves the broken release."
         }
       ]
     },
@@ -925,11 +919,11 @@
         },
         {
           "optionId": "revert_and_redeploy",
-          "text": "Revert the commit and wait for the normal pipeline to deploy it."
+          "text": "Revert the commit with git, so that the CDN serves the earlier code again."
         },
         {
           "optionId": "purge_cdn_old_version",
-          "text": "Purge the CDN so that users get the last cached old version."
+          "text": "Lower the CDN TTL so that the old release returns sooner."
         },
         {
           "optionId": "switch_to_previous_artifact",
@@ -939,7 +933,7 @@
     },
     "mentalUnitId": "FESD-N05-B07",
     "nodeId": "rendering_routing_hydration_and_application_delivery",
-    "prompt": "Rollback after a bad frontend release takes 20 minutes because the team rebuilds the previous commit. What is faster?",
+    "prompt": "Rollback after a bad frontend release takes 20 minutes because the team rebuilds the previous commit. What brings the old release back without running any build?",
     "questionId": "fesd-n05-b07-i034",
     "sourceRefs": [
       "https://web.dev/articles/rendering-on-the-web",
@@ -1022,22 +1016,22 @@
     "feedback": {
       "type": "choice_single",
       "reason": "A strong pipeline answer covers reproducible, immutable artifacts, configuration supplied at run time, previews for review and a fast, rehearsed rollback, which together make deploys safe, previewable and reversible. The other answers describe fragments, or practices that cause drift.",
-      "details": "Each element addresses a different failure: build drift, environment drift, late review and slow recovery. A merge produces one artifact that is previewed per pull request, promoted with environment config, and reversible by a pointer change. Stable names with purges risk stale caches, per-environment rebuilds break parity, and approval steps alone do not make deploys safe.\n\nDescribe the pipeline from commit to rollback, and name the guarantee that each stage provides. Mention observability and gradual rollout when the interviewer asks for more.",
+      "details": "Each element addresses a different failure: build drift, environment drift, late review and slow recovery. Each pull request gets a preview, and a merge produces one artifact that is promoted with environment config and can be rolled back by a pointer change. Stable names with purges risk stale caches, per-environment rebuilds break parity, and approval steps alone do not make deploys safe.\n\nDescribe the pipeline from commit to rollback, and name the guarantee that each stage provides. Mention observability and gradual rollout when the interviewer asks for more.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "single_stable_bundle",
-          "text": "Stable file names with short caching and purges serve stale or mixed versions, and nothing allows an earlier release to return quickly."
+          "text": "Stable names with purges can serve mixed versions, and no stored release is ready to return to."
         },
         {
           "kind": "wrong_option",
           "targetId": "rebuild_per_environment",
-          "text": "Rebuilding for each environment produces artifacts that differ, so staging does not prove what production will run."
+          "text": "Rebuilding per environment means production runs an untested artifact, and a revert rebuilds again."
         },
         {
           "kind": "wrong_option",
           "targetId": "merge_builds_approval",
-          "text": "Builds and an approval step automate the delivery, but they give no previews, runtime configuration or rollback plan."
+          "text": "Merge-triggered builds, approval, unit tests and a deploy log automate delivery, but they give no previews, runtime configuration or rollback plan."
         }
       ]
     },
@@ -1047,15 +1041,15 @@
       "options": [
         {
           "optionId": "single_stable_bundle",
-          "text": "A single bundle with stable file names, cached for a short time and purged on deploy."
+          "text": "Stable file names, runtime config, previews and a CDN purge on deploy."
         },
         {
           "optionId": "rebuild_per_environment",
-          "text": "A rebuild for each environment, with fresh dependency installs each time."
+          "text": "Per-environment builds, runtime config, previews and rollback by revert."
         },
         {
           "optionId": "merge_builds_approval",
-          "text": "Builds on each merge, deployed by CI with a manual approval step."
+          "text": "Merge-triggered builds, manual approval, unit tests and a deploy log."
         },
         {
           "optionId": "immutable_runtime_preview_rollback",
@@ -1084,13 +1078,13 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "A budget exists to prompt a decision about cost, so the team weighs what the dependency adds against alternatives, and either justifies it or replaces it. Raising the limit, moving the file elsewhere or excluding it from the check bypasses the decision.",
-      "details": "The CI failure shows the size increase that the dependency caused, and the review compares features, size and alternatives. The team finds a smaller library or a native API, or documents why the cost is worth it and updates the budget with that note. A raised limit hides the growth, a third-party CDN adds a request and a new failure point, and an exclusion removes the guard.\n\nTreat a budget failure as a design review trigger and record the outcome. Use a bundle analyzer to see what the dependency pulls in.",
+      "reason": "A budget exists to prompt a decision about cost, so the team weighs what the dependency adds against alternatives, and either justifies it or replaces it. Caching the same code, moving it to another origin or switching to a page score bypasses the decision.",
+      "details": "The CI failure shows the size increase that the dependency caused, and the review compares features, size and alternatives. The team finds a smaller library or a native API, or documents why the cost is worth it and updates the budget with that note. A cached vendor chunk still costs new visitors the same download, a third-party CDN adds a request and a new failure point, and a page score can stay green while the download grows.\n\nTreat a budget failure as a design review trigger and record the outcome. Use a bundle analyzer to see what the dependency pulls in.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "raise_budget_same_commit",
-          "text": "Raising the budget in the same commit turns the check into a formality, and nobody has decided whether the cost is acceptable."
+          "text": "Caching helps repeat visits, but new visitors still download and run the same code."
         },
         {
           "kind": "wrong_option",
@@ -1100,7 +1094,7 @@
         {
           "kind": "wrong_option",
           "targetId": "exclude_chunk_from_budget",
-          "text": "Excluding the chunk makes the check ignore the growth, so the cost reaches users unreviewed."
+          "text": "A page score mixes many factors and can stay green while the download keeps growing."
         }
       ]
     },
@@ -1110,7 +1104,7 @@
       "options": [
         {
           "optionId": "raise_budget_same_commit",
-          "text": "Raise the budget to the new size in the same commit."
+          "text": "Move it into a vendor chunk that browsers cache between releases."
         },
         {
           "optionId": "dependency_from_third_party_cdn",
@@ -1118,11 +1112,11 @@
         },
         {
           "optionId": "exclude_chunk_from_budget",
-          "text": "Exclude the dependency's chunk from the budget check."
+          "text": "Change the check to a Lighthouse score threshold for the whole page."
         },
         {
           "optionId": "review_cost_justify_or_replace",
-          "text": "Review the dependency's cost, then justify or replace it."
+          "text": "Review what the dependency costs users, then justify or replace it."
         }
       ]
     },

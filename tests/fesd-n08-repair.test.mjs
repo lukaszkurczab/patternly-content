@@ -52,7 +52,6 @@ test("exact 162 N08 replacements retain their identity and unrelated historical 
       assert.equal(q.nodeId, old.nodeId);
       assert.equal(q.mentalUnitId, old.mentalUnitId);
       assert.equal(validateQuestion(q).valid, true, JSON.stringify(validateQuestion(q).errors));
-      assert.ok(q.constraints.length > 0, q.questionId);
       assert.doesNotMatch(JSON.stringify(q), /Do not reduce|The accepted design must name|The the |This unit owns the primary|The client-authority, global-state, framework-first/);
     }
   }

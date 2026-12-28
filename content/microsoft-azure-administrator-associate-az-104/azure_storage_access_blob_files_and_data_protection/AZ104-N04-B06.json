@@ -611,9 +611,9 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Prefixes match blob names, and index tags match properties that belong to the blob.",
-        "errorCorrection": "A prefix matches blob names and does not match blob index tags. Container metadata is not a blob index tag, so the filter would not match the blobs. Lifecycle rules act on blobs but do not create index tags.",
+        "errorCorrection": "A rule selects blobs by name or by index tag, so a classification spread across names has to be an index tag.",
         "mechanismOrProperty": "Blob index filters provide policy selection independent of virtual-directory prefixes.",
-        "scenarioApplication": "Each blob gets the index tag at upload or later, and the rule's match filter then applies only to the tagged blobs.",
+        "scenarioApplication": "The classification process sets the index tag on each blob, and the rule's match filter then applies to the tagged blobs.",
         "transfer": "A change of the tag value moves a blob into or out of the rule's scope.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/blobs/lifecycle-management-overview"
       },
@@ -621,17 +621,17 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "A prefix matches blob names and does not match blob index tags."
+          "text": "Lifecycle rule filters cover blob type, name prefix and blob index tags, so blob metadata is not evaluated."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Container metadata is not a blob index tag, so the filter would not match the blobs."
+          "text": "A prefix filter is compared with blob names, so a tag key and value placed there does not match tags."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Lifecycle rules act on blobs but do not create index tags."
+          "text": "An inventory report is an output listing of blobs, and a lifecycle rule does not read it as a filter."
         }
       ],
       "reason": "Blob index tags are queryable key-value pairs on each blob, so a rule can select by them regardless of container or prefix.",
@@ -641,19 +641,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Make sure blobs carry the tag and add a prefix filter named after the tag."
+          "text": "Write the class into each blob's metadata and add a rule filter for that value"
         },
         {
           "optionId": "B",
-          "text": "Put the tag in the container metadata and add a blob index match filter."
+          "text": "Give each blob an index tag and put the tag's key and value in a prefix filter"
         },
         {
           "optionId": "C",
-          "text": "Add a blob index match filter and let the policy tag blobs as it runs."
+          "text": "List the classified blobs in an inventory report and use its file as the rule filter"
         },
         {
           "optionId": "D",
-          "text": "Give each blob an index tag and add a blob index match filter."
+          "text": "Give each blob an index tag and add a blob index match filter to the rule"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -661,7 +661,7 @@
     },
     "mentalUnitId": "AZ104-N04-B06",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "Which approach limits a lifecycle rule to blobs with a classification tag?",
+    "prompt": "Blobs that need the same retention are spread across many containers and names. A lifecycle rule must act on the blobs that a classification process has marked. How should they be marked and selected?",
     "questionId": "az104-AZ104-N04-B06-010",
     "sourceRefs": [
       "blob-lifecycle",
@@ -878,50 +878,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "Lifecycle deletes at the rule's schedule, and soft delete governs how long recovery remains possible.",
-        "errorCorrection": "A lifecycle delete removes the blob; minimum durations only add early deletion charges and do not keep a deleted blob recoverable. Delete actions work without versioning; soft-deleted blobs are simply not acted on. Rules run about once a day, but recovery after a delete comes from soft delete, not from the run schedule.",
-        "mechanismOrProperty": "Soft-delete retention governs that retained state until recovery or permanent expiry.",
-        "scenarioApplication": "The team reads the account's soft-delete retention and recognizes that the blob will expire permanently once the period ends.",
-        "transfer": "To remove such a blob ahead of schedule, undelete it, turn off blob soft delete, and delete it again.",
+        "boundaryOrTradeoff": "While soft delete is off, other blobs deleted in the account are not protected, so it should be turned on again right after.",
+        "errorCorrection": "The expiry is fixed at the moment of deletion, so the deletion itself has to be undone and repeated.",
+        "mechanismOrProperty": "Undelete makes the blob active again, and a delete made while soft delete is off removes it without a recovery window.",
+        "scenarioApplication": "The administrator restores the blob, disables soft delete on the account, deletes the blob and re-enables the feature.",
+        "transfer": "Before shortening or removing data protection for a purge, check what else in the account relies on it during that window.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/blobs/lifecycle-management-overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "A lifecycle delete removes the blob; minimum durations only add early deletion charges and do not keep a deleted blob recoverable."
+          "text": "Turning the feature off leaves already soft-deleted blobs recoverable until their retention period elapses."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Delete actions work without versioning; soft-deleted blobs are simply not acted on."
+          "text": "The expiry of a soft-deleted blob was set when it was deleted, so a shorter setting does not move it."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Rules run about once a day, but recovery after a delete comes from soft delete, not from the run schedule."
+          "text": "Lifecycle rules act on existing blobs and snapshots, and do not purge a blob that is already soft-deleted."
         }
       ],
-      "reason": "A deleted blob under soft delete stays recoverable for the retention period, and the lifecycle rule has nothing further to remove.",
+      "reason": "A soft-deleted blob keeps its retention until it expires, so it is undeleted and deleted again while soft delete is off.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "The delete action postpones removal until the blob's minimum storage duration ends."
+          "text": "Turn off blob soft delete, then let the next lifecycle management run purge the blob"
         },
         {
           "optionId": "B",
-          "text": "The rule's delete action needs blob versioning enabled on the account first."
+          "text": "Shorten the soft delete retention to one day, then send the delete request again"
         },
         {
           "optionId": "C",
-          "text": "Lifecycle rules keep deleted blobs recoverable until the next daily run."
+          "text": "Add a lifecycle rule that deletes the blob zero days after its last modification"
         },
         {
           "optionId": "D",
-          "text": "The blob is held by soft-delete retention, which the rule does not override."
+          "text": "Undelete the blob, turn off blob soft delete, and then delete the blob again"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -929,7 +929,7 @@
     },
     "mentalUnitId": "AZ104-N04-B06",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "A lifecycle rule with a delete action runs on schedule, yet a blob that a user deleted yesterday can still be recovered. What explains this?",
+    "prompt": "Blob soft delete is set to 30 days and versioning is off. A blob deleted yesterday holds data that must be purged today. What should the administrator do?",
     "questionId": "az104-AZ104-N04-B06-014",
     "sourceRefs": [
       "blob-lifecycle",
@@ -945,50 +945,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "Tier is a per-blob property, and the account default sets only the starting value.",
-        "errorCorrection": "A copy creates a second blob in Archive and leaves the original online, so the blob itself has not been moved. Archive cannot be the account default tier, and a default does not move blobs that have an explicit tier. Lifecycle rules are evaluated about once a day, so the blob is not archived when the command returns.",
-        "mechanismOrProperty": "Set Blob Tier changes the access tier without downloading and re-uploading the content.",
-        "scenarioApplication": "The administrator runs set-tier with Archive for the blob and authorizes it with a data role instead of an account key.",
-        "transfer": "Moving it back later needs a rehydration, so the command is not a symmetric operation.",
+        "boundaryOrTradeoff": "Moving the blob back later needs a rehydration that takes hours, so archiving is quick while reading again is not.",
+        "errorCorrection": "A policy, an account default and a copy each leave this blob online when the command returns.",
+        "mechanismOrProperty": "Set Blob Tier is a per-blob operation that changes the access tier of the named blob in place.",
+        "scenarioApplication": "The administrator runs set-tier with Archive for report.bak and authorizes it with a suitable data role.",
+        "transfer": "For many blobs on a schedule use a lifecycle rule, and for one blob right now set its tier directly.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/blobs/access-tiers-overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "A copy creates a second blob in Archive and leaves the original online, so the blob itself has not been moved."
+          "text": "Lifecycle rules run periodically in the background, so the blob is not archived when the command returns."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Archive cannot be the account default tier, and a default does not move blobs that have an explicit tier."
+          "text": "Archive cannot be set as the default access tier of an account, so this request is rejected."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Lifecycle rules are evaluated about once a day, so the blob is not archived when the command returns."
+          "text": "The copy places a second blob in Archive and leaves report.bak itself in its online tier."
         }
       ],
-      "reason": "Set Blob Tier changes the tier of an existing blob without downloading and re-uploading the content.",
+      "reason": "Set Blob Tier changes the tier of an existing blob at once when moving it to Archive, without downloading or re-uploading it.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Run az storage blob copy start with --tier Archive into a new blob of the account."
+          "text": "A tierToArchive rule for report.bak, added with az storage account management-policy create"
         },
         {
           "optionId": "B",
-          "text": "Update the account that holds the blob with az storage account update --access-tier Archive."
+          "text": "az storage account update with --access-tier Archive on the account of report.bak"
         },
         {
           "optionId": "C",
-          "text": "Run az storage blob set-tier --tier Archive for the blob with data authorization."
+          "text": "az storage blob set-tier with --tier Archive and report.bak as the blob name"
         },
         {
           "optionId": "D",
-          "text": "Use az storage account management-policy create so the blob is archived when the command returns."
+          "text": "az storage blob copy start with --tier Archive and report-a.bak as destination"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -996,7 +996,7 @@
     },
     "mentalUnitId": "AZ104-N04-B06",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "Which CLI command moves an online block blob to Archive?",
+    "prompt": "Which CLI step leaves the online block blob report.bak itself in the Archive tier by the time the command returns?",
     "questionId": "az104-AZ104-N04-B06-015",
     "sourceRefs": [
       "blob-access-tiers",

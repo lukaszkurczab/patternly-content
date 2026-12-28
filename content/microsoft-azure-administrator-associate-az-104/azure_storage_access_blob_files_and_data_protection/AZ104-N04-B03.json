@@ -276,8 +276,8 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Convenience permissions such as list or write widen the access beyond the stated task.",
-        "errorCorrection": "An account SAS reaches blobs in every container, far beyond the blobs that the client downloads. List returns blob names and properties but does not let the client read blob content. Reader lets an identity view the account's configuration; it grants no read of blob data.",
-        "mechanismOrProperty": "Each permission granted to a client directly expands the operations that it can perform.",
+        "errorCorrection": "Least privilege limits both the operation and the blobs it reaches.",
+        "mechanismOrProperty": "A service SAS names one resource and its permissions; role assignments go no lower than a container.",
         "scenarioApplication": "With read alone, the client can fetch the blobs but cannot list, write or delete anything.",
         "transfer": "A client that must enumerate blobs first would need list on the container as well.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-sas-overview"
@@ -286,39 +286,39 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "An account SAS reaches blobs in every container, far beyond the blobs that the client downloads."
+          "text": "List permission returns names and does not let the client read the content of a blob."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "List returns blob names and properties but does not let the client read blob content."
+          "text": "The smallest scope for a blob data role is the container, so one blob cannot be targeted."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Reader lets an identity view the account's configuration; it grants no read of blob data."
+          "text": "A stored access policy sits on a container and grants nothing until a SAS refers to it."
         }
       ],
-      "reason": "Downloading needs the read permission alone; each further permission adds operations that the client does not need.",
+      "reason": "A service SAS can be scoped to one blob, and downloading it needs the read permission alone.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Grant the read permission on the blobs being downloaded."
+          "text": "A service SAS on each of those blobs, carrying the read permission"
         },
         {
           "optionId": "B",
-          "text": "Sign an account SAS that grants reading of Blob data."
+          "text": "A service SAS on each of those blobs, carrying the list permission"
         },
         {
           "optionId": "C",
-          "text": "Grant the list permission on the container that holds the blobs."
+          "text": "The Storage Blob Data Reader role assigned on each of those blobs"
         },
         {
           "optionId": "D",
-          "text": "Assign the Reader role on the storage account for the downloads."
+          "text": "A stored access policy with read permission for each of those blobs"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -326,7 +326,7 @@
     },
     "mentalUnitId": "AZ104-N04-B03",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "A client only downloads existing blobs. Which permission set follows least privilege?",
+    "prompt": "A client downloads a few existing blobs whose names it already knows. Which grant works for this and reaches nothing beyond those blobs?",
     "questionId": "az104-AZ104-N04-B03-005",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -677,50 +677,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "If the token names a stored access policy in the si field, permissions can also come from that policy, so the policy has to be read as well.",
-        "errorCorrection": "The sr field names the kind of resource, and c means a container; the permissions are carried in the sp field. The spr field sets the allowed protocol and has no effect on which operations the token permits. Write permission can be signed directly in the sp field, so a stored access policy is not needed for it.",
-        "mechanismOrProperty": "Each part of a SAS has its own field: sp holds permissions, sr the resource type, spr the protocol, and st and se the validity period.",
-        "scenarioApplication": "The issuer reads sp in the URL, sees only r and l, and delivers the token.",
-        "transfer": "Read the st, se and sip fields in the same way to confirm the validity period and the allowed addresses.",
+        "boundaryOrTradeoff": "If the token names a stored access policy in si, the permissions can come from that policy and sp is then omitted.",
+        "errorCorrection": "The service checks the order of the permission letters, so the same two letters reversed are invalid.",
+        "mechanismOrProperty": "The sp field holds single letters in the order defined for the resource type, and read comes before list for a container.",
+        "scenarioApplication": "The developer writes sp=rl into the query string and signs the token with the same permission string.",
+        "transfer": "When adding write access to the same container token, place w before l and write rwl.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-sas-overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "The sr field names the kind of resource, and c means a container; the permissions are carried in the sp field."
+          "text": "The letters are out of the required order, and lr is rejected as an invalid permission string."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "The spr field sets the allowed protocol and has no effect on which operations the token permits."
+          "text": "A second sp parameter is not valid, because one sp field carries the letters together."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Write permission can be signed directly in the sp field, so a stored access policy is not needed for it."
+          "text": "A comma is not a permission letter, and the letters are written next to each other without separators."
         }
       ],
-      "reason": "The sp field carries the signed permissions, and r and l stand for read and list, so any other letter there means wider access.",
+      "reason": "A service SAS lists permission letters once each, without separators and in a fixed order, so read plus list is written rl.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Check the sr field for the value c, which marks a container opened for reading."
+          "text": "sp=lr"
         },
         {
           "optionId": "B",
-          "text": "Look for https in the spr field, which limits the token to read requests."
+          "text": "sp=r followed by a second sp=l"
         },
         {
           "optionId": "C",
-          "text": "Confirm that the sp field holds r and l and no other permission letters."
+          "text": "sp=rl"
         },
         {
           "optionId": "D",
-          "text": "Make sure that the si field is absent, since write rights need a stored policy."
+          "text": "sp=r,l"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -728,7 +728,7 @@
     },
     "mentalUnitId": "AZ104-N04-B03",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "A service SAS for a blob container is ready for delivery. Which check of its URL shows that it allows reading and listing only?",
+    "prompt": "A developer hand-builds a service SAS for a blob container so that the holder can read and list. Which permission text does the service accept?",
     "questionId": "az104-AZ104-N04-B03-011",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -812,7 +812,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Permissions say what may be done, while resource types say which level of the service they apply to.",
-        "errorCorrection": "Uploading a blob needs write or create on the object; list is a container-level permission and does not fix a resource-type mismatch. The service resource type covers service-level operations such as properties; object operations need the object resource type. Container covers container operations; object operations need the object type.",
+        "errorCorrection": "The error concerns which resource level is signed, and a blob sits at the object level.",
         "mechanismOrProperty": "Permissions alone are insufficient when the account SAS doesn't authorize the requested service resource type.",
         "scenarioApplication": "The issuer regenerates the token with the object resource type included, and uploads then succeed.",
         "transfer": "Listing the blobs of a container would need the container type on top of the object type.",
@@ -822,39 +822,39 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Uploading a blob needs write or create on the object; list is a container-level permission and does not fix a resource-type mismatch."
+          "text": "The l permission allows listing and does not fix a mismatch in the allowed resource types."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "The service resource type covers service-level operations such as properties; object operations need the object resource type."
+          "text": "The s resource type covers service-level operations such as properties, not writing a blob."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Container covers container operations; object operations need the object type."
+          "text": "The c resource type covers container operations, so writing a blob inside one is still not authorized."
         }
       ],
-      "reason": "An account SAS authorizes only the resource types it lists, so an upload to an object fails when the object type is missing.",
+      "reason": "An account SAS authorizes the resource types it lists in srt, and uploading a blob needs the object type.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Include the object resource type, since uploads act on objects."
+          "text": "Add the letter o to the srt field of the account SAS"
         },
         {
           "optionId": "B",
-          "text": "Grant the list permission as well, which object uploads need to check the target name."
+          "text": "Put the letter l into the sp field of the account SAS"
         },
         {
           "optionId": "C",
-          "text": "Add the service resource type, which authorizes operations on the objects in Blob."
+          "text": "Include the letter s in the srt field of the account SAS"
         },
         {
           "optionId": "D",
-          "text": "Add the container resource type, which also covers object operations."
+          "text": "Extend the srt field of the account SAS with the letter c"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -862,7 +862,7 @@
     },
     "mentalUnitId": "AZ104-N04-B03",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "An account SAS has Blob selected and write permission, but object uploads fail with an authorization resource-type mismatch. What field is likely missing?",
+    "prompt": "An account SAS has Blob selected and write permission, but requests to upload blobs fail with AuthorizationResourceTypeMismatch. Which change to the token fixes this?",
     "questionId": "az104-AZ104-N04-B03-013",
     "sourceRefs": [
       "microsoft-az-104-study-guide",

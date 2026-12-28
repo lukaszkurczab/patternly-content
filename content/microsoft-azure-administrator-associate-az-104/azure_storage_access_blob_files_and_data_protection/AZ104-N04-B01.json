@@ -745,9 +745,9 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Network path and credential are checked separately, and a valid credential cannot reopen a closed path.",
-        "errorCorrection": "The exception does not cover an ordinary application, which had no path other than public. Disabling public access does not rotate keys; it closes the only network path. A SAS is not bound to an endpoint type; the application simply has no network path left.",
+        "errorCorrection": "Firewall allow rules work while public access is enabled, and disabling it outranks them.",
         "mechanismOrProperty": "Disabling public access is an effective-state network control independent of the application's credential.",
-        "scenarioApplication": "The fix is to give the application a private path, or to re-enable selected networks, and not to renew its credentials.",
+        "scenarioApplication": "Give the application a private path, or re-enable selected networks so that the IP rule applies.",
         "transfer": "A successful sign-in token does not prove reachability, so test the connection path after changing network settings.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-network-security"
       },
@@ -755,39 +755,39 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "The exception does not cover an ordinary application, which had no path other than public."
+          "text": "The trusted services exception covers certain Azure services and does not reopen access for an outside application."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Disabling public access does not rotate keys; it closes the only network path."
+          "text": "Changing public network access does not rotate keys; it changes which network paths are open."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A SAS is not bound to an endpoint type; the application simply has no network path left."
+          "text": "IP network rules are meant for public internet address ranges, not private ones."
         }
       ],
-      "reason": "With public network access disabled, an application hosted outside Azure needs a private endpoint path, and this one never had it; its credentials are not what failed.",
+      "reason": "With public network access disabled, traffic is accepted through private endpoints, and IP rules on the public endpoint have no effect.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "The trusted services exception was removed when public access was disabled."
+          "text": "The public IP rule waits for the trusted services exception to be turned on"
         },
         {
           "optionId": "B",
-          "text": "Its only network path was the public endpoint, which the account now rejects."
+          "text": "Public access was turned off, and IP rules do not apply in that state"
         },
         {
           "optionId": "C",
-          "text": "The account keys were rotated when public network access was disabled."
+          "text": "The setting change rotated the account keys that the application holds"
         },
         {
           "optionId": "D",
-          "text": "The application's SAS was issued for the public endpoint and has to be reissued."
+          "text": "IP rules accept private address ranges, and the application has a public one"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -795,7 +795,7 @@
     },
     "mentalUnitId": "AZ104-N04-B01",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "An application hosted outside Azure read a storage account successfully until public network access was disabled. Why does it now fail?",
+    "prompt": "An application outside Azure read a storage account until the security team changed the account's public network access setting. Adding the application's IP address to the firewall rules did not restore access. Why?",
     "questionId": "az104-AZ104-N04-B01-012",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -1012,8 +1012,8 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "Approval is a consent step on the account side; DNS, firewall rules and RBAC roles do not substitute for it.",
-        "errorCorrection": "The firewall rule governs the public endpoint; a Pending private endpoint connection waits for approval on the account. Authorization is separate; a Pending connection carries no traffic until it is approved. A new endpoint also waits for approval, so the connection has to be approved.",
+        "boundaryOrTradeoff": "Approval is a consent step on the account side; DNS, firewall rules and data roles do not substitute for it.",
+        "errorCorrection": "A private endpoint from someone without rights on the account waits for approval before it carries traffic.",
         "mechanismOrProperty": "A pending consent state does not establish an accepted Private Link connection.",
         "scenarioApplication": "The account owner approves the connection under the account's private endpoint connections, and the state changes to Approved.",
         "transfer": "An endpoint created by a user who has rights on the account can be approved automatically.",
@@ -1023,17 +1023,17 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "The firewall rule governs the public endpoint; a Pending private endpoint connection waits for approval on the account."
+          "text": "A recreated endpoint sends a new request that still waits for approval by someone with rights on the account."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Authorization is separate; a Pending connection carries no traffic until it is approved."
+          "text": "A data role does not approve a private endpoint connection, which is done on the account resource."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A new endpoint also waits for approval, so the connection has to be approved."
+          "text": "Firewall rules govern the public endpoint and do not approve a private endpoint connection."
         }
       ],
       "reason": "A private endpoint connection in the Pending state carries no traffic until someone with rights on the storage account approves it.",
@@ -1043,19 +1043,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Add the client subnet to the account firewall so that the endpoint can complete."
+          "text": "Have the engineer recreate the endpoint so the request is sent again"
         },
         {
           "optionId": "B",
-          "text": "Approve the private endpoint connection on the account, then retest."
+          "text": "Have an owner of the account approve the endpoint connection"
         },
         {
           "optionId": "C",
-          "text": "Grant the client identity a Storage Blob Data Reader role on the account."
+          "text": "Ask the account owner to give the engineer a blob data role"
         },
         {
           "optionId": "D",
-          "text": "Recreate the private endpoint in another subnet of the same virtual network."
+          "text": "Let the account owner add the endpoint's subnet to the firewall rules"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1063,7 +1063,7 @@
     },
     "mentalUnitId": "AZ104-N04-B01",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "DNS is correct, but a newly created private endpoint connection shows Pending and data access fails. What is required?",
+    "prompt": "An engineer from another team, holding no role on a storage account, creates a private endpoint to it. DNS resolves to the endpoint's private IP, and the application has a data role on the account, yet data access fails. What is required?",
     "questionId": "az104-AZ104-N04-B01-016",
     "sourceRefs": [
       "microsoft-az-104-study-guide",

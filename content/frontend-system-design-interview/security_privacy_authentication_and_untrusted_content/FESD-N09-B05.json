@@ -522,7 +522,7 @@
       "reason": "Signing is a separate permission from reading or previewing, and it applies to a specific revision. The service checks that this actor may sign R-14 and binds the signature to that exact revision, so a later edit cannot change what was signed.",
       "details": {
         "boundaryOrTradeoff": "Authorize the signing action for the actor and the resolved revision, then store the signature against that same revision.",
-        "errorCorrection": "A check against another revision, a document-wide grant, a signature attached to the document record or a check made when the preview opened each leave something signed that was not checked at that moment.",
+        "errorCorrection": "A check in the client, a page copy sent back by the client, an edit right used as a sign right or a check made when the preview opened does not show that the service authorized this signature.",
         "mechanismOrProperty": "Signing is its own permission and it applies to one revision: the service resolves R-14, checks that this actor may sign it, and stores the signature against that revision so later edits cannot change what was signed.",
         "scenarioApplication": "An editor previews R-14 while a newer revision exists and presses Sign; the service checks sign rights for R-14 and binds the signature to R-14, not to whatever is latest."
       },
@@ -530,17 +530,17 @@
         {
           "kind": "wrong_option",
           "targetId": "document_read_is_sign",
-          "text": "Rights on another revision do not show that the actor may sign R-14, so the check and the signature would refer to different content."
+          "text": "A check in the client can be bypassed by calling the service directly, so the service has to authorize the signing request itself."
         },
         {
           "kind": "wrong_option",
           "targetId": "latest_revision_only",
-          "text": "A document-level grant lets the signature apply to whatever revision exists later; the signature itself must be bound to R-14."
+          "text": "Content returned by the client can be altered on the way, so the signature has to refer to the revision that the service holds."
         },
         {
           "kind": "wrong_option",
           "targetId": "client_revision_claim",
-          "text": "A signature on the document record is not tied to any revision, so it no longer states that R-14 was the content signed."
+          "text": "Editing and signing are separate rights, so the right to change R-14 does not show that this actor may sign it."
         },
         {
           "kind": "wrong_option",
@@ -555,11 +555,11 @@
       "options": [
         {
           "optionId": "document_read_is_sign",
-          "text": "Check sign rights on the latest revision, then record the signature against R-14."
+          "text": "Check sign rights for R-14 in the client and send the signature tied to that exact revision."
         },
         {
           "optionId": "latest_revision_only",
-          "text": "Authorize signing on the document as a whole and note R-14 in the audit log."
+          "text": "Check sign permission for R-14 and sign the copy of the page that the client sends back."
         },
         {
           "optionId": "authorize_revision_sign",
@@ -567,7 +567,7 @@
         },
         {
           "optionId": "client_revision_claim",
-          "text": "Verify the right to sign R-14, then attach the signature to the document record."
+          "text": "Require edit rights on R-14, then sign that exact revision."
         },
         {
           "optionId": "preview_permission",
@@ -1411,7 +1411,7 @@
       "reason": "Localization changes the words on screen, not who may do what. The service evaluates the actor, the target calendar and the move action with the same rule in every locale, and translated labels only describe the result.",
       "details": {
         "boundaryOrTradeoff": "The service evaluates the actor, calendar, and requested mutation. Locale changes the presentation text, not the permission rule.",
-        "errorCorrection": "One rule covers every locale. A translated label used as the operation name, a creator or viewer check in place of the move right and decisions cached without the actor all miss that rule.",
+        "errorCorrection": "One rule covers every locale. A control hidden in the client, a creator check in place of the move right, a right frozen in a sign-in token and decisions cached without the actor all miss that rule.",
         "mechanismOrProperty": "Translation bundles supply words, not rules: the move is authorized by the service from the actor, the target calendar and the action, with the same outcome whichever locale the request came from.",
         "scenarioApplication": "A user switches the calendar from English to Polish and moves an appointment on a team calendar they cannot edit; the service refuses in both languages and only the message text differs."
       },
@@ -1419,7 +1419,7 @@
         {
           "kind": "wrong_option",
           "targetId": "translate_permission_key",
-          "text": "Translations change with wording updates and fallbacks, so an operation name has to be a stable identifier rather than display text."
+          "text": "Hiding a control does not stop anyone from sending the request directly, so the service has to check the move right itself."
         },
         {
           "kind": "wrong_option",
@@ -1429,7 +1429,7 @@
         {
           "kind": "wrong_option",
           "targetId": "cached_translation_access",
-          "text": "Viewing and moving are separate rights; many people can see a team calendar that they cannot change."
+          "text": "A right written into a token at sign-in stays there after access changes, and on its own it does not show a right on this calendar."
         },
         {
           "kind": "wrong_option",
@@ -1444,7 +1444,7 @@
       "options": [
         {
           "optionId": "translate_permission_key",
-          "text": "Use the translated action label as the operation name and map it back on the service."
+          "text": "Hide the move control by role in the client and accept the moves that it then sends."
         },
         {
           "optionId": "locale_independent_permission",
@@ -1456,7 +1456,7 @@
         },
         {
           "optionId": "cached_translation_access",
-          "text": "Require that the actor may view that calendar before accepting the move."
+          "text": "Trust a move right in the actor's signed token that was issued at sign-in."
         },
         {
           "optionId": "sort_order_proof",
@@ -1855,7 +1855,7 @@
       "reason": "Render the public shell independently, request personalization through authenticated service authorization, and merge only for the still-active account.",
       "details": {
         "boundaryOrTradeoff": "Public rendering can proceed in parallel with personalization. Authorization gates private response use; an account identity check gates merging.",
-        "errorCorrection": "Account fields streamed or shipped hidden in the shared shell, a client-supplied user ID, a CDN-cached personal response or a cookie check at merge can each show one account's data to another.",
+        "errorCorrection": "Account fields streamed or rendered into the shell, a client-supplied user ID, a CDN-cached personal response or a timing check at merge can each show one account's data to another.",
         "mechanismOrProperty": "The public shell contains nothing account-specific so it can be cached and painted at once; personalization comes later through the authenticated service and is merged only if its account is still the active one.",
         "scenarioApplication": "A user switches accounts in the same tab while the first account's personalization request is in flight; the late response is dropped because its account is no longer active."
       },
@@ -1868,7 +1868,7 @@
         {
           "kind": "wrong_value",
           "targetId": "public_shell|embed_personal",
-          "text": "CSS only hides the fields; they are already in the shared response, where any visitor can read them."
+          "text": "Vary: Cookie only splits cache entries by cookie; the shell then carries account data and is no longer a public response, and a cache that ignores Vary can serve it to others."
         },
         {
           "kind": "omitted_dimension",
@@ -1893,7 +1893,7 @@
         {
           "kind": "wrong_value",
           "targetId": "merge_guard|arrival_order",
-          "text": "A cookie is present for the new account too, so it does not show which account the response belongs to."
+          "text": "A request started after the latest sign-in can still arrive after sign-out, or after another tab changed the session, so timing does not identify the account."
         },
         {
           "kind": "wrong_value",
@@ -1925,7 +1925,7 @@
             },
             {
               "valueId": "embed_personal",
-              "text": "Ship the account fields in the shell, hidden by CSS until sign-in is confirmed."
+              "text": "Serve the shell with Vary: Cookie and render the account fields into it."
             }
           ],
           "acceptedValueIds": [
@@ -1963,7 +1963,7 @@
             },
             {
               "valueId": "arrival_order",
-              "text": "Merge a response when the session cookie is still present at arrival."
+              "text": "Merge a response when its request started after the latest sign-in."
             },
             {
               "valueId": "global_personal_cache",

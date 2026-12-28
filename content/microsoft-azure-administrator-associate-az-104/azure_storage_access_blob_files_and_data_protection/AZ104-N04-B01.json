@@ -678,7 +678,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Approval and routing live in the endpoint itself, while name resolution is configured separately in the DNS zone.",
-        "errorCorrection": "An NSG block would fail even with correct DNS; here the name resolves to the public IP. Private endpoints work across regions; the name is not resolving to the private IP. A service endpoint is not needed for Private Link; private DNS resolution is missing.",
+        "errorCorrection": "Auto registration records virtual machine names and is not needed to resolve the endpoint. Region does not change name resolution. The zone's resource group is irrelevant; resolution depends on its virtual network links.",
         "mechanismOrProperty": "An approved endpoint is insufficient when the service FQDN still resolves to the public endpoint.",
         "scenarioApplication": "The team links the privatelink.blob.core.windows.net zone to the VM's VNet and rechecks that the name resolves to the private IP.",
         "transfer": "An nslookup from the client shows which address the name returns, which separates a DNS fault from a network fault.",
@@ -688,17 +688,17 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "An NSG block would fail even with correct DNS; here the name resolves to the public IP."
+          "text": "Auto registration records virtual machine names; a linked network resolves the endpoint record without it."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Private endpoints work across regions; the name is not resolving to the private IP."
+          "text": "A private endpoint can serve a storage account or client in another region, and region does not change name resolution."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A service endpoint is not needed for Private Link; private DNS resolution is missing."
+          "text": "A private DNS zone can live in any resource group; resolution depends on its virtual network links."
         }
       ],
       "reason": "The VM resolves the account name to a public address, so the private path is never used; once the privatelink zone is linked, resolution returns the endpoint's private IP.",
@@ -708,19 +708,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "The VM's NSG blocks outbound traffic to the Storage service tag."
+          "text": "The zone's link to the VM's network was created with auto registration disabled."
         },
         {
           "optionId": "B",
-          "text": "The private endpoint is deployed in a different region from the VM that connects."
+          "text": "The private endpoint sits in a region that differs from the VM network's region."
         },
         {
           "optionId": "C",
-          "text": "The Blob private DNS zone is missing, unlinked, or unreachable from the VM."
+          "text": "The privatelink.blob.core.windows.net zone has no link to the VM's virtual network."
         },
         {
           "optionId": "D",
-          "text": "The VM needs a service endpoint on its subnet in addition to the private endpoint."
+          "text": "The blob.core.windows.net zone and the storage account sit in different resource groups."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1214,7 +1214,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Enabling the endpoint is a subnet-side change and the allow list is an account-side change, each with its own command.",
-        "errorCorrection": "`az network private-endpoint create` makes a private endpoint and adds no subnet to the account's network rules. `az network vnet subnet update` enables the endpoint on the subnet but does not list it in the account's rules. Setting the default action to Deny closes the firewall but adds no subnet; the subnet still needs a network rule.",
+        "errorCorrection": "IP rules do not take private address ranges. The trusted services bypass does not cover your virtual machines. Enabling public network access leaves the selected-networks rules in force and adds no subnet.",
         "mechanismOrProperty": "The network-rule command updates the account's selected-network rules.",
         "scenarioApplication": "The administrator runs network-rule add with the subnet's identifiers, and the account then lists the subnet as an allowed network.",
         "transfer": "The network-rule list command shows the result, and the same group removes a rule.",
@@ -1224,39 +1224,39 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "`az network private-endpoint create` makes a private endpoint and adds no subnet to the account's network rules."
+          "text": "IP network rules do not take private address ranges, so a subnet must be added as a virtual network rule."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "`az network vnet subnet update` enables the endpoint on the subnet but does not list it in the account's rules."
+          "text": "The trusted services bypass applies to certain Azure services, not to virtual machines in your subnet."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Setting the default action to Deny closes the firewall but adds no subnet; the subnet still needs a network rule."
+          "text": "Public network access being enabled leaves the selected-networks rules in force and adds no subnet to them."
         }
       ],
-      "reason": "Network rules live on the storage account, so the command that edits them belongs to az storage account, not to the subnet's networking commands.",
+      "reason": "The service endpoint only identifies the subnet; the storage account must also list it in a virtual network rule, which az storage account network-rule add creates.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Call az network private-endpoint create with the account ID, group ID, subnet and VNet."
+          "text": "Add an IP rule with az storage account network-rule add --ip-address for the subnet's range."
         },
         {
           "optionId": "B",
-          "text": "Run az network vnet subnet update to add the Microsoft.Storage endpoint."
+          "text": "Run az storage account update with --bypass set to AzureServices for the account."
         },
         {
           "optionId": "C",
-          "text": "Run az storage account network-rule add with the account, group, subnet and VNet IDs."
+          "text": "Run az storage account network-rule add with the --vnet-name and --subnet values."
         },
         {
           "optionId": "D",
-          "text": "Run az storage account update --default-action Deny for the storage account."
+          "text": "Set --public-network-access to Enabled with az storage account update."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1264,7 +1264,7 @@
     },
     "mentalUnitId": "AZ104-N04-B01",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "Which Azure CLI operation adds an existing subnet to the storage firewall allow list?",
+    "prompt": "A subnet already has the Microsoft.Storage service endpoint, yet its VMs get 403 from a storage account whose firewall allows selected networks. Which Azure CLI step fixes this?",
     "questionId": "az104-AZ104-N04-B01-019",
     "sourceRefs": [
       "microsoft-az-104-study-guide",

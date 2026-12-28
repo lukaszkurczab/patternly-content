@@ -8,7 +8,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Regenerating a key ends the exposure but also ends access for every client still holding that key.",
-        "errorCorrection": "Clients still holding the exposed key fail as soon as it is regenerated, long before the last wave is updated. A key expiration policy flags overdue keys; it does not disable or rotate them. Stored access policies govern service SAS, not the account key itself.",
+        "errorCorrection": "Regenerating a key invalidates SAS tokens signed with it. Disallowing Shared Key rejects requests made with either key. A storage account has exactly two access keys, so a third cannot be added.",
         "mechanismOrProperty": "Two independent keys allow staged rotation while one credential remains valid.",
         "scenarioApplication": "The team gives the clients the intact key, waits until every wave has switched, and then regenerates the exposed key.",
         "transfer": "The same move-then-regenerate order applies to routine rotation, not only to incidents.",
@@ -18,17 +18,17 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Clients still holding the exposed key fail as soon as it is regenerated, long before the last wave is updated."
+          "text": "Regenerating a key invalidates the SAS tokens signed with it, so those clients would fail at once."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "A key expiration policy flags overdue keys; it does not disable or rotate them."
+          "text": "Disallowing Shared Key rejects requests made with either key, so clients still using keys fail immediately."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Stored access policies govern service SAS, not the account key itself."
+          "text": "A storage account has exactly two access keys, so a third one cannot be created."
         }
       ],
       "reason": "One key stays valid at all times, so clients can be moved wave by wave to the intact key before the exposed one is regenerated.",
@@ -42,15 +42,15 @@
         },
         {
           "optionId": "B",
-          "text": "Regenerate the exposed key, then move clients to its new value in waves."
+          "text": "Give clients SAS tokens signed with the exposed key, then regenerate that key."
         },
         {
           "optionId": "C",
-          "text": "Set a key expiration policy that makes the exposed key expire immediately."
+          "text": "Disallow Shared Key access first, then move clients to the other key in waves."
         },
         {
           "optionId": "D",
-          "text": "Revoke the exposed key by deleting the account's stored access policies."
+          "text": "Add a third account key, move clients to it in waves, then delete the exposed one."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -58,7 +58,7 @@
     },
     "mentalUnitId": "AZ104-N04-B02",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "An account key might be compromised, but production clients cannot all be updated simultaneously. What rotation approach minimizes downtime?",
+    "prompt": "An account key might be compromised, and production clients can be reconfigured only in waves. Which approach ends the exposure with the least downtime?",
     "questionId": "az104-AZ104-N04-B02-001",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -74,50 +74,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "Management roles such as Reader or Contributor decide what can be done with the account resource, while data roles decide what can be done with the data.",
-        "errorCorrection": "A resource instance rule is a firewall entry; it lets traffic through and grants no access to blob data. Reader is a management-plane role and has no blob data actions. Storage Account Contributor is a management-plane role and grants no blob data actions; it is also broader than needed.",
-        "mechanismOrProperty": "Identity authorization avoids an account-wide secret and scopes permitted data actions.",
-        "scenarioApplication": "The VM's identity receives a data role on the account, and the application signs in with Entra instead of a connection string.",
-        "transfer": "Narrowing the role assignment to a single container limits the identity further.",
+        "boundaryOrTradeoff": "Management roles decide what can be done with the account resource, while data roles decide what can be done with the blobs in it.",
+        "errorCorrection": "Owner carries management actions and role assignment rights but no blob DataActions, so uploads still fail. Storage Account Contributor manages the account and has no blob DataActions for Microsoft Entra requests. Storage Blob Delegator is for requesting a user delegation key and grants no upload or read of blobs.",
+        "mechanismOrProperty": "Requests authorized with Microsoft Entra ID need a role whose DataActions cover the blob operation.",
+        "scenarioApplication": "The identity gets Storage Blob Data Contributor on the container, and its uploads and reads then succeed.",
+        "transfer": "An application that just downloads blobs would get Storage Blob Data Reader on the same container.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/authorize-data-access"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "A resource instance rule is a firewall entry; it lets traffic through and grants no access to blob data."
+          "text": "Owner carries management actions and role assignment rights but no blob DataActions, so uploads still fail."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Reader is a management-plane role and has no blob data actions."
+          "text": "Storage Account Contributor manages the account and has no blob DataActions for Microsoft Entra requests."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Storage Account Contributor is a management-plane role and grants no blob data actions; it is also broader than needed."
+          "text": "Storage Blob Delegator is for requesting a user delegation key and grants no upload or read of blobs."
         }
       ],
-      "reason": "A managed identity with a data role authorizes each request by identity and scope, so no account-wide secret is stored anywhere.",
+      "reason": "Storage Blob Data Contributor has the blob DataActions for reading and writing, which management roles such as Contributor lack.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Add the VM as a resource instance rule and let its managed identity sign in."
+          "text": "Assign the Owner role to the identity, with the container as the scope."
         },
         {
           "optionId": "B",
-          "text": "Assign the Reader role on the account and use Microsoft Entra authorization."
+          "text": "Add Storage Account Contributor for the identity, scoped to the container."
         },
         {
           "optionId": "C",
-          "text": "Assign the Storage Account Contributor role on the account and use Microsoft Entra authorization."
+          "text": "Grant the identity Storage Blob Delegator, scoped to the container."
         },
         {
           "optionId": "D",
-          "text": "Assign a Storage Blob Data role to the identity and use Microsoft Entra authorization."
+          "text": "Assign Storage Blob Data Contributor to the identity, scoped to the container."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -125,7 +125,7 @@
     },
     "mentalUnitId": "AZ104-N04-B02",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "A new VM workload can use a managed identity for Blob data. Which authorization should replace its account key?",
+    "prompt": "A VM application's managed identity has the Contributor role on a storage account. Its blob uploads to a container, authorized with Microsoft Entra ID, fail with a permission mismatch error. Which additional role assignment lets it upload and read the blobs?",
     "questionId": "az104-AZ104-N04-B02-002",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -678,7 +678,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "A stored access policy can group SAS settings but cannot change which key signs the token.",
-        "errorCorrection": "A stored access policy still relies on a key-signed service SAS, so it does not help once Shared Key is disabled. Anonymous access is a separate setting, and a SAS request is authorized by its signature, not by anonymous access. Secure transfer is a separate setting; the SAS fails because it is signed with an account key that is no longer accepted.",
+        "errorCorrection": "A stored access policy still relies on a key-signed service SAS. A service SAS is not signed with a user delegation key. It also carries no creator identity, so role assignments are not evaluated.",
         "mechanismOrProperty": "A SAS token can be scoped yet still depend on Shared Key as its signing authority.",
         "scenarioApplication": "The team reissues the tokens as user delegation SAS signed through Entra ID, or moves the clients to Entra authorization.",
         "transfer": "A user delegation SAS keeps working under this setting because Entra credentials sign it.",
@@ -688,17 +688,17 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "A stored access policy still relies on a key-signed service SAS, so it does not help once Shared Key is disabled."
+          "text": "A stored access policy still relies on a key-signed service SAS, so it does not restore access."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Anonymous access is a separate setting, and a SAS request is authorized by its signature, not by anonymous access."
+          "text": "A service SAS is not signed with a user delegation key, and this setting does not revoke such keys."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Secure transfer is a separate setting; the SAS fails because it is signed with an account key that is no longer accepted."
+          "text": "A service SAS carries no creator identity, so the creator's role assignments are not evaluated."
         }
       ],
       "reason": "A service SAS carries a signature made with an account key, so when Shared Key is disallowed the account rejects it even before its expiry.",
@@ -708,19 +708,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Service SAS tokens need a stored access policy once Shared Key is off, and these lack one."
+          "text": "Each service SAS must now reference a stored access policy to be accepted."
         },
         {
           "optionId": "B",
-          "text": "The setting also disables anonymous read access, which these SAS requests relied on."
+          "text": "The setting revokes the user delegation key that signs these tokens."
         },
         {
           "optionId": "C",
-          "text": "The service SAS is signed with an account key and is rejected without Shared Key."
+          "text": "These tokens are signed with an account key, so they are now rejected."
         },
         {
           "optionId": "D",
-          "text": "The setting enforces HTTPS, and these SAS tokens were issued with the http,https protocol."
+          "text": "Its creator now needs a Storage Blob Data role for the SAS to be accepted."
         }
       ],
       "scoringMethod": "exact_selected_set",

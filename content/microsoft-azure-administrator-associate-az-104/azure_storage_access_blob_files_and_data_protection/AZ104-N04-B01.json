@@ -275,50 +275,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "A private endpoint is created per storage sub-resource, so the blob address needs the blob sub-resource.",
-        "errorCorrection": "The deciding point is a private address for the Blob service itself, not a filter on the public endpoint or a name record.",
-        "mechanismOrProperty": "The private endpoint places a network interface in the virtual network, and private DNS resolves the account name to it.",
-        "scenarioApplication": "The team creates and approves a blob endpoint, links the private DNS zone and then disables public network access.",
-        "transfer": "A workload that also uses Azure Files needs a second endpoint for the file service.",
+        "boundaryOrTradeoff": "Creating the endpoint and configuring name resolution are separate steps, and clients need both.",
+        "errorCorrection": "A private endpoint needs matching DNS so that the usual account name resolves to its private address.",
+        "mechanismOrProperty": "The private DNS zone privatelink.blob.core.windows.net maps the account name to the endpoint's private IP.",
+        "scenarioApplication": "Link that zone with the account record to the VM network before disabling public access.",
+        "transfer": "Check what a name resolves to from the client before closing a public endpoint.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-private-endpoints"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Service endpoint traffic still goes to the public endpoint, which is disabled for this account."
+          "text": "Azure does not redirect traffic for the public address into a private endpoint."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "A DNS record creates no private IP address for the account, so it has no target to reach."
+          "text": "A private endpoint adds a private IP and does not change routing for the public address."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "The dfs endpoint serves the Data Lake address, while requests to the blob address need a blob endpoint."
+          "text": "Without private DNS records the privatelink name leads to the public address as well."
         }
       ],
-      "reason": "A blob private endpoint gives the Blob service a private address, and private DNS makes the usual account name resolve to it.",
+      "reason": "Without private DNS the account name keeps resolving to the public endpoint, which no longer accepts traffic.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "A blob private endpoint in the VM network, with private DNS for the account"
+          "text": "They fail, because the name still resolves to the public address"
         },
         {
           "optionId": "B",
-          "text": "A storage service endpoint on the VM subnet, with a network rule on the account"
+          "text": "They succeed, because Azure redirects that traffic to the private endpoint"
         },
         {
           "optionId": "C",
-          "text": "A private DNS zone linked to the VM network, with a record for the account"
+          "text": "Reads keep working, as the VNet now routes the public address privately"
         },
         {
           "optionId": "D",
-          "text": "A dfs private endpoint in the VM network, with private DNS for the account"
+          "text": "They fail until the VM uses the privatelink host name instead"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -326,7 +326,7 @@
     },
     "mentalUnitId": "AZ104-N04-B01",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "An application on a VM reads blobs at the account's blob.core.windows.net address. It must keep doing so after public network access on the account is disabled. What should be added?",
+    "prompt": "A VM reads blobs at the account's blob.core.windows.net address, using Azure-provided DNS. A blob private endpoint is created in its network with no DNS changes, and public network access is then disabled. What happens to the reads?",
     "questionId": "az104-AZ104-N04-B01-005",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -744,50 +744,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "Network path and credential are checked separately, and a valid credential cannot reopen a closed path.",
-        "errorCorrection": "Firewall allow rules work while public access is enabled, and disabling it outranks them.",
-        "mechanismOrProperty": "Disabling public access is an effective-state network control independent of the application's credential.",
-        "scenarioApplication": "Give the application a private path, or re-enable selected networks so that the IP rule applies.",
-        "transfer": "A successful sign-in token does not prove reachability, so test the connection path after changing network settings.",
+        "boundaryOrTradeoff": "Disabling is a quick way to close the public path, and the stored rules make reversal simple.",
+        "errorCorrection": "Disabled public access outranks IP rules while it is set, and the rules remain configured.",
+        "mechanismOrProperty": "The public network access setting decides whether the public endpoint firewall rules are evaluated at all.",
+        "scenarioApplication": "Return the account to selected networks and test the partner's connection.",
+        "transfer": "Review stored firewall rules before re-enabling public access, since old entries take effect again.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-network-security"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "The trusted services exception covers certain Azure services and does not reopen access for an outside application."
+          "text": "Disabling public network access leaves the configured rules stored on the account."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Changing public network access does not rotate keys; it changes which network paths are open."
+          "text": "Changing network access does not regenerate or revoke the storage account keys."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "IP network rules are meant for public internet address ranges, not private ones."
+          "text": "IP rules have no approval state, which belongs to private endpoint connections."
         }
       ],
-      "reason": "With public network access disabled, traffic is accepted through private endpoints, and IP rules on the public endpoint have no effect.",
+      "reason": "Disabling public network access stops the public endpoint rules from having effect but does not delete them.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "The public IP rule waits for the trusted services exception to be turned on"
+          "text": "Add the IP rule again, because disabling removed the saved rules"
         },
         {
           "optionId": "B",
-          "text": "Public access was turned off, and IP rules do not apply in that state"
+          "text": "Nothing further, because the saved IP rule applies again"
         },
         {
           "optionId": "C",
-          "text": "The setting change rotated the account keys that the application holds"
+          "text": "Give the partner a new key, because disabling revoked the old one"
         },
         {
           "optionId": "D",
-          "text": "IP rules accept private address ranges, and the application has a public one"
+          "text": "Approve the IP rule again, because it stays pending after the change"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -795,7 +795,7 @@
     },
     "mentalUnitId": "AZ104-N04-B01",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "An application outside Azure read a storage account until the security team changed the account's public network access setting. Adding the application's IP address to the firewall rules did not restore access. Why?",
+    "prompt": "A storage account allows a partner's public IP in its firewall. The team sets public network access to Disabled, which blocks the partner, and later returns it to selected networks. What is needed for the partner to connect again?",
     "questionId": "az104-AZ104-N04-B01-012",
     "sourceRefs": [
       "microsoft-az-104-study-guide",

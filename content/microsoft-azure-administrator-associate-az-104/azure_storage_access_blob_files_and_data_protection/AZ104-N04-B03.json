@@ -477,9 +477,9 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "The service SAS fields name one resource, while the account SAS fields list services and resource types.",
-        "errorCorrection": "The value sr=b scopes the SAS to a single blob, so it does not cover the other blobs in the container. The srt field is the resource-types field of an account SAS and is not part of a service SAS. The ss field selects services in an account SAS, and a service SAS does not use it.",
+        "errorCorrection": "The token covers the container's blobs as they exist at request time, for the operations its permissions name.",
         "mechanismOrProperty": "Resource scope and signed restrictions must be decided before the token is distributed.",
-        "scenarioApplication": "The issuer signs the token with the container as the signed resource, so one URL grants the chosen permissions on all blobs in the container.",
+        "scenarioApplication": "The issuer signs the token with the container as the signed resource, so one URL grants reading of all blobs in that container.",
         "transfer": "A token for one blob would use the blob value of the same field instead.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-sas-overview"
       },
@@ -487,39 +487,39 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "The value sr=b scopes the SAS to a single blob, so it does not cover the other blobs in the container."
+          "text": "Listing blobs needs the list permission, and this token grants read access."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "The srt field is the resource-types field of an account SAS and is not part of a service SAS."
+          "text": "A service SAS does not permit reading a container's access policies through the service."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "The ss field selects services in an account SAS, and a service SAS does not use it."
+          "text": "The token is signed for one container, so other containers in the account stay out of reach."
         }
       ],
-      "reason": "A service SAS names its target with the signed resource field, and the container value covers the container and every blob in it.",
+      "reason": "The signed resource value sr=c scopes a service SAS to the whole container, including blobs that are added after the token is signed.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "sr=b"
+          "text": "Listing the blobs that the container holds at the time of the request"
         },
         {
           "optionId": "B",
-          "text": "sr=c"
+          "text": "Downloading a blob that was uploaded after the token was signed"
         },
         {
           "optionId": "C",
-          "text": "srt=c"
+          "text": "Reading the stored access policies defined on that container"
         },
         {
           "optionId": "D",
-          "text": "ss=b"
+          "text": "Downloading a blob from a second container in the same account"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -527,7 +527,7 @@
     },
     "mentalUnitId": "AZ104-N04-B03",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "Which signed resource value scopes a service SAS to a whole container and every blob in it?",
+    "prompt": "A service SAS URL for a container carries sr=c and sp=r. Which request succeeds with this token?",
     "questionId": "az104-AZ104-N04-B03-008",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -879,7 +879,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "A SAS is not editable by the holder, and that is what lets the service trust it.",
-        "errorCorrection": "Expiry is unrelated to the edit; the original token would have worked until its expiry time. Write can overwrite existing blobs without create; the failure comes from the signature no longer matching the edited field. Write works in an ad hoc SAS; the edit broke the signature.",
+        "errorCorrection": "The signature protects the signed fields, so an edited permission string is rejected whatever permissions it asks for.",
         "mechanismOrProperty": "SAS restrictions are integrity-protected by the signature and cannot be edited in place.",
         "scenarioApplication": "The administrator issues a new SAS with write signed in, since the edited URL can never be accepted.",
         "transfer": "The same applies to expiry, IP range and resource fields in the URL.",
@@ -889,17 +889,17 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "Expiry is unrelated to the edit; the original token would have worked until its expiry time."
+          "text": "An ad hoc SAS can grant write without a policy; the edit is what broke the token."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Write can overwrite existing blobs without create; the failure comes from the signature no longer matching the edited field."
+          "text": "Write is valid without create, and it can overwrite a blob that already exists."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Write works in an ad hoc SAS; the edit broke the signature."
+          "text": "The order rw is the accepted one, and a correct order would not repair an edited token."
         }
       ],
       "reason": "Every signed field is covered by the signature, so changing sp invalidates the token even though the new value looks valid.",
@@ -909,19 +909,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "The SAS expired in the meantime, so the service stopped accepting it."
+          "text": "Write access on a SAS has to come from a stored access policy on it"
         },
         {
           "optionId": "B",
-          "text": "Write permission on a blob SAS needs the create permission to be signed as well."
+          "text": "Write needs the create letter c beside it, which the edit left out"
         },
         {
           "optionId": "C",
-          "text": "Write permission needs a stored access policy before it can be used."
+          "text": "The signature is fine, but the letters in sp are now in a wrong order"
         },
         {
           "optionId": "D",
-          "text": "The permissions field was changed after signing, so the signature does not match."
+          "text": "The signature was computed for the old sp value and no longer matches"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1214,7 +1214,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Bearer possession is the shared risk, while scope and lifetime are what a SAS reduces.",
-        "errorCorrection": "A SAS identifies no user: whoever holds the URL gets the signed rights without signing in. The URL carries a signature made with a key, not the key itself, and its scope stays as signed. A SAS is not tied to a device; a signed IP range is the way to restrict where it works.",
+        "errorCorrection": "A SAS holder gets the signed rights on the signed resource without any identity or device check.",
         "mechanismOrProperty": "A SAS reduces bearer scope but must still be protected because its holder can exercise every signed permission.",
         "scenarioApplication": "The colleague can read blobs in that container until expiry, but cannot write, delete or reach other containers.",
         "transfer": "A leaked SAS limits the damage to its scope, and a leaked key does not.",
@@ -1224,12 +1224,12 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "A SAS identifies no user: whoever holds the URL gets the signed rights without signing in."
+          "text": "A SAS identifies no user, so no sign-in is asked for before the signed rights apply."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "The URL carries a signature made with a key, not the key itself, and its scope stays as signed."
+          "text": "The URL carries a signature made with a key, and its scope stays limited to what was signed."
         },
         {
           "kind": "wrong_option",
@@ -1244,19 +1244,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Open nothing until they sign in as the identity that received the token."
+          "text": "Sign in with their own work account, then read that container until expiry"
         },
         {
           "optionId": "B",
-          "text": "Reach the whole storage account, because the URL embeds the account key."
+          "text": "Read all containers in the account until then, since a key signed the URL"
         },
         {
           "optionId": "C",
-          "text": "Read that container as the SAS allows until it expires, without signing in."
+          "text": "Read that container until the SAS expires, with no sign-in of their own"
         },
         {
           "optionId": "D",
-          "text": "Use it from the original machine, since the token is bound to that device."
+          "text": "Use it to read the container from the machine that first received it"
         }
       ],
       "scoringMethod": "exact_selected_set",

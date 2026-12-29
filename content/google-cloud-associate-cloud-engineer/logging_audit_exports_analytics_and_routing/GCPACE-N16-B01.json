@@ -74,8 +74,8 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is data-access audit evidence versus administrative activity.",
-        "errorCorrection": "Do not expect Admin Activity entries, metrics or retention policies to show who read objects.",
+        "boundaryOrTradeoff": "The boundary is data-access audit evidence versus object history, inventory and change events.",
+        "errorCorrection": "Do not expect versioning, inventory reports or notifications to show who read objects.",
         "mechanismOrProperty": "Data Access audit logs are off by default for most services, including Cloud Storage, and are not written retroactively.",
         "scenarioApplication": "Enable the Data Read log type for Cloud Storage, then confirm that a test read appears.",
         "transfer": "For any service, check whether its Data Access logs exist and are switched on before promising that reads can be investigated; Admin Activity never covers them.",
@@ -85,17 +85,17 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Admin Activity entries record configuration changes, so object reads are missing from them."
+          "text": "Versioning preserves earlier copies of objects and records nothing about who fetched them."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "A metric counts entries that exist and does not cause object reads to be recorded."
+          "text": "Inventory reports list object metadata and do not record which identity fetched an object."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A retention policy protects objects from deletion and records nothing about who read them."
+          "text": "Notifications announce events such as new or deleted objects and send nothing for reads."
         }
       ],
       "reason": "Object reads are recorded in Data Access audit logs, which have to be enabled before the reads happen.",
@@ -105,19 +105,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Turn on Data Access audit logs for Cloud Storage reads in this project"
+          "text": "Turn on Data Access audit logs for Cloud Storage in the project"
         },
         {
           "optionId": "B",
-          "text": "Route the bucket's Admin Activity audit entries to a locked log bucket"
+          "text": "Turn on Object Versioning for the bucket, keeping old generations"
         },
         {
           "optionId": "C",
-          "text": "Create a log-based metric that counts the bucket's audit entries by caller"
+          "text": "Turn on Storage Insights inventory reports for the bucket"
         },
         {
           "optionId": "D",
-          "text": "Set a bucket retention policy so that the audit history of reads is kept"
+          "text": "Turn on Pub/Sub notifications for events on the bucket's objects"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -157,12 +157,12 @@
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "This field names the permission that was checked, not the identity that asked for it."
+          "text": "The key name identifies the credential that was used, not the principal field for the call."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "The user agent is text supplied by the client and does not identify an authenticated identity."
+          "text": "That request field names an account being attached to a resource, not the one calling."
         }
       ],
       "reason": "The principal email in authenticationInfo names the identity under which the API call was made.",
@@ -180,11 +180,11 @@
         },
         {
           "optionId": "C",
-          "text": "protoPayload.authorizationInfo.permission"
+          "text": "protoPayload.authenticationInfo.serviceAccountKeyName"
         },
         {
           "optionId": "D",
-          "text": "protoPayload.requestMetadata.callerSuppliedUserAgent"
+          "text": "protoPayload.request.serviceAccounts.email"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -208,8 +208,8 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is aggregated audit scope versus project-local inspection.",
-        "errorCorrection": "Do not rely on per-project sinks, a filter without child inclusion or a log view to cover a whole folder.",
+        "boundaryOrTradeoff": "The boundary is aggregated audit scope versus project-local routing and viewing.",
+        "errorCorrection": "Do not rely on per-project sinks, a filter without child inclusion or a log scope to cover a whole folder.",
         "mechanismOrProperty": "Organization or folder-level routing can centralize selected log entries from descendant resources.",
         "scenarioApplication": "Define the scope, destination ownership, access, retention, and exclusion policy.",
         "transfer": "The same aggregated-sink design works at organization level; choose the level that contains every project you need, including ones created later.",
@@ -219,7 +219,7 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "A later project stays uncovered until someone runs the configuration again."
+          "text": "A project added later stays uncovered until someone runs the configuration again."
         },
         {
           "kind": "wrong_option",
@@ -229,7 +229,7 @@
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A view limits access to entries already in one bucket and collects nothing from projects."
+          "text": "A log scope chooses what to view together and does not collect or keep new entries."
         }
       ],
       "reason": "Fleet review requires a collection scope broader than one project.",
@@ -239,19 +239,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "An aggregated sink on the folder, set to include all of its child resources"
+          "text": "An aggregated sink on the folder that includes its child resources"
         },
         {
           "optionId": "B",
-          "text": "A sink in each project, added by a Terraform run over the folder's project list"
+          "text": "A sink in each project, created by a Terraform run over the folder"
         },
         {
           "optionId": "C",
-          "text": "A folder sink whose inclusion filter names the child projects' audit logs"
+          "text": "A folder sink whose filter matches log names under its child projects"
         },
         {
           "optionId": "D",
-          "text": "A log view in a central project's bucket that covers the folder's projects"
+          "text": "A log scope for the folder that lists each of its child projects"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -811,7 +811,7 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is the read event plus the permissions of that time versus other logs or current policy.",
+        "boundaryOrTradeoff": "The boundary is the read event plus the permissions of that time versus other logs or credential records.",
         "errorCorrection": "Do not use a successful response alone as proof of the caller's authorization context.",
         "mechanismOrProperty": "Audit logs record the access operation while IAM and service policy determine the allowed path.",
         "scenarioApplication": "Preserve the entry and review whether the principal and scope were expected.",
@@ -827,12 +827,12 @@
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Today's policy may differ from the one that applied when the read happened."
+          "text": "Key history shows which credentials existed and does not show what the account was granted."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Policy Denied entries record refused requests, so they do not show a read that was permitted."
+          "text": "This pair shows configuration calls and credentials, leaving out both the read and its grants."
         }
       ],
       "reason": "Authorization evidence must connect the read event to identity and resource policy.",
@@ -842,19 +842,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "The Data Access entry and the IAM policy as it stood back then"
+          "text": "The Data Access entry and the IAM allow policy history of that time"
         },
         {
           "optionId": "B",
-          "text": "The Admin Activity entry and the IAM policy as it stood then"
+          "text": "The Admin Activity entry and the IAM allow policy history of that time"
         },
         {
           "optionId": "C",
-          "text": "The Data Access entry and the IAM policy as it stands today"
+          "text": "The Data Access entry and the service account key history of that time"
         },
         {
           "optionId": "D",
-          "text": "The Policy Denied entry and the IAM policy as it stood then"
+          "text": "An Admin Activity record and the account key history of that time"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -862,7 +862,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B01",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team needs to prove that a sensitive data read was permitted under a specific service identity. What should it correlate?",
+    "prompt": "A team must later show that one read of sensitive data by a service account was allowed by its grants. Which pair of records should it correlate?",
     "questionId": "gcp-ace-gcpace-n16-b01-013",
     "sourceRefs": [
       "gcp-audit-logs",
@@ -1090,17 +1090,17 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Method and resource name describe what was attempted, not how the attempt ended."
+          "text": "A permission can be granted and the call still fail later for another reason."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Request metadata describes where a call came from, not whether it was allowed."
+          "text": "Response bodies are recorded for some methods, so they do not report each call's outcome."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "The identity says who made the call, not whether the call was accepted."
+          "text": "That flag marks the final entry of a long-running operation, not whether it succeeded."
         }
       ],
       "reason": "Denied attempts can be important evidence even when no resource changed.",
@@ -1110,19 +1110,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "The protoPayload.status code and message of each such entry"
+          "text": "The protoPayload.status code and message of each entry"
         },
         {
           "optionId": "B",
-          "text": "The protoPayload.methodName and resourceName of each entry"
+          "text": "The protoPayload.authorizationInfo granted flag of each entry"
         },
         {
           "optionId": "C",
-          "text": "The protoPayload.requestMetadata attributes of each entry"
+          "text": "The protoPayload.response object recorded in each entry"
         },
         {
           "optionId": "D",
-          "text": "The protoPayload.authenticationInfo identity of each entry"
+          "text": "The operation.last flag recorded in each entry"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1130,7 +1130,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B01",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "During an incident a team wants to tell which control-plane calls succeeded and which were refused. What should it read in the Cloud Audit Logs entries?",
+    "prompt": "During an incident a team wants to tell which control-plane calls went through and which failed, for whatever reason. What should it read in the Cloud Audit Logs entries?",
     "questionId": "gcp-ace-gcpace-n16-b01-017",
     "sourceRefs": [
       "gcp-audit-logs",
@@ -1146,7 +1146,7 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is recorded administrative actions versus data access, possible permissions and Google-initiated events.",
+        "boundaryOrTradeoff": "The boundary is recorded configuration calls versus data access, resource state and Google-initiated events.",
         "errorCorrection": "Do not infer absence of administrative calls from application health alone.",
         "mechanismOrProperty": "Audit logs record who performed which administrative operation on which resource and when.",
         "scenarioApplication": "Document the query scope and any known logging gaps before making the conclusion.",
@@ -1157,12 +1157,12 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Data Access logs record reads and data writes, not administrative changes to resources."
+          "text": "Data Access logs mainly record reads and data writes, not changes to resource configuration."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Policy Analyzer shows what the identity may access, not what it actually did."
+          "text": "Asset history shows how resources looked over time and does not name who changed them."
         },
         {
           "kind": "wrong_option",
@@ -1185,7 +1185,7 @@
         },
         {
           "optionId": "C",
-          "text": "A Policy Analyzer query on its principal, across the projects it can reach"
+          "text": "A Cloud Asset history query of resources in the projects it can reach"
         },
         {
           "optionId": "D",
@@ -1197,7 +1197,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B01",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A service team wants to prove its application did not perform administrative changes during a period. What evidence is strongest?",
+    "prompt": "A service team wants to show that its application did not create, edit or delete cloud resources during a period. What evidence is strongest?",
     "questionId": "gcp-ace-gcpace-n16-b01-018",
     "sourceRefs": [
       "gcp-audit-logs",
@@ -1214,7 +1214,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "The boundary is routing-time selection versus viewing-time filtering.",
-        "errorCorrection": "Do not use an exclusion, a log view or a log scope when the entries must be routed.",
+        "errorCorrection": "Do not use an exclusion, a log view or a sink in the receiving project to route source entries.",
         "mechanismOrProperty": "The sink evaluates each entry against its inclusion or exclusion filter before forwarding it.",
         "scenarioApplication": "Test the filter, grant the sink writer access, and verify delivery in the security destination.",
         "transfer": "A sink filter selects what leaves the source, so apply the filter at the sink and grant its writer identity access to the destination.",
@@ -1229,12 +1229,12 @@
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "A log view restricts reading inside a bucket and does not route entries to it."
+          "text": "A sink handles entries arriving in its own project, so source audit logs never reach it."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A log scope chooses what to view together and does not copy entries to another project."
+          "text": "A log view restricts reading inside a bucket and does not route entries to another project."
         }
       ],
       "reason": "Routing filters can separate selected log classes and destinations.",
@@ -1244,19 +1244,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "A sink to that project with an inclusion filter on cloudaudit log names"
+          "text": "A sink in the source project with an inclusion filter on cloudaudit names"
         },
         {
           "optionId": "B",
-          "text": "A sink to that project with an exclusion filter on cloudaudit log names"
+          "text": "A sink in the source project with an exclusion filter on cloudaudit names"
         },
         {
           "optionId": "C",
-          "text": "A log view in that project with a filter on cloudaudit log names"
+          "text": "In the receiving project, a sink with an inclusion filter on cloudaudit names"
         },
         {
           "optionId": "D",
-          "text": "A log scope in that project with the cloudaudit log names listed"
+          "text": "A log view in the source project with a filter on cloudaudit log names"
         }
       ],
       "scoringMethod": "exact_selected_set",

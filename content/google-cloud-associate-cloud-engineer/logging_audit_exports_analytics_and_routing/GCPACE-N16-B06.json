@@ -74,50 +74,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is structured log aggregation versus single-entry inspection.",
-        "errorCorrection": "Do not match warnings by message text, count distinct severity values, or leave the time filter until after grouping when the count is needed per service.",
-        "mechanismOrProperty": "SQL can filter log rows and group results by a parsed service dimension.",
-        "scenarioApplication": "Validate field names and missing values before using the result for an alert or report.",
-        "transfer": "Any count by a dimension needs that dimension as a field in the group clause; check that the field exists on every entry first.",
-        "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
+        "boundaryOrTradeoff": "The Logging query language differs: severity>=WARNING works as written in Logs Explorer, but the same text comparison in SQL does not rank levels.",
+        "errorCorrection": "In Log Analytics SQL, rank levels by severity_number, because comparing severity names follows alphabetical order.",
+        "mechanismOrProperty": "The severity column is a string with the level name, while severity_number is an integer on the LogSeverity scale from DEFAULT 0 to EMERGENCY 800.",
+        "scenarioApplication": "A threshold of 400 on severity_number selects warnings and everything more severe before the entries are counted per service.",
+        "transfer": "Before reusing a Logs Explorer filter in SQL, check each column's type and where the logging agent placed special keys from your JSON.",
+        "url": "https://docs.cloud.google.com/logging/docs/analyze/examples"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "HAVING filters grouped results, and the entry timestamp is no longer available after grouping by service and severity, so the hour cannot be applied there."
+          "text": "SQL compares these level names as strings, and ERROR, CRITICAL, ALERT and EMERGENCY sort before WARNING, so those entries are dropped."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "After filtering to warnings there is one distinct severity value, so this returns 1 for each service instead of the number of warnings."
+          "text": "Cloud Logging numbers DEBUG as 100, INFO as 200 and NOTICE as 300, so a threshold of 13 counts those lower levels too."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "The severity field records the level; a warning entry may not contain that word, and an entry at another level may contain it."
+          "text": "The logging agent moves the severity key from a stdout JSON line into the LogEntry severity field, so this condition does not find the level in json_payload."
         }
       ],
-      "reason": "Aggregation over structured log fields is an analytics use case.",
+      "reason": "severity_number holds the numeric LogSeverity level, where WARNING is 400 and higher levels have larger values, so this condition keeps WARNING, ERROR, CRITICAL, ALERT and EMERGENCY.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Filter time and severity, then group and count by service"
+          "text": "severity_number >= 400"
         },
         {
           "optionId": "B",
-          "text": "Group by service and severity, then apply the time range in HAVING"
+          "text": "severity >= 'WARNING'"
         },
         {
           "optionId": "C",
-          "text": "Filter time and severity, then count distinct severities by service"
+          "text": "severity_number >= 13"
         },
         {
           "optionId": "D",
-          "text": "Match 'warning' in the message text for the hour, then count by service"
+          "text": "JSON_VALUE(json_payload.severity) IN ('WARNING','ERROR','CRITICAL','ALERT','EMERGENCY')"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -125,7 +125,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B06",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team needs to count warnings by service over an hour. Which Log Analytics query design fits?",
+    "prompt": "Cloud Run services write JSON logs to stdout with a severity key. In Log Analytics SQL, you count entries at WARNING or higher per service. Which condition belongs in the WHERE clause?",
     "questionId": "gcp-ace-gcpace-n16-b06-002",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -743,50 +743,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is reproducible analysis versus presentation artifact.",
-        "errorCorrection": "Do not present a screenshot as a reproducible analytical method.",
-        "mechanismOrProperty": "Log Analytics results depend on stored data, query text, time range, and permissions.",
-        "scenarioApplication": "Save the query definition and evidence links under the incident or report record.",
-        "transfer": "Store the query, its scope, and its assumptions with the finding, since rendered outputs alone cannot be re-run or checked.",
-        "url": "https://docs.cloud.google.com/logging/docs/analyze/save-share-query"
+        "boundaryOrTradeoff": "Fixed bounds suit a repeated look at one period, but the SQL must be edited to study another. They do not ensure that the June entries are still retained.",
+        "errorCorrection": "A period that must travel with a saved query belongs in a timestamp condition in the SQL, not in the time-range selector.",
+        "mechanismOrProperty": "A saved query holds the SQL text or query-builder configuration and has no time-range field. A WHERE condition on timestamp overrides the selector and disables it.",
+        "scenarioApplication": "Writing the 1–7 June bounds as timestamp conditions makes the colleague's runs read that period, whatever range the selector showed before.",
+        "transfer": "When a setting must be reproduced by someone else, check whether it is stored in the saved object or only in the current screen state.",
+        "url": "https://docs.cloud.google.com/logging/docs/analyze/query-and-view"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "A relative range moves with the day of the run, so next month reads different data."
+          "text": "The saved query keeps the query text or builder configuration but has no time-range field, so the chosen custom range does not travel with it."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Run timestamps say when it was executed, not which period of data it read."
+          "text": "Log view filters select by criteria such as source, log ID or resource type, and entry timestamp is not among the supported criteria."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A chart and its selector show results without preserving the query and its time bounds."
+          "text": "Conditions on receive_timestamp leave the time-range selector active on timestamp, so a later run with a recent range misses the June entries."
         }
       ],
-      "reason": "Reproducing an analysis needs the query, its source view, fixed times and the assumptions behind it.",
+      "reason": "A WHERE condition on the timestamp field is part of the saved SQL, and it overrides and disables the time-range selector, so the same period applies on each run.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "The SQL, its view, fixed start and end times, and assumptions"
+          "text": "In the SQL itself, as WHERE conditions on the timestamp field"
         },
         {
           "optionId": "B",
-          "text": "A saved query with a 30-day relative range and written assumptions"
+          "text": "In the time-range selector, as a custom range chosen before saving"
         },
         {
           "optionId": "C",
-          "text": "The statement, its view name, its run timestamps, and assumptions"
+          "text": "In the filter of the log view that the query reads from"
         },
         {
           "optionId": "D",
-          "text": "A dashboard chart over that view, its time selector, and assumptions"
+          "text": "In the SQL itself, as WHERE conditions on the receive_timestamp field"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -794,7 +794,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B06",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "An analyst finishes a SQL investigation in Log Analytics, and a colleague must get the same rows in a later month. What should be handed over?",
+    "prompt": "An analyst saves a Log Analytics query for a colleague. Each time it is run, it must read the entries of 1–7 June. Where should the analyst set that period?",
     "questionId": "gcp-ace-gcpace-n16-b06-012",
     "sourceRefs": [
       "gcp-save-share-query",

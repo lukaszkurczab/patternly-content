@@ -541,49 +541,49 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is topic publish authorization versus subscription consume authorization.",
-        "errorCorrection": "Do not grant the consumer sink-writer or project Owner privileges unnecessarily.",
-        "mechanismOrProperty": "The sink writer publishes to the topic while the downstream identity reads through a subscription.",
-        "scenarioApplication": "Trace both principals and test publication and consumption independently.",
-        "url": "https://docs.cloud.google.com/logging/docs/access-control"
+        "boundaryOrTradeoff": "The sink's writer identity needs permission to publish to the topic, such as roles/pubsub.publisher, which is separate from the app's permission to consume. Granting the role on the subscription keeps the app's access narrow.",
+        "errorCorrection": "Once logs are routed to Pub/Sub, access to them is governed by Pub/Sub IAM rather than Logging IAM.",
+        "mechanismOrProperty": "roles/pubsub.subscriber contains pubsub.subscriptions.consume, which a pull requires; roles/pubsub.viewer can view resource details but does not contain that permission.",
+        "scenarioApplication": "The app's service account is the caller that is denied, so it needs the Subscriber role on the subscription it pulls from.",
+        "url": "https://docs.cloud.google.com/pubsub/docs/access-control"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "The sink writer's publish role only lets the sink put messages on the topic; it does not let the consumer pull them."
+          "text": "Pub/Sub Viewer lets the app view details of the subscription, but it lacks pubsub.subscriptions.consume, so the pull is still denied."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Logs Viewer grants access to logs in Cloud Logging, not to messages in a Pub/Sub subscription."
+          "text": "Private Logs Viewer grants reading of logs held in Cloud Logging, including private entries, but gives no permission to pull messages from a Pub/Sub subscription."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "The consumer reads from Pub/Sub, not from a log bucket."
+          "text": "A pull is authorised by the caller's own permissions, so granting this role to the sink's writer identity gives the app nothing."
         }
       ],
-      "reason": "Publishing and consuming a message are separate Pub/Sub permissions.",
+      "reason": "Pulling messages requires pubsub.subscriptions.consume on the subscription for the calling identity, and Pub/Sub Subscriber granted to the app's service account provides it.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "The consumer's subscriber role on the subscription"
+          "text": "Pub/Sub Subscriber on the subscription, to the app's service account"
         },
         {
           "optionId": "B",
-          "text": "The sink writer's publish role on the topic"
+          "text": "Pub/Sub Viewer on the subscription, to the app's service account"
         },
         {
           "optionId": "C",
-          "text": "The consumer's Logs Viewer role on the project"
+          "text": "Private Logs Viewer on the sink's project, to the app's service account"
         },
         {
           "optionId": "D",
-          "text": "The log bucket's read permission for the consumer"
+          "text": "Pub/Sub Subscriber on the subscription, to the sink's writer identity"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -591,7 +591,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B08",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A sink routes logs to a Pub/Sub topic, but the downstream consumer cannot read them. Which permission path should be checked?",
+    "prompt": "A log sink sends entries to a Pub/Sub topic. Your processing app's service account gets PERMISSION_DENIED when it pulls them. Which grant fixes this?",
     "questionId": "gcp-ace-gcpace-n16-b08-009",
     "sourceRefs": [
       "gcp-logging-access-control",
@@ -740,50 +740,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is source project IAM versus destination resource IAM.",
-        "errorCorrection": "Do not assume source-project membership grants cross-project destination access.",
-        "mechanismOrProperty": "Logging IAM evaluates the resource where the data is stored or exposed.",
-        "scenarioApplication": "Grant the narrow bucket or view role to the reader group if the policy allows it.",
-        "transfer": "A grant on the source project does not reach a bucket in another project; the grant has to sit on a view of that bucket, on the bucket's project, or on an ancestor of that project.",
+        "boundaryOrTradeoff": "A project-level grant covers the views of all log buckets in that project; granting the role on a single view is narrower.",
+        "errorCorrection": "Logs Viewer covers the _Required bucket and the _Default view of _Default, not user-defined log buckets.",
+        "mechanismOrProperty": "Reading entries in a user-defined bucket needs view access (logging.views.access), granted through IAM on a log view or on the project that stores the bucket.",
+        "scenarioApplication": "The bucket is stored in the central project, so Logs View Accessor there lets the engineer read the routed application logs.",
+        "transfer": "When entries in a log bucket are unreadable, check whether the reader's roles include view access on that bucket's views or project.",
         "url": "https://docs.cloud.google.com/logging/docs/access-control"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Entries are arriving and the service agent handles the key, so it does not explain one reader's empty result."
+          "text": "Logs Viewer inherited from a folder still lacks view access to user-defined log buckets, so the engineer gains no new read access."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "The entries already arrive in the bucket, so the writer identity is able to write them."
+          "text": "A new log view defines which entries it shows, but the engineer still needs an IAM role that allows reading through it."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Access to a sink concerns its configuration and does not let a person read the routed entries."
+          "text": "A log scope only defines which resources are searched and grants no access, so the engineer still cannot read the entries."
         }
       ],
-      "reason": "Project-level access may not grant every destination or view permission across ownership boundaries.",
+      "reason": "Logs Viewer does not cover entries in a user-defined log bucket, even on the project that owns it. Logs View Accessor on the central project gives the engineer view access to the log buckets stored there.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Which access the engineer has on that bucket or its log view"
+          "text": "Grant the engineer Logs View Accessor on the central project"
         },
         {
           "optionId": "B",
-          "text": "Whether the Logging service agent can use the encryption key of that bucket"
+          "text": "Grant the engineer Logs Viewer on a folder that contains both projects"
         },
         {
           "optionId": "C",
-          "text": "Whether the sink's writer identity can still write entries to that bucket"
+          "text": "Create a new log view on that bucket for those logs"
         },
         {
           "optionId": "D",
-          "text": "Which access the engineer has on the sink that fills that bucket"
+          "text": "Add that bucket's log view to a log scope in the central project"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -791,7 +791,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B08",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A support engineer has the Logs Viewer role on an application's project. A sink routes the application's logs to a log bucket in a central team's project, where they arrive, but the engineer sees nothing there. What should be checked?",
+    "prompt": "A sink sends an app's logs to a user-defined log bucket in a central project. An engineer with Logs Viewer on both projects cannot read the entries there. What fixes this?",
     "questionId": "gcp-ace-gcpace-n16-b08-012",
     "sourceRefs": [
       "gcp-logging-access-control",

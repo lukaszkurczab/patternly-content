@@ -207,50 +207,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "Event time and ingestion time are different fields.",
-        "errorCorrection": "Do not leave the window open-ended or make it relative to the current time.",
-        "mechanismOrProperty": "Log queries compare the timestamp field with explicit RFC 3339 values.",
-        "scenarioApplication": "Query timestamp between the start and end of the rollout in UTC.",
-        "transfer": "Explicit start and end times keep incident queries stable, while relative ranges move as you work.",
+        "boundaryOrTradeoff": "These date-only bounds follow UTC days; for a day in another time zone, one option is to write explicit times with the matching offset.",
+        "errorCorrection": "A date-only value marks the instant at midnight UTC that starts the day, not the whole day.",
+        "mechanismOrProperty": "In the Logging query language, YYYY-MM-DD in a timestamp comparison is read as YYYY-MM-DDT00:00:00Z, and timestamp is compared as a point in time.",
+        "scenarioApplication": "For the 22 December rollout, use >= \"2026-12-22\" together with < \"2026-12-23\" to include the whole day and stop before the next one begins.",
+        "transfer": "For any run of whole days, start with >= the first date and end with < the date after the last one.",
         "url": "https://docs.cloud.google.com/logging/docs/view/logging-query-language"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Arrival time admits earlier events that came late and drops rollout entries delayed further."
+          "text": "Both dates mean the same midnight instant, 00:00:00Z on the 22nd, so entries stamped later that day are left out."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "The arrival cap drops entries delayed further and admits events generated after the rollout."
+          "text": "Regular expressions apply to string fields, while timestamp is a time value, so this text prefix does not select the day."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "The lower arrival bound lets in earlier events that arrived during the rollout."
+          "text": "The first bound means midnight at the start of the 21st, so almost all entries from the 21st are returned too."
         }
       ],
-      "reason": "Bounding the event timestamp on both sides selects what was generated during the rollout, however late it arrived.",
+      "reason": "A date without a time is read as 00:00:00Z at the start of that day, so from the 22nd inclusive to the 23rd exclusive covers exactly the 22nd in UTC.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "timestamp >= 14:00Z AND timestamp <= 14:20Z"
+          "text": "timestamp>=\"2026-12-22\" AND timestamp<\"2026-12-23\""
         },
         {
           "optionId": "B",
-          "text": "receiveTimestamp >= 14:00Z AND receiveTimestamp <= 14:50Z"
+          "text": "timestamp>=\"2026-12-22\" AND timestamp<=\"2026-12-22\""
         },
         {
           "optionId": "C",
-          "text": "timestamp >= 14:00Z AND receiveTimestamp <= 14:50Z"
+          "text": "timestamp=~\"^2026-12-22\""
         },
         {
           "optionId": "D",
-          "text": "timestamp <= 14:20Z AND receiveTimestamp >= 14:00Z"
+          "text": "timestamp>\"2026-12-21\" AND timestamp<\"2026-12-23\""
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -258,7 +258,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B07",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A deployment ran from 14:00 to 14:20 UTC last Tuesday, when log delivery was lagging. You want the entries the service generated during the rollout. Which filter fits?",
+    "prompt": "A rollout ran all day on 22 December 2026 (UTC). Which Logs Explorer filter returns every entry timestamped that day, and none from other days?",
     "questionId": "gcp-ace-gcpace-n16-b07-004",
     "sourceRefs": [
       "gcp-logging-setup",

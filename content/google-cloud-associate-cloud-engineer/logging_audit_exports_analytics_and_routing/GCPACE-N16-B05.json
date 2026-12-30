@@ -609,49 +609,49 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is export troubleshooting versus duplicate route creation.",
-        "errorCorrection": "Do not create overlapping exports without understanding duplication and cleanup.",
-        "mechanismOrProperty": "Routing, delivery, and destination stages each have independent state and diagnostics.",
-        "scenarioApplication": "Trace a known entry and correct the failing stage before adding a temporary path.",
-        "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
+        "boundaryOrTradeoff": "A new log field differs from a type change, because it can be added to the table schema within the column limit. To have the log table created again, fix the source of the mismatch and rename the current table yourself.",
+        "errorCorrection": "The separate table holds the mismatched entries, while entries that still match keep reaching the original table.",
+        "mechanismOrProperty": "A type change to an existing field is a schema mismatch. Logging creates export_errors_YYYYMMDD for date-sharded tables, or export_errors for partitioned tables, and writes the affected entries there.",
+        "scenarioApplication": "The release turned orderId from a number into text, so those entries no longer fit the existing column. Tracing one of them leads to the error table in the sink's dataset.",
+        "url": "https://docs.cloud.google.com/logging/docs/export/bigquery"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Views and retention govern stored entries, and the export sink does not read from that bucket."
+          "text": "A changed field type is a schema mismatch, so these entries go to an error table instead of being stored with NULL values."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Delivery runs under the sink's writer identity, so the creator's account and sign-ins do not drive it."
+          "text": "A brand-new log field can extend the table schema, but a type change to an existing field sends the entry to an error table."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "The _Default sink is a separate route and its health does not explain the failing export."
+          "text": "Logging does not create a new version of the log table on a type change, and matching entries keep going to the original one."
         }
       ],
-      "reason": "A second sink can duplicate records while the original fault remains, so diagnose the existing route first.",
+      "reason": "An entry that changes the type of an existing field is not written to the destination table. Logging writes it to a separate error table that it creates in the same BigQuery dataset.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Delivery errors, filter and writer grants of that export sink"
+          "text": "In a separate table that Logging created in the same dataset"
         },
         {
           "optionId": "B",
-          "text": "Views, retention and reader grants of the _Default log bucket"
+          "text": "In the same table, as rows with NULL in the orderId column"
         },
         {
           "optionId": "C",
-          "text": "Creator, creation date and creator roles of that export sink"
+          "text": "In an extra text column that Logging added to that same table"
         },
         {
           "optionId": "D",
-          "text": "Errors, filter and bucket grants of the _Default sink"
+          "text": "In a newer copy of the table with a text-type orderId column"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -659,7 +659,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B05",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A downstream team says fresh records from a log export stopped arriving and wants another sink created right away. What do you look at first?",
+    "prompt": "After a release, jsonPayload.orderId holds text like \"A-17\" instead of a number. The orderId column in your sink's BigQuery table shows none of these new IDs. Where did the sink put those entries?",
     "questionId": "gcp-ace-gcpace-n16-b05-010",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -675,49 +675,49 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is source routing condition versus downstream manual triage.",
-        "errorCorrection": "Do not export all logs and rely on a human to filter every incident later.",
-        "mechanismOrProperty": "The sink evaluates the entry and forwards only matching severity values.",
-        "scenarioApplication": "Test boundary severities and confirm the external consumer can handle the exported schema.",
-        "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
+        "boundaryOrTradeoff": "An app can set the level itself by writing structured logs with a severity field, which avoids relying on the stream default.",
+        "errorCorrection": "A severity filter selects on the level recorded on the entry, not on how serious the message really is.",
+        "mechanismOrProperty": "For GKE application output without a structured severity, stdout is logged as INFO and stderr as ERROR.",
+        "scenarioApplication": "The routine messages are written to stderr, so they are recorded as ERROR, pass severity>=ERROR and reach the ticketing tool.",
+        "url": "https://docs.cloud.google.com/kubernetes-engine/docs/concepts/about-logs"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "A metric alerts on counts; it does not export the entries."
+          "text": "DEFAULT has the numeric value 0, far below ERROR at 500, so such entries do not match a severity>=ERROR filter."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Text matching is unreliable compared with the severity field."
+          "text": "Severity is compared by its numeric value, where INFO is 200 and ERROR is 500, so INFO entries do not match."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A log view limits what readers see in Logging; it does not export entries to an integration."
+          "text": "Words in a plain-text message do not set the severity of GKE application logs; by default the output stream determines it."
         }
       ],
-      "reason": "Severity is a structured log field that can drive routing.",
+      "reason": "On GKE, a plain-text line without a structured severity takes its level from the output stream, so lines written to stderr are logged as ERROR and match the sink filter.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "A sink inclusion filter on the severity field"
+          "text": "The app writes them to stderr, and GKE logs such plain-text lines as ERROR."
         },
         {
           "optionId": "B",
-          "text": "A log-based metric with an ERROR threshold"
+          "text": "The lines carry no level, so they get DEFAULT, which passes a >=ERROR filter."
         },
         {
           "optionId": "C",
-          "text": "A sink exclusion on the entry's text payload for errors"
+          "text": "The filter compares level names as text, so INFO entries rank above ERROR."
         },
         {
           "optionId": "D",
-          "text": "A log view filtered on the severity field"
+          "text": "Logging spots words such as \"failed\" in the text and records the entry as ERROR."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -725,7 +725,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B05",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team wants to export only logs with a severity at or above ERROR to a ticketing integration. Which selection mechanism is appropriate?",
+    "prompt": "A sink with severity>=ERROR feeds a ticketing tool. Routine plain-text messages from an app on GKE keep turning into tickets. What explains this?",
     "questionId": "gcp-ace-gcpace-n16-b05-011",
     "sourceRefs": [
       "gcp-logging-routing",

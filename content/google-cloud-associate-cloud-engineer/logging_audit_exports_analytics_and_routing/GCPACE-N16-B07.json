@@ -807,49 +807,49 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is resource-context filtering versus text search.",
-        "errorCorrection": "Do not search a fleet by container message when the resource labels are available.",
-        "mechanismOrProperty": "Logging attaches monitored-resource and workload context to entries.",
-        "scenarioApplication": "Use stable namespace, cluster, workload, and container dimensions and test after rollout.",
-        "url": "https://docs.cloud.google.com/logging/docs/view/logging-query-language"
+        "boundaryOrTradeoff": "The filter selects by label, so other workloads using `app=checkout` would also match; add cluster and namespace conditions to narrow it. Results are also limited to entries still retained.",
+        "errorCorrection": "Kubernetes Pod labels are log entry labels, not monitored-resource labels.",
+        "mechanismOrProperty": "GKE container logs use the k8s_container resource, whose labels are project_id, location, cluster_name, namespace_name, pod_name and container_name. Pod labels are carried separately in the entry's `labels` map under `k8s-pod/`.",
+        "scenarioApplication": "Current and earlier `checkout` Pods carried `app=checkout`, so filtering on that entry label collects their stdout without listing individual Pod names.",
+        "url": "https://developers.google.com/resources/api-libraries/documentation/logging/v2/java/latest/com/google/api/services/logging/v2/model/LogEntry.html"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Replaced Pods had different names, so their entries would be left out."
+          "text": "The k8s_container resource has a fixed set of labels without `app`, so this condition does not match the Pod label."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Node resource entries come from the node, not from the workload's containers."
+          "text": "The k8s_pod resource type holds Pod events, so this filter does not return what the application wrote to stdout."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Cluster resource entries are control plane events, not the output of the containers."
+          "text": "This condition looks for cluster-level audit records about the Deployment object, while stdout lines are logged under k8s_container."
         }
       ],
-      "reason": "Workload labels stay the same across Pod replacements, unlike Pod or node names.",
+      "reason": "Application output is logged under k8s_container, and Pod labels appear in the entry's own `labels` map with the `k8s-pod/` prefix, so this matches current and earlier Pods that carried `app=checkout`.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "The container resource type and the workload's Pod labels"
+          "text": "resource.type=\"k8s_container\" AND labels.\"k8s-pod/app\"=\"checkout\""
         },
         {
           "optionId": "B",
-          "text": "The container resource type and the Pod names running today"
+          "text": "resource.type=\"k8s_container\" AND resource.labels.app=\"checkout\""
         },
         {
           "optionId": "C",
-          "text": "The node resource type and the names of the nodes it used"
+          "text": "resource.type=\"k8s_pod\" AND resource.labels.pod_name:\"checkout-\""
         },
         {
           "optionId": "D",
-          "text": "The cluster resource type and the name of the Deployment"
+          "text": "resource.type=\"k8s_cluster\" AND protoPayload.resourceName:\"deployments/checkout\""
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -857,7 +857,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B07",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "You need the container logs of one Kubernetes Deployment, including Pods that were replaced last week. What should the query match on?",
+    "prompt": "GKE Deployment `checkout` labels its Pods `app=checkout`. You need what they wrote to stdout, from both current and earlier Pods. Which Logs Explorer filter returns it?",
     "questionId": "gcp-ace-gcpace-n16-b07-013",
     "sourceRefs": [
       "gcp-logging-setup",

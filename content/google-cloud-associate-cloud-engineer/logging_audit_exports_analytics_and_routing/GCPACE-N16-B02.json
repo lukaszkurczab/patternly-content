@@ -543,50 +543,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is firewall target matching versus hostname-based assumption.",
-        "errorCorrection": "Do not broaden the rule before checking whether the intended target identity was present.",
-        "mechanismOrProperty": "Firewall logs and rule configuration together explain why a connection matched or did not match.",
-        "scenarioApplication": "Compare service accounts or tags, protocol, port, direction, and priority.",
-        "transfer": "The same fields explain a mismatch for any rule: compare the identity or tag the rule targets with what the connection actually carried.",
-        "url": "https://docs.cloud.google.com/firewall/docs/firewalls"
+        "boundaryOrTradeoff": "The record's rule_details describes the rule that was applied, here the deny rule, so it does not show the allow rule the team expected.",
+        "errorCorrection": "A firewall log record identifies an endpoint VM but does not list its network tags.",
+        "mechanismOrProperty": "The instance and remote_instance fields hold project, VM name, region and zone. The source_tag and target_tag lists under rule_details are settings of the rule applied to the connection.",
+        "scenarioApplication": "The record names the denied caller, so open that VM in Compute Engine and compare its network tags with the source tag of the allow rule you expected to match.",
+        "transfer": "To check whether a VM matches any tag-based rule, use the log to find which VM was involved, then read the tags on that VM.",
+        "url": "https://docs.cloud.google.com/vpc/docs/add-remove-network-tags"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Priority, action and direction describe the verdict and order, not which VMs the rule selects."
+          "text": "This list holds the source tags set on the rule applied to the connection, here the deny rule, not tags read from the calling VM."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Addresses and ports do not state which tag or service account the rule selects."
+          "text": "This section identifies the VM by project, name, region and zone, and it has no field for network tags."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "The remote instance fields identify one VM, not the selection criteria of the rule."
+          "text": "Flow log instance details give the project, region, name, zone and managed instance group of a VM, but no network tags."
         }
       ],
-      "reason": "Firewall targeting depends on the connection and rule target context.",
+      "reason": "Network tags are a property of the VM, so you read them on the instance itself. The log record identifies the VM but does not contain its tags.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "rule_details entries for source or target tags and service accounts"
+          "text": "In the Compute Engine instance details page of that VM"
         },
         {
           "optionId": "B",
-          "text": "rule_details entries for the rule priority, action and direction"
+          "text": "In the source_tag list under rule_details of that record"
         },
         {
           "optionId": "C",
-          "text": "connection entries for the addresses, ports and protocol"
+          "text": "In the remote_instance section of that record"
         },
         {
           "optionId": "D",
-          "text": "remote_instance entries for the VM name, zone and project"
+          "text": "In the src_instance section of that VM's VPC Flow Logs records"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -594,7 +594,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B02",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A firewall log shows a denied connection the team expected to pass. It wants to know whether an endpoint was the kind of VM the rule selects. Which fields should it read?",
+    "prompt": "A firewall rule allows sources by network tag, but one VM's connection was denied. The firewall log record names that VM. Where can you see which tags it has?",
     "questionId": "gcp-ace-gcpace-n16-b02-009",
     "sourceRefs": [
       "gcp-vpc-firewalls",
@@ -1213,50 +1213,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is retained evidence versus transient investigation view.",
-        "errorCorrection": "Do not assume a default log view preserves every event indefinitely.",
-        "mechanismOrProperty": "Routing and bucket retention determine how long network telemetry remains available.",
-        "scenarioApplication": "Set access, location, retention, and deletion controls appropriate to the review requirement.",
-        "transfer": "Evidence kept for a later review needs a destination with explicit retention and access, set before the incident rather than after it.",
-        "url": "https://docs.cloud.google.com/firewall/docs/firewalls"
+        "boundaryOrTradeoff": "The internet host is outside the VPC network, so the evidence comes from the VM's side. See https://docs.cloud.google.com/vpc/docs/about-flow-logs-records",
+        "errorCorrection": "A packet blocked by an ingress rule can still appear in flow logs, as a record of dropped traffic.",
+        "mechanismOrProperty": "Flow log records for dropped traffic carry a disposition of DROPPED and a drop reason, such as FIREWALL_DENY for a firewall denial.",
+        "scenarioApplication": "The VM is the destination of the blocked connections, so it reports the ingress drops in the logs of its subnet.",
+        "transfer": "When reviewing blocked traffic in flow logs, check the disposition and drop reason instead of inferring a block from missing replies.",
+        "url": "https://docs.cloud.google.com/vpc/docs/flow-logs"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "The _Required bucket's retention is fixed and cannot be configured for this evidence."
+          "text": "A host out on the internet is outside the VPC network, so it reports no flow log records for the team to read."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "A log view controls who can read entries. It does not extend how long the bucket keeps them."
+          "text": "Inbound traffic without a matching reply can have other causes, so this pattern does not show that a firewall rule blocked it."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Sampling changes how many flows are logged, not how long the entries are retained or who controls them."
+          "text": "The deny rule drops the packets before they reach the VM, so the VM does not answer them with TCP resets."
         }
       ],
-      "reason": "Operational views do not guarantee long-term evidence retention.",
+      "reason": "VPC Flow Logs generates records for dropped traffic. The destination VM reports inbound drops, with disposition DROPPED and drop reason FIREWALL_DENY for packets an ingress deny rule blocked.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "A controlled log bucket with explicit retention"
+          "text": "Records from the VM marked dropped, with a firewall denial as cause"
         },
         {
           "optionId": "B",
-          "text": "Longer retention on the _Required bucket"
+          "text": "The internet host's own records marked dropped, citing an egress rule"
         },
         {
           "optionId": "C",
-          "text": "A restricted log view on the _Default log bucket"
+          "text": "Inbound records on the VM that have no matching outbound records"
         },
         {
           "optionId": "D",
-          "text": "A higher flow log sampling rate on the subnets"
+          "text": "Outbound records on the VM showing TCP resets returned to the host"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1264,7 +1264,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B02",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A network team wants to preserve flow and firewall evidence for a post-incident review. Which design should it add?",
+    "prompt": "An ingress rule stops an internet host from connecting to a VM. VPC Flow Logs is on for the VM's subnet. What in these logs shows the blocked attempts?",
     "questionId": "gcp-ace-gcpace-n16-b02-019",
     "sourceRefs": [
       "gcp-vpc-firewalls",

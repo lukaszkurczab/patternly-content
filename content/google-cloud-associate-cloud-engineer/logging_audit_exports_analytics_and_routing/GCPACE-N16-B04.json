@@ -1012,50 +1012,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is multi-destination routing versus single-copy assumption.",
-        "errorCorrection": "Do not assume two physical exports are one logical record stream.",
-        "mechanismOrProperty": "Each sink evaluates and forwards matching entries to its destination.",
-        "scenarioApplication": "Document copy ownership and use an event or insert identifier if downstream processing must deduplicate.",
-        "transfer": "Every extra route is another copy with its own lifecycle; plan for deduplication downstream if both copies reach the same consumer.",
-        "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
+        "boundaryOrTradeoff": "Filtering in SQL leaves the stored rows in place, so each query or view that counts these logs needs to apply it.",
+        "errorCorrection": "A single entry in Logs Explorer does not show that a sink destination holds a single row.",
+        "mechanismOrProperty": "Logging removes entries that share a project, timestamp and insertId within a query result. Sink exports carry no such guarantee, and BigQuery does not remove duplicate log entries itself.",
+        "scenarioApplication": "The retried write can appear once in Logs Explorer but as two rows in BigQuery, so the analysts' query should select distinct entries by insertId and timestamp.",
+        "transfer": "When logs leave Logging through a sink, check how the consumer handles repeated entries instead of relying on what Logs Explorer displays.",
+        "url": "https://docs.cloud.google.com/logging/docs/export/troubleshoot"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "A sink has one destination, so two sinks are needed."
+          "text": "Log exports carry no de-duplication guarantee, so the sink can deliver both copies even though Logs Explorer shows one."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Logging does not deduplicate entries between separate sinks, so each destination gets a copy."
+          "text": "BigQuery does not remove duplicate log entries itself, so rows sharing an insertId stay in the table until a query filters them."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Region alone does not settle retention, cost, and access."
+          "text": "Logging does not reject the retried write on arrival; matching entries are removed from query results, which does not clean up exports."
         }
       ],
-      "reason": "Multiple routes can create multiple copies with independent lifecycle and cost.",
+      "reason": "Logging removes matching entries only within a query result, while exports and BigQuery do not remove them, so the analysts' SQL has to keep one row per insertId and timestamp.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Whether retention, cost, and access fit each sink's copy"
+          "text": "Their own SQL, which keeps one row per insertId and timestamp"
         },
         {
           "optionId": "B",
-          "text": "Whether one sink can name two destinations at once"
+          "text": "The sink, which drops the repeat before writing the table"
         },
         {
           "optionId": "C",
-          "text": "Whether Logging removes duplicates across the sinks"
+          "text": "BigQuery, which merges rows that share an insertId"
         },
         {
           "optionId": "D",
-          "text": "Whether the destinations are in the same region"
+          "text": "The Logging API, which turns away the second write when it arrives"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1063,7 +1063,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B04",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team wants to route logs to two destinations for security and analytics. What should it verify about duplicate delivery?",
+    "prompt": "A retried write sent Logging the identical entry twice. Logs Explorer shows it once, and a sink also feeds BigQuery. What keeps analysts from counting it twice there?",
     "questionId": "gcp-ace-gcpace-n16-b04-016",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -1146,50 +1146,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is source content governance versus routing selection.",
-        "errorCorrection": "Do not rely on writer roles, field-level access or an assumed masking feature to keep secrets out of the destination.",
-        "mechanismOrProperty": "The sink forwards the log entry it receives according to the filter.",
-        "scenarioApplication": "Fix source logging and route only required fields or entries, then review existing exports.",
-        "transfer": "Sensitive content has to be removed before it is written, because every later control only decides who sees or how long it stays.",
+        "boundaryOrTradeoff": "Within one sink, an exclusion match overrides an inclusion match. That effect does not carry over to another sink.",
+        "errorCorrection": "A sink's exclusion filter limits what that sink routes, not what other sinks in the project route.",
+        "mechanismOrProperty": "When a resource receives a log entry, each of its sinks evaluates the entry against that sink's own inclusion and exclusion filters.",
+        "scenarioApplication": "The exclusion on _Default stops _Default from routing the debug entries, but the security sink still matches them and routes them, secrets included.",
+        "transfer": "When entries must be kept from a destination, check the filters of the sink that sends them there.",
         "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Log sinks have no redaction setting; matching entries are routed as written."
+          "text": "An exclusion filter belongs to a single sink, so adding it to _Default does not discard the entries before the security sink evaluates them."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Field access rules limit who reads a field, and the sink still routes it."
+          "text": "An entry that matches both the inclusion filter and an exclusion filter is not routed by that sink, so _Default stops routing these entries."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A scan reports sensitive data after arrival and does not stop the sink routing it."
+          "text": "The _Default sink can be modified and given exclusion filters, while the _Required sink is the one that cannot be changed."
         }
       ],
-      "reason": "Routing cannot undo sensitive content that is already in a matching entry.",
+      "reason": "Each log sink evaluates every entry independently with its own inclusion and exclusion filters, so an exclusion on _Default stops only _Default from routing these entries, and the security sink keeps receiving them.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Keep them out at the source or with a sink filter, then test"
+          "text": "The security sink routes them, as the _Default exclusion has no effect there"
         },
         {
           "optionId": "B",
-          "text": "Mask them with a redaction rule set on the sink, then test"
+          "text": "The security sink loses them too, as excluded entries are discarded at intake"
         },
         {
           "optionId": "C",
-          "text": "Hide them with field access rules on the sink's bucket, then test"
+          "text": "Both sinks route them, as an inclusion match outranks an exclusion"
         },
         {
           "optionId": "D",
-          "text": "Remove them with a sensitive data scan of the sink's bucket, then test"
+          "text": "The edit fails, as the built-in _Default sink has locked filters"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1197,7 +1197,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B04",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team wants to keep a security sink from routing application secrets contained in debug logs. What should it do?",
+    "prompt": "Debug entries with app secrets match both a project's _Default sink and a security sink. The team adds an exclusion for them to _Default. What happens to new matching entries?",
     "questionId": "gcp-ace-gcpace-n16-b04-018",
     "sourceRefs": [
       "gcp-logging-routing",

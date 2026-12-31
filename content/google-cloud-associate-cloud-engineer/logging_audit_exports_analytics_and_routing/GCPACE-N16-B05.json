@@ -7,50 +7,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is external analytical export versus in-product log query.",
-        "errorCorrection": "Do not treat an in-console query as a durable BigQuery export.",
-        "mechanismOrProperty": "The sink forwards matching log entries to BigQuery using its writer identity and destination permissions.",
-        "scenarioApplication": "Define the filter, dataset location, schema expectations, access, and delivery monitoring.",
-        "transfer": "When the goal is SQL over selected logs in BigQuery, route them to a dataset; a stream, a file archive, or a metric answers a different question.",
+        "boundaryOrTradeoff": "Table layout follows log names and timestamps, not the sink or the resource type. A query spanning several logs has to combine their tables.",
+        "errorCorrection": "One sink does not mean one table: tables follow log names.",
+        "mechanismOrProperty": "The sink destination is a BigQuery dataset. Logging creates the tables in it and names them from each entry's log name, date-sharded by default.",
+        "scenarioApplication": "The sink keeps stdout, orders and payments logs, so the analyst runs her SQL against the tables named for the payments log.",
+        "transfer": "When looking for routed logs in BigQuery, start from the log name of the entries you need, then find the matching tables in the sink's dataset.",
         "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Metrics aggregate counts and do not keep the log rows needed for SQL analysis."
+          "text": "Logging organizes the BigQuery tables by log name, so the sink does not produce one shared table set named after itself."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "A log view controls reading in Logging and cannot be registered as a BigQuery dataset."
+          "text": "Table names come from the log names of the entries, so the app's resource type does not give her tables to query."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "BigQuery does not import new Storage files without a load job or an external table."
+          "text": "A BigQuery sink takes a dataset as its destination, and Logging creates the tables inside it, so a prepared table is not the target."
         }
       ],
-      "reason": "A filtered sink to a BigQuery dataset puts only the selected log classes there for SQL analysis.",
+      "reason": "A BigQuery sink writes into a dataset, where Logging creates tables for each log name. The payments entries therefore sit in their own tables, apart from the stdout and orders entries.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "A sink with an inclusion filter that writes entries into a BigQuery dataset"
+          "text": "Tables Logging made and named for the `payments` log"
         },
         {
           "optionId": "B",
-          "text": "A log-based metric whose data points are written into a BigQuery dataset"
+          "text": "Tables named after the sink, filtered by `logName`"
         },
         {
           "optionId": "C",
-          "text": "A log view limited to those classes and registered as a BigQuery dataset"
+          "text": "Resource-type tables of the app, filtered by `logName`"
         },
         {
           "optionId": "D",
-          "text": "A Cloud Storage sink whose new files a BigQuery dataset imports by itself"
+          "text": "A `payments` table the team set as the sink target"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -58,7 +58,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B05",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team wants to analyze application logs with SQL in BigQuery while keeping only selected log classes. Which export path fits?",
+    "prompt": "A sink to BigQuery keeps an app's `stdout`, `orders` and `payments` logs. An analyst wants to run SQL on the payments entries only. Which tables does she query?",
     "questionId": "gcp-ace-gcpace-n16-b05-001",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -208,50 +208,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is export write authorization versus analytical read access.",
-        "errorCorrection": "Do not grant analysts control over routing just because they need to query exported logs.",
-        "mechanismOrProperty": "The sink service identity and BigQuery users have separate authorization paths.",
-        "scenarioApplication": "Grant the sink writer the narrow dataset permission and analysts the required read or query roles.",
-        "transfer": "Keep the writing identity and the reading identities apart for any destination: the sink needs write access, the analysts only read.",
-        "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
+        "boundaryOrTradeoff": "Partitioned tables can be selected for a sink instead of the default date-sharded tables. Tables also inherit access granted on their dataset.",
+        "errorCorrection": "A read grant on one existing table does not extend to tables the sink creates later.",
+        "mechanismOrProperty": "By default, a log sink to BigQuery writes each log into a separate table per UTC date of the entry timestamp, such as syslog_20170523.",
+        "scenarioApplication": "The existing stdout table holds today's entries, so the analysts can read those; tomorrow's entries arrive in another table without that table-level grant.",
+        "transfer": "When analysts need ongoing access to exported logs, check how the destination organizes new data and grant access at a level that covers it, such as the dataset.",
+        "url": "https://docs.cloud.google.com/logging/docs/export/bigquery"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Logs Viewer and Owner both apply to the source project, which the team wants to leave unchanged."
+          "text": "By default the sink creates date-sharded tables, so tomorrow's entries land in a new table; one partitioned table is an option you must select."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Analysts still need access granted on the dataset, so it cannot be split from the dataset's IAM policy."
+          "text": "BigQuery supports IAM roles on a single table, so the read grant works for the existing table and today's entries are readable."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "The sink's writer identity must be granted write access on the destination dataset, so the two cannot be separated."
+          "text": "A grant on one table does not pass to sibling tables, so a later stdout table does not receive the access given on the first."
         }
       ],
-      "reason": "The sink writes while analysts read the destination under different principals.",
+      "reason": "With default settings, a BigQuery sink creates date-sharded tables named by each entry's UTC date, so tomorrow's stdout entries go into a new table that the grant on today's table does not cover.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Export writer access from dataset reader access"
+          "text": "Today's, because the sink puts tomorrow's entries into another table"
         },
         {
           "optionId": "B",
-          "text": "The source project's Logs Viewer role from Owner"
+          "text": "Both days', because the sink keeps adding entries to that table"
         },
         {
           "optionId": "C",
-          "text": "Analyst query access from the dataset's IAM policy"
+          "text": "No entries, because tables made by a sink need access on the whole dataset"
         },
         {
           "optionId": "D",
-          "text": "The sink's writer identity from the destination dataset's IAM"
+          "text": "Both days', as later stdout tables take on that table's read access"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -259,7 +259,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B05",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team exports logs to BigQuery and wants analysts to query them without changing source-project IAM. What should it separate?",
+    "prompt": "A new log sink with default settings sends app logs to BigQuery. The dataset holds one stdout table. Analysts who can run queries get read access to just that table. Tomorrow, which stdout entries from the two days can they read?",
     "questionId": "gcp-ace-gcpace-n16-b05-004",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -942,49 +942,49 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is context-preserving export versus message-only copy.",
-        "errorCorrection": "Do not export a reduced text-only record if the source context is required for proof.",
-        "mechanismOrProperty": "Log entries contain fields that allow filtering and correlation after export.",
-        "scenarioApplication": "Define the external schema to preserve the fields used by incident and compliance workflows.",
-        "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
+        "boundaryOrTradeoff": "Messages also carry attributes such as the entry timestamp, but these do not replace decoding the data. A trace value is present only if the original entry had one.",
+        "errorCorrection": "A sink filter selects entries, not the fields inside them.",
+        "mechanismOrProperty": "A Pub/Sub sink puts each routed LogEntry, base64-encoded, in the data field of the message. LogEntry includes resource, the monitored resource that produced the entry, and trace.",
+        "scenarioApplication": "The forwarding code decodes the message data and passes resource and trace on to the incident tool, so each entry stays tied to its component and request.",
+        "url": "https://docs.cloud.google.com/logging/docs/export/pubsub"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Message text alone, plus export time and the writer identity, does not preserve the original event time or the source resource context."
+          "text": "The documented attribute is the entry timestamp, with resource type and ID in the official example, but no trace is copied there."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "The log name and message text omit the monitored resource, labels, and trace context that tie an entry back to the component and request that produced it."
+          "text": "The message data already holds the LogEntry with its resource and trace, not just the payload, so an API lookup is unneeded work."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Without a timestamp and the monitored resource, severity and labels cannot place an entry in time or at its source."
+          "text": "A sink filter decides which entries are routed, not which fields are sent, so naming these fields in it does not add them."
         }
       ],
-      "reason": "Investigation requires structured context and attribution.",
+      "reason": "A Pub/Sub sink publishes each routed entry as a LogEntry object, base64-encoded in the message data, so the consumer decodes it and reads resource and trace there.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Timestamp, resource, severity, labels, and trace context"
+          "text": "In the message data, after decoding it into the log entry that holds both"
         },
         {
           "optionId": "B",
-          "text": "Message text, export time, and the sink's writer identity"
+          "text": "In each message's attributes, where the sink copies both from the log entry"
         },
         {
           "optionId": "C",
-          "text": "Timestamp, severity, message text, and the log name"
+          "text": "In the Logging API, by looking up the insert ID found in the message data"
         },
         {
           "optionId": "D",
-          "text": "Severity, labels, and HTTP request fields when present"
+          "text": "In the message data, after extending the sink filter to name both fields"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -992,7 +992,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B05",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team sends logs to an external system for incident investigations, and each exported entry must still show which component and request produced it. Which data should it retain?",
+    "prompt": "A sink sends request logs to a Pub/Sub topic. Your code forwards them to an external incident tool, which needs each entry's resource and trace. Where does your code read them?",
     "questionId": "gcp-ace-gcpace-n16-b05-015",
     "sourceRefs": [
       "gcp-logging-routing",

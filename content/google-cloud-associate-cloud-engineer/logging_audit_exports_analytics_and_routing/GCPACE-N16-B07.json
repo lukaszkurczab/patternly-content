@@ -608,49 +608,49 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is explicit correlation metadata versus time-only approximation.",
-        "errorCorrection": "Do not reconstruct request identity from timestamps alone when a correlation field exists.",
-        "mechanismOrProperty": "Log entries can carry structured trace or request metadata that can be filtered.",
-        "scenarioApplication": "Propagate stable correlation IDs and use them consistently in the query and runbook.",
-        "url": "https://docs.cloud.google.com/logging/docs/view/logging-query-language"
+        "boundaryOrTradeoff": "This works for entries that carry the trace value. A span ID narrows the view to one operation within the trace, which helps when inspecting a single step.",
+        "errorCorrection": "The special trace key in stdout JSON does not remain under that name in jsonPayload.",
+        "mechanismOrProperty": "For structured logs written by Cloud Run services, Logging recognizes logging.googleapis.com/trace and moves its value into the LogEntry trace field. Other ordinary JSON fields stay in jsonPayload.",
+        "scenarioApplication": "Each service sets the key to the same request's trace ID, so filtering on trace collects that request's entries from all the services involved.",
+        "url": "https://docs.cloud.google.com/logging/docs/structured-logging"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Many entries share a timestamp; it does not identify the request."
+          "text": "Logging moves this special key out of jsonPayload into its own LogEntry field, so a filter on this path finds no matching entries."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "The same service serves many requests, so its resource labels do not identify one request."
+          "text": "A span ID identifies a single operation within a trace, so matching it would not collect the whole request across the services."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "The insertId identifies one entry, not the request context."
+          "text": "This identifier belongs to the separate operation object, which setting the trace key does not fill, so these entries would not match."
         }
       ],
-      "reason": "Correlation identifiers narrow an investigation across logs and services.",
+      "reason": "Logging reads the special key logging.googleapis.com/trace from the JSON line and stores its value in the LogEntry's trace field, which the request's entries share across services.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "The correlation metadata stored on each entry"
+          "text": "The `trace` field, compared with the request's trace ID"
         },
         {
           "optionId": "B",
-          "text": "The entry's timestamp within a narrow time window"
+          "text": "The `jsonPayload.\"logging.googleapis.com/trace\"` field"
         },
         {
           "optionId": "C",
-          "text": "The resource labels of the service that served the request"
+          "text": "The `spanId` field, compared with the span ID of the request"
         },
         {
           "optionId": "D",
-          "text": "The insertId shown in the results list"
+          "text": "The `operation.id` field, compared with that trace ID"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -658,7 +658,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B07",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "An operator must find every log entry produced by one user request that passed through several services. What should the query filter on?",
+    "prompt": "One request crosses several Cloud Run services. Each writes JSON to stdout with logging.googleapis.com/trace set to that request's trace ID. Which field should the filter match to get its entries?",
     "questionId": "gcp-ace-gcpace-n16-b07-010",
     "sourceRefs": [
       "gcp-logging-setup",

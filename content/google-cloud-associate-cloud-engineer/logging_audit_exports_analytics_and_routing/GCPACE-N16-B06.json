@@ -275,50 +275,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is analytical log query versus individual message inspection.",
-        "errorCorrection": "Do not manually inspect thousands of entries when the required decision is an aggregate.",
-        "mechanismOrProperty": "SQL can select fields, group by resource, and calculate counts over a time window.",
-        "scenarioApplication": "Use a bounded query and preserve the result or query definition as investigation evidence.",
-        "transfer": "Once a question asks for totals or groupings across entries, move from searching individual entries to an aggregating query.",
-        "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
+        "boundaryOrTradeoff": "instance_id sits under resource.labels for the gce_instance resource. The entry's own labels field is a separate map, and protoPayload is used for data such as audit logs.",
+        "errorCorrection": "A field path that works in a Logs Explorer filter may still need value extraction before SQL can group by it.",
+        "mechanismOrProperty": "In Log Analytics, resource.labels is JSON data. JSON_VALUE extracts a scalar subfield such as instance_id as a STRING.",
+        "scenarioApplication": "The errors come from several VMs, so selecting and grouping by the extracted instance_id gives one count for each VM.",
+        "transfer": "When grouping log entries by another subfield held in JSON, first extract it as a scalar value and then group by that expression. See https://docs.cloud.google.com/logging/docs/analyze/examples",
+        "url": "https://docs.cloud.google.com/logging/docs/analyze/examples"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "A search returns entries but does not summarize counts by resource."
+          "text": "This path works in a Logs Explorer filter, but in SQL it yields JSON data, which GROUP BY does not accept, so the query fails."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "A new metric counts only entries written after it is created."
+          "text": "The entry's top-level labels field holds additional information, while the VM's instance_id is a label of the monitored resource."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Error Reporting groups app exceptions, not arbitrary patterns across resources."
+          "text": "This field belongs to audit log payloads, so the app's text or JSON error entries have no value there to identify the VM."
         }
       ],
-      "reason": "The question needs grouping and aggregation across entries.",
+      "reason": "The VM's instance_id is a monitored resource label stored as JSON data in Log Analytics, and JSON_VALUE returns it as a STRING that can be grouped.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "A Log Analytics query grouped by resource"
+          "text": "JSON_VALUE(resource.labels.instance_id)"
         },
         {
           "optionId": "B",
-          "text": "A Logs Explorer search for the error text"
+          "text": "resource.labels.instance_id"
         },
         {
           "optionId": "C",
-          "text": "A log-based metric charted per resource"
+          "text": "JSON_VALUE(labels.instance_id)"
         },
         {
           "optionId": "D",
-          "text": "An Error Reporting group for the pattern"
+          "text": "LOWER(proto_payload.audit_log.resource_name)"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -326,7 +326,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B06",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A security analyst wants to find all resources that generated a particular error pattern and summarize counts per resource. Which tool fits?",
+    "prompt": "An app on several Compute Engine VMs logs an error. In Log Analytics you count these entries per VM with SQL. Which expression do you SELECT and GROUP BY?",
     "questionId": "gcp-ace-gcpace-n16-b06-005",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -1010,50 +1010,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is analytics use within governance versus analytics-first access expansion.",
-        "errorCorrection": "Do not make sensitive logs broadly queryable for convenience.",
-        "mechanismOrProperty": "The query runs against a bucket or view whose lifecycle and permissions remain in force.",
-        "scenarioApplication": "Validate policy with security owners before granting analysts access or changing retention.",
-        "transfer": "Before opening any sensitive log class to new readers, confirm its lifecycle and access rules still hold for the new use.",
-        "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
+        "boundaryOrTradeoff": "Linking gives SQL access in BigQuery, but access can't be limited to a single view within the linked dataset, so grant dataset access with all views in mind.",
+        "errorCorrection": "Log view grants in Cloud Logging do not set the access boundary for queries made through a linked BigQuery dataset.",
+        "mechanismOrProperty": "A linked dataset is a read-only pointer to the log bucket, and queries on it go through BigQuery permissions. All log views of the bucket appear in the dataset.",
+        "scenarioApplication": "The per-team views show up in the dataset too, and a user who can read the dataset is not held to their own team's view.",
+        "transfer": "When data becomes readable through a second service, check which service's permissions decide access on that path.",
+        "url": "https://docs.cloud.google.com/logging/docs/analyze/query-linked-dataset"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Retention of a linked dataset follows the log bucket, not a BigQuery table expiry setting."
+          "text": "Queries on a linked dataset are authorized by BigQuery IAM, so the Cloud Logging view grants do not limit which views this user can query there."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "A sink routes entries and stores none, so it has no retention to settle."
+          "text": "BigQuery access to a linked dataset can't be restricted to one view inside it, so the user could still query the other teams' views."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "The routed class sits in its own bucket, so _Required retention does not govern it."
+          "text": "The linked dataset reads the entries stored in the log bucket and keeps no separate copy, so expired entries do not remain queryable there."
         }
       ],
-      "reason": "Opening sensitive logs to SQL means first confirming who can read them and how long they are kept.",
+      "reason": "Every log view in the bucket appears in the linked dataset, and BigQuery IAM decides access to it. A user with access to the dataset can therefore query all of those views, including other teams' views.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Who may read that bucket's log views, and how long it retains its entries"
+          "text": "They can query each view in it, including the views of other teams"
         },
         {
           "optionId": "B",
-          "text": "Who may query the linked dataset, and how long BigQuery table expiry keeps rows"
+          "text": "They can query the same views their Cloud Logging grants limit them to"
         },
         {
           "optionId": "C",
-          "text": "Who may edit the sink to that bucket, and how long the sink keeps them"
+          "text": "They can be kept to their team's view by a BigQuery grant on it"
         },
         {
           "optionId": "D",
-          "text": "Who holds Viewer on the project, and how long _Required keeps its entries"
+          "text": "They can still query entries there after the bucket has expired them"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1061,7 +1061,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B06",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team wants SQL access to a sensitive class of logs that is routed to a separate log bucket. Which question should be settled first?",
+    "prompt": "A bucket of sensitive logs has a separate log view for each team. The bucket now gets a linked BigQuery dataset. What applies to a user who is allowed to read that dataset?",
     "questionId": "gcp-ace-gcpace-n16-b06-016",
     "sourceRefs": [
       "gcp-logging-routing",

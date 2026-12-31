@@ -121,9 +121,9 @@ test("P04: first enablement differs from a destination switch and never promises
 
 test("P05: each wrong identity has a mechanism-specific explanation", () => {
   const messages = get("gcp-ace-n03-b01-001").feedback.messages;
-  assert.match(messages.find(message => message.targetId === "B").text, /hierarchy.*not represent a payment relationship/);
-  assert.match(messages.find(message => message.targetId === "C").text, /IAM permissions.*not a Cloud Billing account/);
-  assert.match(messages.find(message => message.targetId === "D").text, /workload identity.*not the account responsible for paying/);
+  assert.match(messages.find(message => message.targetId === "B").text, /pay for many linked projects/);
+  assert.match(messages.find(message => message.targetId === "C").text, /not a spending cap/);
+  assert.match(messages.find(message => message.targetId === "D").text, /not the account itself/);
   assert.ok(messages.every(message => !message.text.includes("because it would")));
 });
 

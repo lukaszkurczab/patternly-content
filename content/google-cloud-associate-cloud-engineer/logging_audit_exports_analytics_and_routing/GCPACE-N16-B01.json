@@ -7,50 +7,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is control-plane audit evidence versus current configuration or application telemetry.",
-        "errorCorrection": "Do not rely on application logs or a current IAM snapshot to prove who performed the historical change.",
-        "mechanismOrProperty": "Audit log entries identify the service, method, principal, resource, and timing of an administrative operation.",
-        "scenarioApplication": "Filter by resource, method, principal, and time window, then preserve the entry under the incident process.",
-        "transfer": "The same reasoning picks the source for any \"who did this through the API\" question: use the audit category that records that kind of call, not telemetry from the workload.",
-        "url": "https://docs.cloud.google.com/logging/docs/audit"
+        "boundaryOrTradeoff": "Google notes that some services, such as App Engine and GKE, do not log the identity behind an impersonated service account.",
+        "errorCorrection": "The principal named in the entry is the service account, while the identity behind it is recorded separately in the delegation information.",
+        "mechanismOrProperty": "authenticationInfo.serviceAccountDelegationInfo holds the delegation history, with the original user in firstPartyPrincipal.principalEmail.",
+        "scenarioApplication": "The engineer changed the project IAM policy through impersonation, so the delegation information in that audit entry identifies the engineer.",
+        "transfer": "When an audit entry shows a service account as the actor, check its authentication information for who was acting through that account.",
+        "url": "https://docs.cloud.google.com/iam/docs/audit-logging/examples-service-accounts"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Flow logs record network traffic, not who changed an IAM policy."
+          "text": "This field records the resource, the permission checked and whether it was granted, not who impersonated the account."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Access Transparency records Google personnel access, not your principals' changes."
+          "text": "This request attribute concerns the authentication of the request itself, not the delegation history that names the engineer behind the account."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Policy Analyzer shows who has access now, not who changed the policy."
+          "text": "This field names a service account key used for credentials, so it identifies a key rather than the person who impersonated the account."
         }
       ],
-      "reason": "Administrative changes to Google Cloud resources are recorded through audit logging.",
+      "reason": "serviceAccountDelegationInfo under authenticationInfo records the identities behind a service account call, including the first-party principal who impersonated it.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Admin Activity audit log entries"
+          "text": "protoPayload.authenticationInfo.serviceAccountDelegationInfo"
         },
         {
           "optionId": "B",
-          "text": "VPC Flow Logs for the project"
+          "text": "protoPayload.authorizationInfo"
         },
         {
           "optionId": "C",
-          "text": "The project's Access Transparency logs"
+          "text": "protoPayload.requestMetadata.requestAttributes.auth.principal"
         },
         {
           "optionId": "D",
-          "text": "Policy Analyzer results for the project"
+          "text": "protoPayload.authenticationInfo.serviceAccountKeyName"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -58,7 +58,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B01",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A security team needs evidence of which principal changed an IAM policy on a project. Which log source should it inspect?",
+    "prompt": "An engineer impersonated a service account to change a project's IAM policy. The audit entry names that account as the actor. Which field identifies the engineer?",
     "questionId": "gcp-ace-gcpace-n16-b01-001",
     "sourceRefs": [
       "gcp-audit-logs",
@@ -74,10 +74,10 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is data-access audit evidence versus administrative activity.",
-        "errorCorrection": "Do not assume an IAM policy-change log proves a historical data read occurred.",
-        "mechanismOrProperty": "Audit logging separates categories of control-plane and data-access activity according to service support and configuration.",
-        "scenarioApplication": "Confirm the relevant category is enabled or available, then filter the data-access method and principal.",
+        "boundaryOrTradeoff": "The boundary is data-access audit evidence versus object history, inventory and change events.",
+        "errorCorrection": "Do not expect versioning, inventory reports or notifications to show who read objects.",
+        "mechanismOrProperty": "Data Access audit logs are off by default for most services, including Cloud Storage, and are not written retroactively.",
+        "scenarioApplication": "Enable the Data Read log type for Cloud Storage, then confirm that a test read appears.",
         "transfer": "For any service, check whether its Data Access logs exist and are switched on before promising that reads can be investigated; Admin Activity never covers them.",
         "url": "https://docs.cloud.google.com/logging/docs/audit"
       },
@@ -85,39 +85,39 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Admin Activity logs record configuration changes, not reads of data."
+          "text": "Admin Read logs cover reads of settings and metadata rather than reads of object data."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "System Event logs record actions Google systems take on a resource, not user reads of data."
+          "text": "Usage logs record requests and IP addresses but not the identity of the reader."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Policy Denied logs record requests a security policy refused, not successful reads."
+          "text": "Bucket notifications report object changes and send nothing when someone reads an object."
         }
       ],
-      "reason": "Read and data-access operations are distinct from administrative changes.",
+      "reason": "Object reads are recorded in Data Access audit logs, which have to be enabled before the reads happen.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Data Access audit logs for the service's reads"
+          "text": "Turn on Data Access audit logs for Cloud Storage in the bucket's project"
         },
         {
           "optionId": "B",
-          "text": "Admin Activity audit logs for the dataset"
+          "text": "Turn on Data Access audit logs of type Admin Read for Cloud Storage"
         },
         {
           "optionId": "C",
-          "text": "System Event audit logs for the dataset"
+          "text": "Turn on Cloud Storage usage logs for the bucket, saved to a second one"
         },
         {
           "optionId": "D",
-          "text": "Policy Denied audit logs for the resource"
+          "text": "Turn on Pub/Sub notifications for the bucket, retained in a subscription"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -125,7 +125,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B01",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team needs to investigate an API call that read sensitive data, not merely changed a resource configuration. Which audit-log category should it evaluate?",
+    "prompt": "Weeks from now a team may need to show who read objects in a private Cloud Storage bucket. What should it do today?",
     "questionId": "gcp-ace-gcpace-n16-b01-002",
     "sourceRefs": [
       "gcp-audit-logs",
@@ -145,46 +145,46 @@
         "errorCorrection": "Do not attribute a service-account call to the human who merely triggered a pipeline without evidence.",
         "mechanismOrProperty": "Audit entries record authentication and authorization context for the service call.",
         "scenarioApplication": "Correlate the principal with deployment and workload metadata before assigning responsibility.",
-        "transfer": "The authenticated principal field also answers who acted through impersonation or workload identity; the network origin of the call never replaces it.",
+        "transfer": "With service account impersonation, the principal email names the impersonated service account and serviceAccountDelegationInfo records the delegating identity; the network origin of the call replaces neither.",
         "url": "https://docs.cloud.google.com/logging/docs/audit"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "An IP address shows network origin, not which identity made the call."
+          "text": "Delegation information lists the identities that delegated authority, not the one the call ran as."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Labels describe the resource, not the caller who invoked the API."
+          "text": "The key name identifies the credential that was used, not the principal field for the call."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "The insertId deduplicates entries; it does not identify a principal."
+          "text": "That request field names an account being attached to a resource, not the one calling."
         }
       ],
-      "reason": "The effective caller identity attributes the API operation.",
+      "reason": "The principal email in authenticationInfo names the identity under which the API call was made.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "The authenticationInfo principal email"
+          "text": "protoPayload.authenticationInfo.principalEmail"
         },
         {
           "optionId": "B",
-          "text": "The caller IP address in requestMetadata"
+          "text": "protoPayload.authenticationInfo.serviceAccountDelegationInfo"
         },
         {
           "optionId": "C",
-          "text": "The resource labels on the log entry"
+          "text": "protoPayload.authenticationInfo.serviceAccountKeyName"
         },
         {
           "optionId": "D",
-          "text": "The insertId of the log entry"
+          "text": "protoPayload.request.serviceAccounts.email"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -192,7 +192,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B01",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "An incident responder needs to prove which service account invoked a Google Cloud API. What field should be examined in the audit entry?",
+    "prompt": "An audit entry records a sensitive API call made by an automation. Which field names the identity the call ran as?",
     "questionId": "gcp-ace-gcpace-n16-b01-003",
     "sourceRefs": [
       "gcp-audit-logs",
@@ -208,50 +208,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is aggregated audit scope versus project-local inspection.",
-        "errorCorrection": "Do not rely on per-project sinks, a metrics scope, or per-project log views when audit entries must be collected across a whole folder.",
-        "mechanismOrProperty": "Organization or folder-level routing can centralize selected log entries from descendant resources.",
-        "scenarioApplication": "Define the scope, destination ownership, access, retention, and exclusion policy.",
-        "transfer": "The same aggregated-sink design works at organization level; choose the level that contains every project you need, including ones created later.",
-        "url": "https://docs.cloud.google.com/logging/docs/audit"
+        "boundaryOrTradeoff": "This filter selects the Admin Activity log. Other audit logs, such as Data Access, have their own log IDs and need to be added to the filter if wanted.",
+        "errorCorrection": "Including child resources widens what the sink can see, but the filter still decides which of those entries are routed.",
+        "mechanismOrProperty": "A log name starts with the resource that owns the entry, such as projects/ID, folders/ID or organizations/ID. log_id matches on the log ID that follows that prefix.",
+        "scenarioApplication": "The sink already includes child resources, so the fault is in the filter. Selecting by log ID picks up the Admin Activity log of folder 4521 and of its projects.",
+        "transfer": "For an organization-level aggregated sink, select a log across all levels by its log ID rather than by one resource's full log name.",
+        "url": "https://docs.cloud.google.com/logging/docs/export/aggregated_sinks"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Per-project sinks miss projects added later; a folder aggregated sink covers them."
+          "text": "This keeps entries whose monitored resource is a folder or project, so Admin Activity entries for VMs, firewall rules and buckets are dropped."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Metrics scopes cover metrics, not audit log entries."
+          "text": "The : operator is a substring match on the text, and a project entry's log name starts with projects/ and does not contain folders/4521."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Views limit access inside one bucket; they do not collect across projects."
+          "text": "With the = operator the asterisk is literal text rather than a wildcard, so the log names of the folder and its projects do not match."
         }
       ],
-      "reason": "Fleet review requires a collection scope broader than one project.",
+      "reason": "log_id selects the Admin Activity log by its log ID, so it matches entries whether their log name begins with the folder or with one of its projects.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "An aggregated sink at the folder level"
+          "text": "log_id(\"cloudaudit.googleapis.com/activity\")"
         },
         {
           "optionId": "B",
-          "text": "A separate sink in each project to one bucket"
+          "text": "logName:\"activity\" resource.type=(\"folder\" OR \"project\")"
         },
         {
           "optionId": "C",
-          "text": "A metrics scope that includes the folder's projects"
+          "text": "logName:\"folders/4521/\" AND logName:\"activity\""
         },
         {
           "optionId": "D",
-          "text": "Log views created in each project's _Default bucket"
+          "text": "logName=\"*googleapis.com%2Factivity\""
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -259,7 +259,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B01",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A platform team wants audit evidence from all projects in a folder for a security review. Which design should it use?",
+    "prompt": "A sink on folder 4521 includes child resources, but its filter lets no project entries through. Which filter routes all Admin Activity entries of the folder and its projects?",
     "questionId": "gcp-ace-gcpace-n16-b01-004",
     "sourceRefs": [
       "gcp-audit-logs",
@@ -291,12 +291,12 @@
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Security Command Center findings flag risks and misconfigurations; they do not record who executed a deletion."
+          "text": "System Event entries record actions by Google systems, while a user's delete is logged elsewhere."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Today's policy does not prove what was authorized at the time."
+          "text": "Serial port output comes from the guest and does not name the caller of the Compute Engine API."
         }
       ],
       "reason": "The audit entry records who executed the operation; whether it was approved is established by matching it to the change record.",
@@ -306,19 +306,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "The Admin Activity audit entry for that call"
+          "text": "The Admin Activity audit entry for that delete call"
         },
         {
           "optionId": "B",
-          "text": "Cloud Asset Inventory history of the resource"
+          "text": "The asset history in Cloud Asset Inventory for that VM"
         },
         {
           "optionId": "C",
-          "text": "Security Command Center findings for the project"
+          "text": "The System Event audit entry for the deleted instance"
         },
         {
           "optionId": "D",
-          "text": "The IAM policy as it stands after the incident"
+          "text": "The serial port output captured from that instance"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -326,7 +326,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B01",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team must show that a resource deletion during an incident was carried out under an approved change. Which record shows who executed the deletion?",
+    "prompt": "A VM vanished during an incident and the team must show who removed it, then match that to a change ticket. Which record names the person?",
     "questionId": "gcp-ace-gcpace-n16-b01-005",
     "sourceRefs": [
       "gcp-audit-logs",
@@ -409,50 +409,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is log production and routing versus log access.",
-        "errorCorrection": "Do not disable audit collection because a viewer should not see every log.",
-        "mechanismOrProperty": "Logging routes entries to a destination while IAM controls who can read them.",
-        "scenarioApplication": "Grant investigators the narrowest view access and keep routing administration separate.",
-        "transfer": "Any destination that holds sensitive evidence benefits from the same split: the people who configure sinks and buckets are not automatically the people who read what they contain.",
-        "url": "https://docs.cloud.google.com/logging/docs/audit"
+        "boundaryOrTradeoff": "Data Access and Policy Denied entries reach local storage through _Default, so disabling it stops new ones being stored there. Who can read the stored entries is controlled by IAM.",
+        "errorCorrection": "Disabling _Default does not stop local storage of Admin Activity or System Event audit entries.",
+        "mechanismOrProperty": "The _Required sink routes Admin Activity and System Event audit logs to the project's _Required bucket, and that sink cannot be modified or deleted.",
+        "scenarioApplication": "After the team disables _Default, the project still stores new Admin Activity entries, so this routing change does not take them away from local log readers.",
+        "transfer": "When the goal is fewer readers, review IAM access to the logs, because routing changes cannot remove the entries handled by the _Required sink.",
+        "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Splitting categories does not restrict who can view them."
+          "text": "Data Access entries reach local storage through the _Default sink, so disabling it stops new ones from being stored there."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Both buckets exist by default; who can view them still depends on IAM."
+          "text": "Policy Denied logging cannot be turned off, but its storage goes through _Default, so new entries are no longer stored there once that sink is disabled."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Retention and filters affect storage, not who can read the evidence."
+          "text": "The _Required sink keeps storing Admin Activity and System Event entries in the project, whatever happens to the _Default sink."
         }
       ],
-      "reason": "Producers and viewers have different responsibilities.",
+      "reason": "Admin Activity entries are routed to the project's _Required bucket by the _Required sink, which cannot be modified or deleted, so disabling _Default does not affect them.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Log-routing administration from log-reading permissions"
+          "text": "Its Admin Activity audit entries"
         },
         {
           "optionId": "B",
-          "text": "Data Access log collection from Admin Activity collection"
+          "text": "Its Data Access audit entries"
         },
         {
           "optionId": "C",
-          "text": "The _Required bucket contents from the _Default bucket contents"
+          "text": "Its Policy Denied audit entries"
         },
         {
           "optionId": "D",
-          "text": "Retention settings from each sink's inclusion filter"
+          "text": "Zero of its upcoming audit entries"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -460,7 +460,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B01",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A security review needs to reduce who can view audit evidence while preserving collection. What should be separated?",
+    "prompt": "A sink already copies a project's audit logs to a security project. To cut local readers, the team disables the project's _Default sink. Which new audit entries does the project still store?",
     "questionId": "gcp-ace-gcpace-n16-b01-007",
     "sourceRefs": [
       "gcp-audit-logs",
@@ -476,7 +476,7 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is retained audit evidence versus absence of evidence.",
+        "boundaryOrTradeoff": "The boundary is retained and reachable evidence versus roles, alerts and key metadata.",
         "errorCorrection": "Do not claim no misuse occurred merely because the retained window is incomplete.",
         "mechanismOrProperty": "Log storage and routing determine which historical entries remain queryable.",
         "scenarioApplication": "Preserve the available range, document gaps, and correlate audit events with workload logs.",
@@ -487,17 +487,17 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Today's policy shows access now, not events before and after the incident."
+          "text": "Roles show what the key could do, not which calls were actually made with it."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Firewall rules do not hold the audit events of credential use."
+          "text": "Alerts cover conditions configured in advance and do not list the surrounding activity."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A key date is one clue, but the events themselves must be retained and reachable."
+          "text": "Key details matter for containment, but they do not record what the key was used for."
         }
       ],
       "reason": "Incident evidence may be unavailable if retention or scope was not planned.",
@@ -507,19 +507,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Retention, time range, resource scope, and access to the entries"
+          "text": "Whether the log entries for those weeks still exist and can be opened"
         },
         {
           "optionId": "B",
-          "text": "Current IAM bindings, role inheritance, and conditions on the service account"
+          "text": "Which roles the service account held in those weeks and holds today"
         },
         {
           "optionId": "C",
-          "text": "Firewall rules, network tags, and subnet ranges active during the incident"
+          "text": "Which alerting policies fired for the service account in those weeks"
         },
         {
           "optionId": "D",
-          "text": "Key creation date, key type, and expiry settings of the service account"
+          "text": "When the stolen key was created and whether it is still enabled now"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -527,7 +527,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B01",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team wants to investigate a suspected credential misuse and needs events from before and after the incident. What should it check first?",
+    "prompt": "A team suspects a service account key was stolen some weeks ago and wants to reconstruct what it did. What should it check first?",
     "questionId": "gcp-ace-gcpace-n16-b01-008",
     "sourceRefs": [
       "gcp-audit-logs",
@@ -543,28 +543,28 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is operation-identity fields versus storage and entry-metadata fields.",
-        "errorCorrection": "Do not filter by storage attributes such as bucket or view when entry fields already identify the operation.",
+        "boundaryOrTradeoff": "The boundary is operation-identity fields versus outcome, scope and entry-metadata fields.",
+        "errorCorrection": "Do not rely on severity, project scope or entry identifiers to find one change.",
         "mechanismOrProperty": "Audit entries expose structured fields that can be filtered for service, method, principal, and resource.",
-        "scenarioApplication": "Start narrow, expand the time or scope only when evidence requires it, and save the query.",
-        "transfer": "The same four fields narrow a query for any resource type; save the query so the next investigation of that resource starts from it.",
+        "scenarioApplication": "Filter on the method and resource name, then read the principal from the matching entries.",
+        "transfer": "The same resource, method and name fields narrow a query for other resource types; save it for the next investigation.",
         "url": "https://docs.cloud.google.com/logging/docs/audit"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Severity, log name, and timestamp describe how the entry was written, not which API method touched which resource."
+          "text": "Status and severity describe the outcome of a call, not which rule or method was involved."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "These identify single entries, not the events to search for."
+          "text": "Log, project and time still match every change to every firewall rule in that project."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Bucket, view, and retention describe where entries are stored, not which operation they record."
+          "text": "These fields identify a network origin or single entries, which are unknown before the search."
         }
       ],
       "reason": "Audit investigations become precise when resource and operation identity are constrained.",
@@ -574,19 +574,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Service, method, principal, and resource name"
+          "text": "resource.type, protoPayload.methodName and protoPayload.resourceName"
         },
         {
           "optionId": "B",
-          "text": "Severity, log name, and timestamp of the entry"
+          "text": "resource.type, protoPayload.status.code, severity and the timestamp"
         },
         {
           "optionId": "C",
-          "text": "The insertId and trace fields of each entry"
+          "text": "logName, resource.type, resource.labels.project_id and timestamp"
         },
         {
           "optionId": "D",
-          "text": "Log bucket name, log view, and retention period"
+          "text": "protoPayload.requestMetadata.callerIp, insertId and trace"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -594,7 +594,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B01",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A security team investigates who changed a firewall rule using Cloud Audit Logs. Which query dimensions narrow the results most precisely?",
+    "prompt": "A security team searches Cloud Audit Logs for who changed one firewall rule. Which fields should the query filter on to narrow results most precisely?",
     "questionId": "gcp-ace-gcpace-n16-b01-009",
     "sourceRefs": [
       "gcp-audit-logs",
@@ -610,50 +610,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is hierarchy-level audit scope versus project-local symptoms.",
-        "errorCorrection": "Do not search only the workload project when the control was changed at organization or folder level.",
-        "mechanismOrProperty": "Audit entries are associated with the resource and service where the administrative operation occurred.",
-        "scenarioApplication": "Search the hierarchy scope and correlate inherited policy effects with project observations.",
-        "transfer": "A change to a folder is recorded at the folder, and a change to a project at the project: search the level where the operation was performed.",
-        "url": "https://docs.cloud.google.com/logging/docs/audit"
+        "boundaryOrTradeoff": "A change older than 400 days would be gone from _Required unless the entries had been routed to longer-term storage beforehand.",
+        "errorCorrection": "The 30-day default retention belongs to the _Default bucket, not to Admin Activity entries in _Required.",
+        "mechanismOrProperty": "Admin Activity audit entries go to the _Required bucket, whose 400-day retention cannot be changed. The organization has such a bucket of its own.",
+        "scenarioApplication": "The policy sits on the organization and the change is ten months old, so the organization's Admin Activity entry is still retained even though Logging was left at its defaults.",
+        "transfer": "When investigating an old change, check how long each source keeps its history and whether it records who acted, not just when.",
+        "url": "https://docs.cloud.google.com/logging/docs/store-log-entries"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Organization-level changes are logged on the organization resource, not copied into each project."
+          "text": "Admin Activity entries are kept for 400 days in the organization's _Required bucket without a sink, so a ten-month-old entry is still there."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Data Access logs record reads, and the review concerns changes."
+          "text": "Cloud Asset Inventory keeps asset history for up to 35 days, so a change made ten months ago is no longer in it."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A project bucket does not hold the organization's audit entries."
+          "text": "Describing the policy can show when it was last updated, but the policy resource has no field naming who made the change."
         }
       ],
-      "reason": "Policy changes can occur at a higher hierarchy level than the affected project.",
+      "reason": "The organization has its own _Required log bucket, which keeps Admin Activity audit entries, including organization policy changes, for a fixed 400 days with no setup, so a ten-month-old change can still be attributed.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "The organization's Admin Activity audit logs"
+          "text": "In Cloud Logging, among the organization's Admin Activity audit log entries"
         },
         {
           "optionId": "B",
-          "text": "Admin Activity audit logs in the organization's projects"
+          "text": "Nowhere, since no sink exported the organization's log entries"
         },
         {
           "optionId": "C",
-          "text": "The folder's Data Access audit logs"
+          "text": "In Cloud Asset Inventory, in the stored history of the organization's policies"
         },
         {
           "optionId": "D",
-          "text": "The _Required bucket in the admin project"
+          "text": "In the policy itself, in the update details shown when you describe it"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -661,7 +661,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B01",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A platform team wants to review who changed organization-level policy, not only project resources. What scope should the audit query include?",
+    "prompt": "Ten months ago, someone changed an organization policy set on your Google Cloud organization. Logging settings are still at their defaults. Where can you find who made the change?",
     "questionId": "gcp-ace-gcpace-n16-b01-010",
     "sourceRefs": [
       "gcp-audit-logs",
@@ -688,7 +688,7 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Ticket records show who requested and approved the change, not which identity called the API."
+          "text": "A ticket names who asked for a change, not which identity called the API."
         },
         {
           "kind": "wrong_option",
@@ -698,7 +698,7 @@
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Granted roles and configuration show what the pipeline could do, not what it actually did."
+          "text": "Labels can be edited by people with access and do not identify the actor."
         }
       ],
       "reason": "Attribution requires comparing the API identity with automation evidence.",
@@ -712,7 +712,7 @@
         },
         {
           "optionId": "B",
-          "text": "Ticket requester versus change approver records"
+          "text": "Change ticket requester versus pipeline run records"
         },
         {
           "optionId": "C",
@@ -720,7 +720,7 @@
         },
         {
           "optionId": "D",
-          "text": "Granted IAM roles versus pipeline configuration files"
+          "text": "Resource labels versus the pipeline's naming convention"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -745,49 +745,49 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "The boundary is a central log bucket with its own retention versus per-project default storage.",
-        "errorCorrection": "Do not assume the _Required or _Default bucket of each project is a long-term central archive.",
+        "errorCorrection": "Do not rely on _Required, a topic or a log scope as a long-term central archive.",
         "mechanismOrProperty": "Log routing sends entries to a bucket whose retention and access can be managed separately.",
         "scenarioApplication": "Choose location, access, retention, and deletion controls based on the evidence requirement.",
-        "transfer": "Any requirement longer than the default retention is met by routing to a bucket whose retention you set; the destination, not the viewing tool, decides how long entries live.",
+        "transfer": "A longer requirement, up to 3650 days, is met by routing to a log bucket whose retention you set; the destination, not the viewing tool, decides how long entries live.",
         "url": "https://docs.cloud.google.com/logging/docs/audit"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Per-project buckets are not a central location for the evidence."
+          "text": "The _Required bucket has a fixed retention period that cannot be changed."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "The _Required bucket has fixed retention that cannot be extended, and it holds only that project's required entries."
+          "text": "Topic message retention is measured in days, far short of two years."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Asset Inventory exports capture resource and policy state, not the audit log entries that record changes."
+          "text": "A log scope selects what to view and stores nothing, so it has no retention of its own."
         }
       ],
-      "reason": "Retention is a destination and policy decision.",
+      "reason": "A sink into a user-defined log bucket keeps the entries centrally for the retention period you set.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "A sink to a central log bucket with set retention"
+          "text": "A sink into a user-defined log bucket in a central project, with retention raised"
         },
         {
           "optionId": "B",
-          "text": "Longer retention on each project's own _Default bucket"
+          "text": "A sink into the central project's _Required bucket, with retention raised"
         },
         {
           "optionId": "C",
-          "text": "A _Required bucket with longer retention"
+          "text": "A Pub/Sub topic in a central project as the sink destination, with retention raised"
         },
         {
           "optionId": "D",
-          "text": "Cloud Asset Inventory exports to a central bucket"
+          "text": "A log scope in a central project covering the sources, with retention raised"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -795,7 +795,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B01",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A security team wants to retain audit events in a central location for a period longer than the default destination. What should it design?",
+    "prompt": "A security team wants audit entries from several projects kept in one central place for two years. What should it design?",
     "questionId": "gcp-ace-gcpace-n16-b01-012",
     "sourceRefs": [
       "gcp-audit-logs",
@@ -811,50 +811,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is access audit evidence versus application output.",
-        "errorCorrection": "Do not use a successful response alone as proof of the caller's authorization context.",
-        "mechanismOrProperty": "Audit logs record the access operation while IAM and service policy determine the allowed path.",
-        "scenarioApplication": "Preserve the entry and review whether the principal and scope were expected.",
-        "transfer": "Proving a past permission needs the policy as it was at the time of the event, so keep both the event record and a way to reconstruct historical access.",
-        "url": "https://docs.cloud.google.com/logging/docs/audit"
+        "boundaryOrTradeoff": "Proving which role or allow policy permitted the read needs evidence beyond this entry, since it records neither the role nor the evaluated policy.",
+        "errorCorrection": "The entry shows the permission check and its result, not which grant supplied the permission.",
+        "mechanismOrProperty": "protoPayload.authorizationInfo records each resource and IAM permission checked for the operation and whether it was granted.",
+        "scenarioApplication": "For the service account's read, the Data Access entry shows which permission was checked and that it was granted.",
+        "transfer": "When reviewing an audit entry, separate what was checked for that call from what the principal holds and how it was granted.",
+        "url": "https://docs.cloud.google.com/logging/docs/reference/audit/auditlog/rest/Shared.Types/AuditLog"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Creating the dataset is not the read that must be justified."
+          "text": "The entry's authorization details name the permission that was checked, but not the role that supplied it, so the grant needs other evidence."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Key lists do not show the read or the permissions at the time."
+          "text": "The entry keeps no copy of the evaluated allow policy; policy content shows up in entries for policy changes such as SetIamPolicy."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Application logs are not authoritative for which identity Google authorized."
+          "text": "The authorization list covers the resource and permission pairs involved in this operation, not everything the account held on the resource."
         }
       ],
-      "reason": "Authorization evidence must connect the read event to identity and resource policy.",
+      "reason": "The entry's protoPayload.authorizationInfo lists each resource and the IAM permission required for the operation, with a flag showing whether it was granted.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "The Data Access entry and the IAM in effect then"
+          "text": "The IAM permission checked for the read, and whether it was granted"
         },
         {
           "optionId": "B",
-          "text": "The Admin Activity entry and the dataset's creation record"
+          "text": "The IAM role through which the account received the permission it used"
         },
         {
           "optionId": "C",
-          "text": "The service account's current key list and its creation date"
+          "text": "A copy of the IAM allow policy that the read was evaluated against"
         },
         {
           "optionId": "D",
-          "text": "The application's request log and its response codes"
+          "text": "Each IAM permission the account held on the resource at that time"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -862,7 +862,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B01",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team needs to prove that a sensitive data read was permitted under a specific service identity. What should it correlate?",
+    "prompt": "A team must show that a service account's read of sensitive data was allowed. What does the Data Access audit entry for that read itself record about this?",
     "questionId": "gcp-ace-gcpace-n16-b01-013",
     "sourceRefs": [
       "gcp-audit-logs",
@@ -878,50 +878,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is controlled evidence access versus broad or public exposure.",
-        "errorCorrection": "Do not give developers Logs Viewer (the exposure remains), exclude audit entries from _Default (investigators lose their source), or grant Logs Configuration Writer (it is not a read role).",
-        "mechanismOrProperty": "Log buckets and views can be protected by IAM independently of the workloads that generated the entries.",
-        "scenarioApplication": "Separate routing administrators, security readers, and project operators.",
-        "transfer": "The same pattern protects any sensitive log destination: put it behind its own IAM scope and give investigators read access there instead of widening project roles.",
-        "url": "https://docs.cloud.google.com/logging/docs/audit"
+        "boundaryOrTradeoff": "The _Default view of the _Default bucket excludes Data Access audit logs. The bucket's _AllLogs view shows all its logs, so Logs View Accessor on that view is another way to read them.",
+        "errorCorrection": "Logs Viewer reads Admin Activity audit logs but not Data Access audit logs in the _Default bucket.",
+        "mechanismOrProperty": "Private Logs Viewer (roles/logging.privateLogViewer) includes the access of Logs Viewer and adds the ability to read Data Access audit logs in _Default.",
+        "scenarioApplication": "Granting the role to the security group on the project lets its members read the Data Access entries without changing the sinks or the developers' grants.",
+        "transfer": "When choosing a logging read role, check which log types and log views it covers, not just that it is read-only. https://docs.cloud.google.com/logging/docs/access-control https://docs.cloud.google.com/logging/docs/logs-views",
+        "url": "https://docs.cloud.google.com/logging/docs/access-control"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Developers would still be able to read the Admin Activity audit entries, so the exposure remains."
+          "text": "Logs Viewer lets the group read Admin Activity and other logs, but it leaves out the Data Access entries stored in _Default."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Excluding entries from _Default removes them from the project's default bucket, so the security group loses its investigation source too. It restricts nothing."
+          "text": "Log Field Accessor opens restricted fields in a log bucket, but it lacks the permissions needed to read these log entries."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Logs Configuration Writer manages sinks and buckets. It is not a read role, so it does not give investigators controlled read access."
+          "text": "The _Default view of the _Default bucket filters out Data Access audit logs, so the group would not see the entries through it."
         }
       ],
-      "reason": "Security evidence needs controlled access rather than broad project administration.",
+      "reason": "Private Logs Viewer (roles/logging.privateLogViewer) covers what Logs Viewer reads and also lets the group read the Data Access audit logs that unchanged sinks store in the _Default bucket.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Scope the audit destination and grant the security group read"
+          "text": "Private Logs Viewer on the project"
         },
         {
           "optionId": "B",
-          "text": "Give developers Logs Viewer on the project and the security group Private Logs Viewer"
+          "text": "Logs Viewer on the project"
         },
         {
           "optionId": "C",
-          "text": "Exclude audit logs from the _Default sink so developers no longer see them"
+          "text": "Log Field Accessor on the project"
         },
         {
           "optionId": "D",
-          "text": "Grant the security group Logs Configuration Writer on each project"
+          "text": "Logs View Accessor on the _Default view of the _Default bucket"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -929,7 +929,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B01",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team wants to avoid exposing audit logs to every project developer while still letting a security group investigate. Which pattern fits?",
+    "prompt": "A project has Data Access audit logs enabled and its log sinks unchanged. A security group, but not the developers, must be able to read those entries. What should you grant the group?",
     "questionId": "gcp-ace-gcpace-n16-b01-014",
     "sourceRefs": [
       "gcp-audit-logs",
@@ -1023,17 +1023,17 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "The commit author is not necessarily the identity that changed IAM."
+          "text": "The commit author and time describe the code, not the identity or moment of the IAM change."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Role descriptions do not tie the change to a release."
+          "text": "A role name and an image digest do not show who made the change or tie it to the release."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "An image digest does not show who changed IAM or when."
+          "text": "An address and a region identify places, not the acting identity or the specific release."
         }
       ],
       "reason": "Correlation requires shared identity and time context across audit and release systems.",
@@ -1043,19 +1043,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Principal, event time, and release identity"
+          "text": "Principal, event time and a release ID carried into the change"
         },
         {
           "optionId": "B",
-          "text": "The release's commit message and its author"
+          "text": "Commit author, commit time and a release ID from the repository"
         },
         {
           "optionId": "C",
-          "text": "IAM role descriptions for the changed bindings"
+          "text": "Role name, event time and the release's container image digest"
         },
         {
           "optionId": "D",
-          "text": "The deployment's container image digest"
+          "text": "Caller IP, event time and the release pipeline's region"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1090,17 +1090,17 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "System Event entries record Google-initiated changes, not user API attempts and their outcomes."
+          "text": "A permission can be granted and the call still fail later for another reason."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Filtering to successful calls removes exactly the denied operations the team needs."
+          "text": "Response bodies are recorded for some methods, so they do not report each call's outcome."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Data Access entries cover reads and writes of data, not control-plane operations and their authorization results."
+          "text": "The operation block links entries of a long-running call and does not report failures itself."
         }
       ],
       "reason": "Denied attempts can be important evidence even when no resource changed.",
@@ -1110,19 +1110,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Cloud Audit Logs entries with status and error details"
+          "text": "The status object inside protoPayload"
         },
         {
           "optionId": "B",
-          "text": "System Event audit entries for the affected resources"
+          "text": "The authorizationInfo list inside protoPayload"
         },
         {
           "optionId": "C",
-          "text": "Admin Activity entries filtered to successful calls"
+          "text": "The response object inside protoPayload"
         },
         {
           "optionId": "D",
-          "text": "Data Access entries for the project's Cloud Storage objects"
+          "text": "The operation block of the log entry"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1130,7 +1130,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B01",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team wants to distinguish successful and denied control-plane operations during an incident. What should it inspect?",
+    "prompt": "During an incident a team wants to tell which control-plane calls went through and which failed, for whatever reason. What should it read in the Cloud Audit Logs entries?",
     "questionId": "gcp-ace-gcpace-n16-b01-017",
     "sourceRefs": [
       "gcp-audit-logs",
@@ -1146,28 +1146,28 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is scoped historical evidence versus current runtime health.",
+        "boundaryOrTradeoff": "The boundary is recorded configuration calls versus data access, resource state and Google-initiated events.",
         "errorCorrection": "Do not infer absence of administrative calls from application health alone.",
         "mechanismOrProperty": "Audit logs record who performed which administrative operation on which resource and when.",
         "scenarioApplication": "Document the query scope and any known logging gaps before making the conclusion.",
-        "transfer": "Roles and access analysis show potential access, and the application's own logs are self-reported and incomplete.",
+        "transfer": "An absence claim needs the right log category, the full scope the identity can reach and a retained period.",
         "url": "https://docs.cloud.google.com/logging/docs/audit"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Self-reported logs are weaker than Google's audit record."
+          "text": "Data Access logs mainly record reads and data writes, not changes to resource configuration."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Roles show what it could do, not what it did."
+          "text": "Asset history shows how resources looked over time and does not name who changed them."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Policy Analyzer shows possible access, not actions taken."
+          "text": "System Event logs record actions by Google systems, not calls made by your service account."
         }
       ],
       "reason": "Absence claims require a defined evidence scope and retention window.",
@@ -1177,19 +1177,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "A scoped audit-log query for its identity"
+          "text": "An Admin Activity query on its principal, across the projects it can reach"
         },
         {
           "optionId": "B",
-          "text": "The application's own logs showing no admin calls"
+          "text": "A Data Access query on its principal, across the projects it can reach"
         },
         {
           "optionId": "C",
-          "text": "The service account's current IAM roles"
+          "text": "A Cloud Asset history query of resources in the projects it can reach"
         },
         {
           "optionId": "D",
-          "text": "A Policy Analyzer report on the service account"
+          "text": "A System Event query on its principal, across the projects it can reach"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1197,7 +1197,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B01",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A service team wants to prove its application did not perform administrative changes during a period. What evidence is strongest?",
+    "prompt": "A service team wants to show that its application did not create, edit or delete cloud resources during a period. What evidence is strongest?",
     "questionId": "gcp-ace-gcpace-n16-b01-018",
     "sourceRefs": [
       "gcp-audit-logs",
@@ -1214,7 +1214,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "The boundary is routing-time selection versus viewing-time filtering.",
-        "errorCorrection": "Do not add an exclusion for audit logs, use views, or use a log-based metric when the entries must be routed to the security project.",
+        "errorCorrection": "Do not use an exclusion, a log view or a sink in the receiving project to route source entries.",
         "mechanismOrProperty": "The sink evaluates each entry against its inclusion or exclusion filter before forwarding it.",
         "scenarioApplication": "Test the filter, grant the sink writer access, and verify delivery in the security destination.",
         "transfer": "A sink filter selects what leaves the source, so apply the filter at the sink and grant its writer identity access to the destination.",
@@ -1224,17 +1224,17 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "An exclusion removes matching entries from that sink, so the audit entries would be left out of the security project."
+          "text": "A resource type filter also matches application logs written by those resources."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Views restrict reading in one bucket; they do not route logs."
+          "text": "A sink handles entries arriving in its own project, so source audit logs never reach it."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A log-based metric counts matching entries; it does not copy them to another project."
+          "text": "Severity does not separate log kinds, so application entries would be routed too."
         }
       ],
       "reason": "Routing filters can separate selected log classes and destinations.",
@@ -1244,19 +1244,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "A sink filtered to the audit-log entries"
+          "text": "A source project sink that includes entries by their audit log names"
         },
         {
           "optionId": "B",
-          "text": "A sink to the security project with an exclusion for audit logs"
+          "text": "A source project sink that includes entries by audited resource type"
         },
         {
           "optionId": "C",
-          "text": "Log views on the security project's bucket"
+          "text": "A receiving project sink that includes entries by their audit log names"
         },
         {
           "optionId": "D",
-          "text": "A log-based metric on the audit-log entries"
+          "text": "In the source project, a sink for entries at NOTICE severity or higher"
         }
       ],
       "scoringMethod": "exact_selected_set",

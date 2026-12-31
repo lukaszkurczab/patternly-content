@@ -7,50 +7,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is structured log filtering versus unscoped search.",
+        "boundaryOrTradeoff": "The boundary is structured log filtering on a unique identifier versus values that a replacement reuses.",
         "errorCorrection": "Do not search every project with a broad text query when the instance is known.",
-        "mechanismOrProperty": "Logging entries carry structured resource and severity fields that can be filtered.",
-        "scenarioApplication": "Start with the incident time window and expand only when evidence requires it.",
+        "mechanismOrProperty": "Each Compute Engine instance has a unique numeric ID, while a name can be reused.",
+        "scenarioApplication": "Filter on resource type, the current instance ID and severity within the incident time window.",
         "transfer": "Prefer structured fields such as resource type, instance ID, and severity over names and message text whenever you narrow a query to one source.",
-        "url": "https://docs.cloud.google.com/logging/docs/setup"
+        "url": "https://docs.cloud.google.com/logging/docs/view/logging-query-language"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Matching ERROR as payload text and using the name instead of the instance ID is less reliable than the structured severity field and the unique instance ID."
+          "text": "The hostname follows the VM name, which the old and new machines share."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "The log name and zone narrow the scope to many instances, not to this one instance."
+          "text": "That field names the source of a long-running operation and does not identify a machine."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Searching for ERROR as text misses entries that use the severity field, and the project scope alone is broader than the single instance."
+          "text": "An insertId identifies a single log entry and does not identify the machine."
         }
       ],
-      "reason": "Logs Explorer becomes precise when resource and severity are constrained.",
+      "reason": "A recreated VM gets a new instance ID, so that label separates it from its predecessor.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Resource type, instance ID, and severity"
+          "text": "resource.type, resource.labels.instance_id and severity"
         },
         {
           "optionId": "B",
-          "text": "Resource type, instance name, and severity ERROR in the text payload"
+          "text": "resource.type, the jsonPayload hostname field and severity"
         },
         {
           "optionId": "C",
-          "text": "Log name, instance zone, and severity"
+          "text": "resource.type, the operation.producer field and severity"
         },
         {
           "optionId": "D",
-          "text": "Project ID, instance ID, and the text ERROR in the payload"
+          "text": "resource.type, the prefix of the entry's insertId and severity"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -58,7 +58,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B07",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "An operator wants to find logs from one Compute Engine instance with severity ERROR. Which filters are most direct?",
+    "prompt": "A Compute Engine VM was deleted, and a replacement was built with an identical name and zone. You want errors from the replacement. Which filter combination fits?",
     "questionId": "gcp-ace-gcpace-n16-b07-001",
     "sourceRefs": [
       "gcp-logging-setup",
@@ -74,50 +74,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is scoped message inspection versus phrase-only search.",
-        "errorCorrection": "Do not treat a common phrase as evidence from the target service without scoping it.",
-        "mechanismOrProperty": "Structured fields identify the resource and workload that produced the entry.",
-        "scenarioApplication": "Combine text with resource and time filters, then inspect representative entries.",
-        "transfer": "A phrase is only as precise as its source: add the resource or label that produced it before trusting a count or a conclusion.",
-        "url": "https://docs.cloud.google.com/logging/docs/setup"
+        "boundaryOrTradeoff": "The : operator and unanchored =~ suit cases where a partial match is wanted; a regular expression needs ^ and $ to be limited to whole values.",
+        "errorCorrection": "Naming the wanted services is not enough if the operator or grouping lets a value match more than those names.",
+        "mechanismOrProperty": "In the Logging query language, field=(\"a\" OR \"b\") applies the field and = to each value, and = compares the whole string, ignoring case.",
+        "scenarioApplication": "The name pay-worker contains pay, so partial or unanchored matching returns its entries along with those of cart and pay.",
+        "transfer": "When listing several values for one field, keep the field name bound to each value and check whether a similar name could also match. https://docs.cloud.google.com/logging/docs/view/logging-query-language",
+        "url": "https://docs.cloud.google.com/logging/docs/view/logging-query-language"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Severity narrows by level, but entries from unrelated services at that level still match the phrase."
+          "text": "The : operator matches when the value is just part of the field, so pay also brings in pay-worker entries."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "A metric counts matches of the phrase; it does not scope which service or resource emitted them."
+          "text": "The bare \"pay\" does not inherit the field name, so it searches all fields and also matches pay-worker entries."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A different pattern for the phrase does not narrow the source."
+          "text": "Regular expressions in this query language are unanchored by default, so cart|pay also matches inside pay-worker."
         }
       ],
-      "reason": "Text alone is ambiguous when the phrase is common.",
+      "reason": "The field name and = apply to both values in the parentheses, and = compares the whole string, so cart and pay match while pay-worker does not.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "A resource, service, or label filter on the source"
+          "text": "resource.labels.service_name=(\"cart\" OR \"pay\")"
         },
         {
           "optionId": "B",
-          "text": "A severity filter set to ERROR or above"
+          "text": "resource.labels.service_name:(\"cart\" OR \"pay\")"
         },
         {
           "optionId": "C",
-          "text": "A metric built from the phrase through a log-based definition"
+          "text": "(resource.labels.service_name = \"cart\" OR \"pay\")"
         },
         {
           "optionId": "D",
-          "text": "A regular expression version of the same phrase"
+          "text": "resource.labels.service_name=~\"cart|pay\""
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -125,7 +125,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B07",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A log message contains a phrase that appears in many unrelated services. What should the operator add to the query?",
+    "prompt": "Cloud Run services cart, pay and pay-worker all log \"connection reset\". Which condition, added to that search, returns entries for cart and pay only?",
     "questionId": "gcp-ace-gcpace-n16-b07-002",
     "sourceRefs": [
       "gcp-logging-setup",
@@ -145,46 +145,45 @@
         "errorCorrection": "Do not assume a human-readable rendering has the same field path as the stored entry.",
         "mechanismOrProperty": "Logging exposes structured payload, resource, severity, labels, and timestamp fields for inspection.",
         "scenarioApplication": "Build and test the query from a representative entry before applying it to a broad scope.",
-        "transfer": "Copy field paths from a representative stored entry and test the filter on that entry before running it against a wide scope.",
-        "url": "https://docs.cloud.google.com/logging/docs/setup"
+        "url": "https://docs.cloud.google.com/logging/docs/view/logging-query-language"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Viewer column headers are display labels and may not match the stored field paths."
+          "text": "Column headers are display labels and may differ from the stored field paths."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "API reference names describe requests, not necessarily the paths in the stored log entry."
+          "text": "An API reference describes requests, which can differ from what the application logs."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "The summary line is a display format, not the field names."
+          "text": "The summary line is shortened display text and does not show the field paths."
         }
       ],
-      "reason": "Filters must match the stored log-entry schema.",
+      "reason": "A stored entry's JSON shows the field paths that a filter has to use.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Use the field names stored in the entry"
+          "text": "In the expanded JSON view of a sample log entry"
         },
         {
           "optionId": "B",
-          "text": "Use field names taken from the log viewer's column headers"
+          "text": "In the column headers of the results table"
         },
         {
           "optionId": "C",
-          "text": "Use the field paths from the service's public API reference"
+          "text": "In the request schema of the service's API reference"
         },
         {
           "optionId": "D",
-          "text": "Use the summary line shown in the results list"
+          "text": "In the summary line of a result in Logs Explorer"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -192,7 +191,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B07",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team wants to inspect structured fields from one log entry to build a reliable filter. What should it do?",
+    "prompt": "Before writing a filter on an application's structured log data, where do you find the exact field paths to type?",
     "questionId": "gcp-ace-gcpace-n16-b07-003",
     "sourceRefs": [
       "gcp-logging-setup",
@@ -208,50 +207,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is time-scoped evidence versus unbounded history.",
-        "errorCorrection": "Do not attribute old or late logs to a deployment without checking timestamps.",
-        "mechanismOrProperty": "Log queries evaluate entries by timestamp and other fields.",
-        "scenarioApplication": "Use the release start and end times, allowing for clock skew and delayed delivery.",
-        "transfer": "Pin incident queries to explicit start and end times; relative ranges drift while you work.",
-        "url": "https://docs.cloud.google.com/logging/docs/setup"
+        "boundaryOrTradeoff": "These date-only bounds follow UTC days; for a day in another time zone, one option is to write explicit times with the matching offset.",
+        "errorCorrection": "A date-only value marks the instant at midnight UTC that starts the day, not the whole day.",
+        "mechanismOrProperty": "In the Logging query language, YYYY-MM-DD in a timestamp comparison is read as YYYY-MM-DDT00:00:00Z, and timestamp is compared as a point in time.",
+        "scenarioApplication": "For the 22 December rollout, use >= \"2026-12-22\" together with < \"2026-12-23\" to include the whole day and stop before the next one begins.",
+        "transfer": "For any run of whole days, start with >= the first date and end with < the date after the last one.",
+        "url": "https://docs.cloud.google.com/logging/docs/view/logging-query-language"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "A relative range moves with the current time, so it does not pin the deployment window."
+          "text": "Both dates mean the same midnight instant, 00:00:00Z on the 22nd, so entries stamped later that day are left out."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Without an end time, entries written after the rollout finished are included."
+          "text": "Regular expressions apply to string fields, while timestamp is a time value, so this text prefix does not select the day."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A resource filter selects what produced entries, not when they were written."
+          "text": "The first bound means midnight at the start of the 21st, so almost all entries from the 21st are returned too."
         }
       ],
-      "reason": "Time bounds separate the deployment signal from unrelated history.",
+      "reason": "A date without a time is read as 00:00:00Z at the start of that day, so from the 22nd inclusive to the 23rd exclusive covers exactly the 22nd in UTC.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Fixed start and end timestamps matching the rollout"
+          "text": "timestamp>=\"2026-12-22\" AND timestamp<\"2026-12-23\""
         },
         {
           "optionId": "B",
-          "text": "A relative time range of the last 24 hours"
+          "text": "timestamp>=\"2026-12-22\" AND timestamp<=\"2026-12-22\""
         },
         {
           "optionId": "C",
-          "text": "A start time at the deployment, left open-ended"
+          "text": "timestamp=~\"^2026-12-22\""
         },
         {
           "optionId": "D",
-          "text": "A filter on the deployment's resource name"
+          "text": "timestamp>\"2026-12-21\" AND timestamp<\"2026-12-23\""
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -259,7 +258,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B07",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A service owner wants to inspect only logs generated during a deployment window. Which constraint is essential?",
+    "prompt": "A rollout ran all day on 22 December 2026 (UTC). Which Logs Explorer filter returns every entry timestamped that day, and none from other days?",
     "questionId": "gcp-ace-gcpace-n16-b07-004",
     "sourceRefs": [
       "gcp-logging-setup",
@@ -277,48 +276,48 @@
       "details": {
         "boundaryOrTradeoff": "The boundary is structured source identity versus message interpretation.",
         "errorCorrection": "Do not infer service ownership from message wording alone.",
-        "mechanismOrProperty": "Log entries include resource and label context that can be used to filter or group.",
+        "mechanismOrProperty": "Log entries include resource and label context that can be used to filter or group them.",
         "scenarioApplication": "Use stable service identifiers and confirm that both services emit the field consistently.",
-        "transfer": "Separate sources inside a project by the resource or service field; project-level fields only help when comparing across projects.",
-        "url": "https://docs.cloud.google.com/logging/docs/setup"
+        "transfer": "Separate sources inside a project by the resource or service field rather than by message wording, log stream or request ID.",
+        "url": "https://docs.cloud.google.com/logging/docs/view/logging-query-language"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Service names in messages are unreliable for separating sources."
+          "text": "Instance identifiers change as instances come and go, so they do not name a service."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Both services run in the same project, so the project ID is identical for their entries and cannot separate them."
+          "text": "The project_id label names the containing project, which two services can share, so it may match both."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Bucket retention controls how long entries are kept, not which service wrote them."
+          "text": "The location label gives the region where a service runs, which two services can share, so it may match both."
         }
       ],
-      "reason": "Source identity is needed to compare workloads.",
+      "reason": "The service_name label of the monitored resource names the Cloud Run service that produced each entry, so it separates the two sources.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "The service name or monitored-resource labels"
+          "text": "The service_name label of the monitored resource"
         },
         {
           "optionId": "B",
-          "text": "A text search for each service's name in messages"
+          "text": "The instanceId label carried on each of the log entries"
         },
         {
           "optionId": "C",
-          "text": "The project ID shown in each entry's resource labels"
+          "text": "The project_id label of the monitored resource"
         },
         {
           "optionId": "D",
-          "text": "The retention period of the log bucket that stores the entries"
+          "text": "The location label of the monitored resource"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -326,7 +325,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B07",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team wants to compare logs from two services in the same project. Which query dimension should separate them?",
+    "prompt": "Two Cloud Run services deployed side by side both write to stdout, and you want to compare their logs. What separates the two reliably?",
     "questionId": "gcp-ace-gcpace-n16-b07-005",
     "sourceRefs": [
       "gcp-logging-setup",
@@ -347,7 +346,7 @@
         "mechanismOrProperty": "Logging entries can expose status and service context for filtering.",
         "scenarioApplication": "Use text search as a supplement, not the sole contract, and validate matching entries.",
         "transfer": "Prefer the structured status or method of the call over matching a word in the message, and verify a few matching entries by eye.",
-        "url": "https://docs.cloud.google.com/logging/docs/setup"
+        "url": "https://docs.cloud.google.com/logging/docs/reference/audit/auditlog/rest/Shared.Types/AuditLog"
       },
       "messages": [
         {
@@ -396,7 +395,7 @@
     "prompt": "An operator needs to find entries that indicate an authorization failure. Which filter should it prefer?",
     "questionId": "gcp-ace-gcpace-n16-b07-006",
     "sourceRefs": [
-      "gcp-logging-setup",
+      "gcp-AuditLog",
       "google-ace-standard-exam-guide"
     ],
     "trackId": "google-cloud-associate-cloud-engineer"
@@ -414,45 +413,45 @@
         "mechanismOrProperty": "Logging views and queries operate within selected scopes and filters.",
         "scenarioApplication": "Narrow the project or resource and verify the query as the actual operator identity.",
         "transfer": "When results come from an unexpected place, check the scope you are searching before the routing behind it.",
-        "url": "https://docs.cloud.google.com/logging/docs/setup"
+        "url": "https://docs.cloud.google.com/logging/docs/view/troubleshoot"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Retention does not change which project's entries appear."
+          "text": "Logs Explorer in the console does not take its search scope from your gcloud config."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Log-based metrics count matching entries; they do not add entries from other projects to a query."
+          "text": "Exclusions change what gets stored, not which projects a query searches."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Agent settings do not change the query's project scope."
+          "text": "Bucket location and views do not add a project to what the query searches."
         }
       ],
-      "reason": "Viewer context and query scope can include more resources than intended.",
+      "reason": "The selected scope and filter decide which resources' entries a query returns.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "The selected scope, filters, and viewer context"
+          "text": "The scope the query searches and the conditions in the query's filter"
         },
         {
           "optionId": "B",
-          "text": "The age limit of the entries kept in the project"
+          "text": "The project set in your gcloud config and the query's filter"
         },
         {
           "optionId": "C",
-          "text": "The log-based metrics that are defined in the project"
+          "text": "The exclusion filters on that project's _Default sink"
         },
         {
           "optionId": "D",
-          "text": "The Ops Agent configuration on the project's VMs"
+          "text": "The location of that project's log bucket and its views"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -460,7 +459,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B07",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A log query returns entries from an unexpected project. What should the operator check?",
+    "prompt": "A Logs Explorer query returns entries from a project you did not expect. What should you check first?",
     "questionId": "gcp-ace-gcpace-n16-b07-007",
     "sourceRefs": [
       "gcp-logging-setup",
@@ -477,27 +476,26 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "The boundary is reusable investigation query versus one-off visual state.",
-        "errorCorrection": "Do not preserve a query with hidden project or time assumptions.",
+        "errorCorrection": "Do not preserve a query with hidden assumptions from one incident.",
         "mechanismOrProperty": "The query can be reapplied to current entries as long as fields and semantics remain stable.",
         "scenarioApplication": "Version or review important queries when logging schemas change.",
-        "transfer": "Save a query with the assumptions that make it work, and review it when the logging schema it depends on changes.",
-        "url": "https://docs.cloud.google.com/logging/docs/setup"
+        "url": "https://docs.cloud.google.com/logging/docs/view/building-queries"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Hardcoding the last incident's project and time window creates hidden assumptions, so the query will not work for the next incident."
+          "text": "Replacement VMs get new instance IDs, so a query pinned to the current ones stops matching the workload."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "A phrase from one past error matches only that failure and misses other incidents."
+          "text": "Summary fields change what each result line displays. They do not filter entries or record who maintains the query."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "An instance ID is specific to one resource that may be gone by the next incident."
+          "text": "Structured entries keep their data in jsonPayload fields, so a textPayload expression can miss them and breaks when message wording changes."
         }
       ],
       "reason": "Reusable queries need a documented contract and bounded scope.",
@@ -511,15 +509,15 @@
         },
         {
           "optionId": "B",
-          "text": "A fixed project ID and time window copied from the last incident"
+          "text": "Structured filters pinned to the current VMs' instance IDs"
         },
         {
           "optionId": "C",
-          "text": "A free-text phrase copied from one past error message"
+          "text": "Summary fields that display the service and error code"
         },
         {
           "optionId": "D",
-          "text": "A filter on one VM instance ID from the last incident"
+          "text": "A regular expression over textPayload in place of field filters"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -548,7 +546,7 @@
         "mechanismOrProperty": "Logging access and views can restrict which buckets or resources a user can query.",
         "scenarioApplication": "Test the view with the developer identity and keep audit access separate.",
         "transfer": "Give people access to the slice of logs they need through a view, rather than widening roles over entire projects.",
-        "url": "https://docs.cloud.google.com/logging/docs/setup"
+        "url": "https://docs.cloud.google.com/logging/docs/logs-views"
       },
       "messages": [
         {
@@ -559,12 +557,12 @@
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "A sink to a shared bucket gives broad access to all copied logs and does not limit what developers can query."
+          "text": "An alert sends a notification when entries match. It does not let developers inspect and query the logs."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "An organization-level role exposes logs from every project, which breaks the need-to-know requirement."
+          "text": "A log scope selects which projects a query searches, but it does not restrict what roles can read."
         }
       ],
       "reason": "Log visibility should follow least privilege and need-to-know.",
@@ -582,11 +580,11 @@
         },
         {
           "optionId": "C",
-          "text": "A log sink that copies all project logs into one shared bucket"
+          "text": "A log-based alert in each project that emails developers on matching entries"
         },
         {
           "optionId": "D",
-          "text": "An organization-level Logs Viewer role for the developer group"
+          "text": "A log scope limited to only the projects the developers need"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -610,50 +608,49 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is explicit correlation metadata versus time-only approximation.",
-        "errorCorrection": "Do not reconstruct request identity from timestamps alone when a correlation field exists.",
-        "mechanismOrProperty": "Log entries can carry structured trace or request metadata that can be filtered.",
-        "scenarioApplication": "Propagate stable correlation IDs and use them consistently in the query and runbook.",
-        "transfer": "Carry a correlation or trace identifier through every service so one request can be followed across logs later.",
-        "url": "https://docs.cloud.google.com/logging/docs/setup"
+        "boundaryOrTradeoff": "This works for entries that carry the trace value. A span ID narrows the view to one operation within the trace, which helps when inspecting a single step.",
+        "errorCorrection": "The special trace key in stdout JSON does not remain under that name in jsonPayload.",
+        "mechanismOrProperty": "For structured logs written by Cloud Run services, Logging recognizes logging.googleapis.com/trace and moves its value into the LogEntry trace field. Other ordinary JSON fields stay in jsonPayload.",
+        "scenarioApplication": "Each service sets the key to the same request's trace ID, so filtering on trace collects that request's entries from all the services involved.",
+        "url": "https://docs.cloud.google.com/logging/docs/structured-logging"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Many entries share a timestamp; it does not identify the request."
+          "text": "Logging moves this special key out of jsonPayload into its own LogEntry field, so a filter on this path finds no matching entries."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "The same service serves many requests, so its resource labels do not identify one request."
+          "text": "A span ID identifies a single operation within a trace, so matching it would not collect the whole request across the services."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "The insertId identifies one entry, not the request context."
+          "text": "This identifier belongs to the separate operation object, which setting the trace key does not fill, so these entries would not match."
         }
       ],
-      "reason": "Correlation identifiers narrow an investigation across logs and services.",
+      "reason": "Logging reads the special key logging.googleapis.com/trace from the JSON line and stores its value in the LogEntry's trace field, which the request's entries share across services.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "The correlation metadata stored on each entry"
+          "text": "The `trace` field, compared with the request's trace ID"
         },
         {
           "optionId": "B",
-          "text": "The entry's timestamp within a narrow time window"
+          "text": "The `jsonPayload.\"logging.googleapis.com/trace\"` field"
         },
         {
           "optionId": "C",
-          "text": "The resource labels of the service that served the request"
+          "text": "The `spanId` field, compared with the span ID of the request"
         },
         {
           "optionId": "D",
-          "text": "The insertId shown in the results list"
+          "text": "The `operation.id` field, compared with that trace ID"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -661,7 +658,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B07",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "An operator must find every log entry produced by one user request that passed through several services. What should the query filter on?",
+    "prompt": "One request crosses several Cloud Run services. Each writes JSON to stdout with logging.googleapis.com/trace set to that request's trace ID. Which field should the filter match to get its entries?",
     "questionId": "gcp-ace-gcpace-n16-b07-010",
     "sourceRefs": [
       "gcp-logging-setup",
@@ -677,50 +674,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is inspecting the stored entry structure versus configuring export or retention.",
-        "errorCorrection": "Do not assume the rendered message contains every structured field or vice versa.",
-        "mechanismOrProperty": "The viewer shows the stored entry structure used by filters and analytics.",
-        "scenarioApplication": "Use the raw and structured views to create reliable queries and parsers.",
-        "transfer": "Open one representative entry before writing any filter or parser, so the query matches the stored structure rather than an assumption.",
-        "url": "https://docs.cloud.google.com/logging/docs/setup"
+        "boundaryOrTradeoff": "One entry shows its own structure; entries from other sources or log types may carry different fields.",
+        "errorCorrection": "Expanding an entry shows its structure, not how it is exported, indexed or retained.",
+        "mechanismOrProperty": "Logs Explorer lets you expand a log entry and see its fields as stored, including nested ones.",
+        "scenarioApplication": "Open a representative entry before writing a filter, and take the field path from the JSON instead of assuming it from the message text.",
+        "transfer": "When a filter returns nothing, compare its field paths with an expanded entry that you expected it to match.",
+        "url": "https://docs.cloud.google.com/logging/docs/view/logs-explorer-interface"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "The entry view shows the stored fields. Whether a sink has exported the entry is configured and monitored on the sink."
+          "text": "A log entry does not record which sinks exported it or what each of them received."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Retention is set on the log bucket. The entry view shows the stored fields of the entry, not a deletion date."
+          "text": "The expanded entry does not list the bucket's indexes, and filters can use fields without custom indexes."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Permissions of the writer are not part of the stored entry. The view shows the payload and its fields."
+          "text": "Stored log entries are not rewritten when a parser changes later, so the JSON shows no new values."
         }
       ],
-      "reason": "Field inspection is a query-design and troubleshooting step.",
+      "reason": "The expanded JSON shows the stored structure of the entry, so the team can see the path that holds a value and use it in Logs Explorer filters.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "It shows the stored fields, so filters can use the right paths"
+          "text": "Under which field path a given value ended up in the entry"
         },
         {
           "optionId": "B",
-          "text": "It shows which sinks have already exported the entry to their destinations"
+          "text": "Through which sinks a copy of the entry was sent onward"
         },
         {
           "optionId": "C",
-          "text": "It shows how long the entry remains before its bucket deletes it"
+          "text": "Which of its fields the log bucket has indexed for faster queries"
         },
         {
           "optionId": "D",
-          "text": "It shows the IAM roles that allowed the application to write the entry"
+          "text": "Which values a changed parser would now put in its fields"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -728,7 +725,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B07",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team inspects the raw payload and parsed fields of a single log entry in Logs Explorer. Why is that useful?",
+    "prompt": "A team opens one log entry in Logs Explorer and expands it to the full JSON. Which question does that settle?",
     "questionId": "gcp-ace-gcpace-n16-b07-011",
     "sourceRefs": [
       "gcp-logging-setup",
@@ -748,46 +745,45 @@
         "errorCorrection": "Do not conclude there was no spike from an overly narrow or future-only query.",
         "mechanismOrProperty": "Logs have event timestamps and may arrive or become queryable after the operation time.",
         "scenarioApplication": "Start around the incident window and expand slightly to account for delay.",
-        "transfer": "Widen the window slightly on both sides of an incident to cover delayed delivery, and keep the bound explicit.",
-        "url": "https://docs.cloud.google.com/logging/docs/setup"
+        "url": "https://docs.cloud.google.com/logging/docs/view/troubleshoot"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "The default range may miss an event earlier than the last hour."
+          "text": "receiveTimestamp records arrival, so late entries fall outside an exact 09:00 bound."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Starting at the alert can miss the events that caused it."
+          "text": "Live tailing streams entries as they come in and does not replay the past."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Capping the number of entries can cut off the spike when the range holds more entries than the cap."
+          "text": "A new log-based metric does not count entries received before it was created."
         }
       ],
-      "reason": "Time range and delivery delay can hide transient entries.",
+      "reason": "The event window goes on timestamp, and late delivery means the results can still grow.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "A bounded range around the event plus ingestion delay"
+          "text": "Filter timestamp around 09:00, and repeat the query later on"
         },
         {
           "optionId": "B",
-          "text": "The default last-hour range with automatic refresh on"
+          "text": "Filter receiveTimestamp around 09:00, and repeat the query later on"
         },
         {
           "optionId": "C",
-          "text": "A range that starts exactly when the alert notification arrived"
+          "text": "Start live tailing now, so that it replays the entries since 09:00"
         },
         {
           "optionId": "D",
-          "text": "A range around the event, limited to the first 100 entries returned"
+          "text": "Add a metric over those errors now, then chart it around 09:00"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -795,10 +791,10 @@
     },
     "mentalUnitId": "GCPACE-N16-B07",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team wants to avoid missing a short-lived error spike while investigating. What query choice helps?",
+    "prompt": "An error spike lasted about a minute around 09:00, and some hosts deliver their logs late. How should you look for it?",
     "questionId": "gcp-ace-gcpace-n16-b07-012",
     "sourceRefs": [
-      "gcp-logging-setup",
+      "gcp-troubleshoot",
       "google-ace-standard-exam-guide"
     ],
     "trackId": "google-cloud-associate-cloud-engineer"
@@ -811,50 +807,49 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is resource-context filtering versus text search.",
-        "errorCorrection": "Do not search a fleet by container message when the resource labels are available.",
-        "mechanismOrProperty": "Logging attaches monitored-resource and workload context to entries.",
-        "scenarioApplication": "Use stable namespace, cluster, workload, and container dimensions and test after rollout.",
-        "transfer": "Identify a workload by namespace, cluster, and workload labels rather than by pod or node, because those are the names that survive rescheduling.",
-        "url": "https://docs.cloud.google.com/logging/docs/setup"
+        "boundaryOrTradeoff": "The filter selects by label, so other workloads using `app=checkout` would also match; add cluster and namespace conditions to narrow it. Results are also limited to entries still retained.",
+        "errorCorrection": "Kubernetes Pod labels are log entry labels, not monitored-resource labels.",
+        "mechanismOrProperty": "GKE container logs use the k8s_container resource, whose labels are project_id, location, cluster_name, namespace_name, pod_name and container_name. Pod labels are carried separately in the entry's `labels` map under `k8s-pod/`.",
+        "scenarioApplication": "Current and earlier `checkout` Pods carried `app=checkout`, so filtering on that entry label collects their stdout without listing individual Pod names.",
+        "url": "https://developers.google.com/resources/api-libraries/documentation/logging/v2/java/latest/com/google/api/services/logging/v2/model/LogEntry.html"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Pod names are ephemeral and change with restarts."
+          "text": "The k8s_container resource has a fixed set of labels without `app`, so this condition does not match the Pod label."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Text search matches unrelated logs that mention the name."
+          "text": "The k8s_pod resource type holds Pod events, so this filter does not return what the application wrote to stdout."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Nodes run many workloads, so this mixes sources."
+          "text": "This condition looks for cluster-level audit records about the Deployment object, while stdout lines are logged under k8s_container."
         }
       ],
-      "reason": "Workload labels identify Kubernetes log sources more reliably than message text.",
+      "reason": "Application output is logged under k8s_container, and Pod labels appear in the entry's own `labels` map with the `k8s-pod/` prefix, so this matches current and earlier Pods that carried `app=checkout`.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Kubernetes resource type and workload labels"
+          "text": "resource.type=\"k8s_container\" AND labels.\"k8s-pod/app\"=\"checkout\""
         },
         {
           "optionId": "B",
-          "text": "The pod names seen during the incident"
+          "text": "resource.type=\"k8s_container\" AND resource.labels.app=\"checkout\""
         },
         {
           "optionId": "C",
-          "text": "A text search for the workload's name"
+          "text": "resource.type=\"k8s_pod\" AND resource.labels.pod_name:\"checkout-\""
         },
         {
           "optionId": "D",
-          "text": "The node names that ran the workload's pods"
+          "text": "resource.type=\"k8s_cluster\" AND protoPayload.resourceName:\"deployments/checkout\""
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -862,7 +857,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B07",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team wants to find all logs for a single Kubernetes workload. Which fields should it prefer?",
+    "prompt": "GKE Deployment `checkout` labels its Pods `app=checkout`. You need what they wrote to stdout, from both current and earlier Pods. Which Logs Explorer filter returns it?",
     "questionId": "gcp-ace-gcpace-n16-b07-013",
     "sourceRefs": [
       "gcp-logging-setup",
@@ -878,50 +873,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is query-scope optimization versus data lifecycle mutation.",
-        "errorCorrection": "Do not destroy data or add unrelated infrastructure to solve an unbounded query.",
-        "mechanismOrProperty": "The Logging query evaluates entries that match the selected scope and predicates.",
-        "scenarioApplication": "Start with the smallest evidence window and record why each expansion is needed.",
-        "transfer": "Cost and latency of any log query follow the data it touches, so narrow the time, source, and fields before changing storage or tools.",
-        "url": "https://docs.cloud.google.com/logging/docs/setup"
+        "boundaryOrTradeoff": "A query that is too narrow can miss relevant entries, so widen it step by step if the expected result does not appear.",
+        "errorCorrection": "A slow search over a broad scope calls for a narrower query before any change to the log setup.",
+        "mechanismOrProperty": "The Logging query language can restrict results by time, resource and severity alongside the phrase being searched.",
+        "scenarioApplication": "For a phrase search in a large bucket, adding these terms limits how much of the bucket has to be searched.",
+        "transfer": "When any log search is slow, first state when, where and how severe the event was, then consider other tools.",
+        "url": "https://docs.cloud.google.com/logging/docs/view/logging-query-language"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Longer retention makes broad scans larger, not cheaper."
+          "text": "The upgrade enables SQL and does not shrink what this search has to read."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Analytics does not reduce the scope of a broad query."
+          "text": "A view covering the whole bucket leaves the same entries to be searched."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Page size changes how results are displayed, not how much data the query scans."
+          "text": "A log-based metric counts matching entries as they arrive and leaves this search over stored logs unchanged."
         }
       ],
-      "reason": "Filtering reduces the data scanned and the investigation surface.",
+      "reason": "Narrowing the time range, resource and severity reduces the entries the search must read, and it needs only a change to the query.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Add time, resource, severity, and field filters"
+          "text": "Add time, resource and severity terms to the query"
         },
         {
           "optionId": "B",
-          "text": "Increase the bucket's retention"
+          "text": "Upgrade the bucket to Log Analytics, then search"
         },
         {
           "optionId": "C",
-          "text": "Upgrade the bucket for Log Analytics first"
+          "text": "Run the same query through a view of that whole bucket"
         },
         {
           "optionId": "D",
-          "text": "Raise the page size so results load in fewer pages"
+          "text": "Create a log-based metric for that text, then search again"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -929,7 +924,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B07",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A log query is expensive because it scans all messages in a large bucket. Which first change is most effective?",
+    "prompt": "A Logs Explorer search for a phrase in a large log bucket is slow. Which change should you try first?",
     "questionId": "gcp-ace-gcpace-n16-b07-014",
     "sourceRefs": [
       "gcp-logging-setup",
@@ -949,46 +944,45 @@
         "errorCorrection": "Do not assume the viewer is broken before checking whether the application emitted or forwarded the entry.",
         "mechanismOrProperty": "The end-to-end log path has multiple contracts that must all be valid.",
         "scenarioApplication": "Trace a known test entry from application output to the viewer.",
-        "transfer": "For missing logs, send one known test entry and watch where it stops: application output, collection, authorization, or the viewer.",
         "url": "https://docs.cloud.google.com/logging/docs/setup"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Retention does not explain why new entries are missing."
+          "text": "Views and indexes shape how stored entries are read, not whether new ones are sent."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Log-based metrics and alerts consume entries that already exist; they do not decide whether the application wrote new ones."
+          "text": "Retention, region and linked datasets did not change with the application's logger settings."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Reader roles decide who can see entries, not whether the application wrote any."
+          "text": "A sink's destination and writer identity govern where received entries are delivered, and changing logger settings alters neither."
         }
       ],
-      "reason": "Missing logs can arise at source, collection, authorization, filtering, or viewing stages.",
+      "reason": "A logger change can break emission, the path to Logging or authorisation, so follow a test entry from the application onward.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Logger config, write path, and permissions"
+          "text": "The process's output target, transport path and write permission"
         },
         {
           "optionId": "B",
-          "text": "The log bucket's retention and whether it is locked"
+          "text": "The log bucket's views, field indexes and read permission"
         },
         {
           "optionId": "C",
-          "text": "The log-based metrics and alerting policies for the service"
+          "text": "The retention period, region and analytics link of the bucket"
         },
         {
           "optionId": "D",
-          "text": "The IAM roles of the people who read the logs"
+          "text": "The log sink's destination, writer identity and destination permission"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -996,7 +990,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B07",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team sees no entries after changing an application logger. What should it inspect?",
+    "prompt": "After a change to an application's logger settings, its new entries are missing from Cloud Logging. What should you trace?",
     "questionId": "gcp-ace-gcpace-n16-b07-015",
     "sourceRefs": [
       "gcp-logging-setup",
@@ -1017,45 +1011,45 @@
         "mechanismOrProperty": "Logging queries can combine text predicates with structured fields.",
         "scenarioApplication": "Validate the environment field and inspect a sample of matching entries.",
         "transfer": "Treat each fact you need, such as the phrase and the environment, as its own condition in the query instead of one standing in for the other.",
-        "url": "https://docs.cloud.google.com/logging/docs/setup"
+        "url": "https://docs.cloud.google.com/logging/docs/view/logging-query-language"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "The _Default bucket stores entries from every environment in the project, so its name does not prove production origin."
+          "text": "Staging errors use the same severity levels, so they would be counted."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "A deployment time window does not identify the environment, because non-production entries share the same timestamps."
+          "text": "Staging can run on the same resource type, so its entries would match."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "insertId only deduplicates entries and does not encode the environment."
+          "text": "Staging entries in the same project can land in that bucket too, proving nothing."
         }
       ],
-      "reason": "The phrase and environment are separate dimensions of evidence.",
+      "reason": "Environment is a separate fact and needs its own condition on a field that records it.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "A message condition plus an environment or resource filter"
+          "text": "The phrase AND the environment label on the entry"
         },
         {
           "optionId": "B",
-          "text": "A message condition plus a filter on the _Default log bucket name"
+          "text": "The phrase AND the severity level that production uses"
         },
         {
           "optionId": "C",
-          "text": "The time window of the last production deploy plus a message condition"
+          "text": "The resource type that production runs on AND the phrase"
         },
         {
           "optionId": "D",
-          "text": "A filter on the insertId prefix of entries plus a message condition"
+          "text": "The log bucket that production writes to AND the phrase"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1063,10 +1057,10 @@
     },
     "mentalUnitId": "GCPACE-N16-B07",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team wants a query that finds messages containing a phrase but also verifies the entry came from production. Which design is strongest?",
+    "prompt": "A query must find the phrase \"payment failed\" and count it when it came from production, in a project that also runs staging. Which design fits?",
     "questionId": "gcp-ace-gcpace-n16-b07-016",
     "sourceRefs": [
-      "gcp-logging-setup",
+      "gcp-logging-query-language",
       "google-ace-standard-exam-guide"
     ],
     "trackId": "google-cloud-associate-cloud-engineer"
@@ -1079,50 +1073,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is evidence-preserving incident record versus visual memory.",
+        "boundaryOrTradeoff": "Links and queries do not preserve the entries: by default, _Default and user-defined buckets keep them for 30 days and _Required keeps them for 400 days.",
         "errorCorrection": "Do not rely on an unscoped screenshot with no timestamp or resource identity.",
-        "mechanismOrProperty": "Log entries and queries provide durable context for the incident record when access is preserved.",
-        "scenarioApplication": "Record enough detail to re-open the entries under the incident permissions.",
-        "transfer": "Record evidence as links and a saved query that others with access can re-open, not as copies that lose their context.",
-        "url": "https://docs.cloud.google.com/logging/docs/setup"
+        "mechanismOrProperty": "Links and a saved query re-open log entries only for people with access and only while the entries are within their bucket's retention period.",
+        "scenarioApplication": "Record the filter text, time range and entry links so the reviewer can re-open the entries under the incident permissions.",
+        "transfer": "If an incident record must outlast retention, extend the bucket's retention or export a preserved copy of the entries before they expire.",
+        "url": "https://docs.cloud.google.com/logging/docs/view/logs-explorer-interface"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Copies without the query or time range cannot be re-opened or reproduced against the source entries."
+          "text": "A log scope lists what is searched and does not record the search you ran."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "A filter with no time range matches different entries as new logs arrive, so it cannot reproduce the exact set."
+          "text": "One trace shows one request and not the search that found the evidence."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A screenshot shows what was on screen but cannot be re-opened or verified against the entries."
+          "text": "A sink filter defines which entries are routed, which differs from the search you ran to find the evidence."
         }
       ],
-      "reason": "Evidence must be reproducible and attributable after the viewer changes.",
+      "reason": "The filter text, time range and entry links let a reviewer with access reach the same evidence while the entries are still retained.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Entry links, timestamps, and the exact query used"
+          "text": "The filter text, its time range, and links to the entries"
         },
         {
           "optionId": "B",
-          "text": "Exported copies of the matching entries, saved without the query or time range"
+          "text": "The log scope name, its time range, and links to its projects"
         },
         {
           "optionId": "C",
-          "text": "A saved filter without its time range"
+          "text": "The trace ID, its time range, and links to its spans"
         },
         {
           "optionId": "D",
-          "text": "Screenshots of the Logs Explorer results"
+          "text": "The sink filter, its time range, and a link to its destination"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1130,7 +1124,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B07",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team wants to annotate an incident with the exact log entries that led to the decision. What should it preserve?",
+    "prompt": "An incident report must let a reviewer arrive at the same evidence that you did. What should it record?",
     "questionId": "gcp-ace-gcpace-n16-b07-017",
     "sourceRefs": [
       "gcp-logging-setup",
@@ -1150,46 +1144,45 @@
         "errorCorrection": "Do not assume a viewer filter protects an external destination from receiving an entry.",
         "mechanismOrProperty": "Viewer queries affect inspection while sinks affect delivery and storage copies.",
         "scenarioApplication": "Use viewer filters for investigation and sink filters for data movement or retention boundaries.",
-        "transfer": "Use a viewer filter to look at data and a sink filter to move it; changing one never changes the other.",
-        "url": "https://docs.cloud.google.com/logging/docs/setup"
+        "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "A sink to another destination selects what is copied there; it does not change what is stored in the source bucket (only the _Default sink decides what the _Default bucket receives)."
+          "text": "This swaps the two, since a viewer query does not alter routing."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "This reverses the roles of the two filters."
+          "text": "Saving a viewer query stores the text and creates no exclusion on a sink."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A sink filter decides what is routed to a destination, so it does more than limit a display."
+          "text": "A sink filter applies to entries received afterwards and does not send stored ones."
         }
       ],
-      "reason": "Viewing and routing occur at different stages and have different consequences.",
+      "reason": "Viewer filters act at query time, while sink filters act as entries are routed.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "A viewer filter limits what is shown; a sink filter limits what is routed"
+          "text": "Explorer filters change what you see; sink filters choose which entries are sent"
         },
         {
           "optionId": "B",
-          "text": "A sink to another destination limits what is stored in the source bucket; viewer filters limit what is shown"
+          "text": "Explorer filters change what sinks send; sink filters choose what you see"
         },
         {
           "optionId": "C",
-          "text": "Viewer filters limit what is routed; sink filters limit what is shown"
+          "text": "Saved Explorer filters become sink exclusions; sink filters choose what is sent"
         },
         {
           "optionId": "D",
-          "text": "Both kinds of filter limit what is shown, in different views"
+          "text": "A sink filter also sends stored entries; Explorer filters change the view"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1197,7 +1190,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B07",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team needs to distinguish a log viewer filter from a sink filter. Which statement is correct?",
+    "prompt": "Which statement about Logs Explorer filters and sink filters is correct?",
     "questionId": "gcp-ace-gcpace-n16-b07-018",
     "sourceRefs": [
       "gcp-logging-setup",

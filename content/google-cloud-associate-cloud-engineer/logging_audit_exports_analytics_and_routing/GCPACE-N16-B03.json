@@ -7,50 +7,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is log storage lifecycle versus log visualization.",
-        "errorCorrection": "Do not treat a dashboard or default query view as the retention policy.",
-        "mechanismOrProperty": "The bucket is a durable Logging destination whose lifecycle can be managed independently of the source resource.",
-        "scenarioApplication": "Choose location, retention, access, and routing before sending production logs there.",
-        "transfer": "The same bucket settings apply to any log class that needs its own lifecycle: set location, retention, and access on the destination, not on the viewing surface.",
-        "url": "https://docs.cloud.google.com/logging/docs/setup"
+        "boundaryOrTradeoff": "Locking a log bucket prevents updates to its retention policy and cannot be undone; it does not lengthen retention.",
+        "errorCorrection": "The fixed 400-day retention of _Required does not cover Data Access audit logs.",
+        "mechanismOrProperty": "By default, Data Access audit logs are routed to the _Default log bucket, which keeps entries for 30 days until custom retention is configured.",
+        "scenarioApplication": "The project's buckets and sinks are unchanged, so these logs are in _Default and its retention must be raised to at least 365 days.",
+        "transfer": "For any retention requirement, first find which log bucket receives the log type, then check that bucket's retention period.",
+        "url": "https://docs.cloud.google.com/logging/docs/store-log-entries"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Views limit who can see entries, not how long they are kept."
+          "text": "The 400-day period belongs to the _Required bucket, while Data Access logs go to _Default, which keeps them for 30 days unless changed."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Sinks route entries; they do not set retention."
+          "text": "The _Required bucket has a fixed 400-day retention that you can't change, and it does not store Data Access audit logs."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Versioning keeps object versions, not a defined log retention."
+          "text": "Locking freezes the current 30-day retention irreversibly, so entries still expire and the period can't be raised afterwards."
         }
       ],
-      "reason": "Log buckets store routed log entries and can have retention and access controls.",
+      "reason": "With unchanged buckets and sinks, Data Access audit logs are stored in the _Default bucket, which keeps entries for 30 days. Raising its retention to 365 days meets the one-year requirement.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "A log bucket with set retention"
+          "text": "Set retention on the _Default log bucket to 365 days"
         },
         {
           "optionId": "B",
-          "text": "A log view scoped to the team's application project"
+          "text": "Keep the current setup, since it already stores them for 400 days"
         },
         {
           "optionId": "C",
-          "text": "A log sink with a time filter"
+          "text": "Set retention on the _Required log bucket to 365 days"
         },
         {
           "optionId": "D",
-          "text": "A Cloud Storage bucket with Object Versioning"
+          "text": "Lock the retention policy of the _Default bucket"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -58,7 +58,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B03",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team wants logs retained for a defined period in a controlled location rather than relying on a default view. What Logging resource should it configure?",
+    "prompt": "Auditors require a project's Data Access audit logs to stay available in Cloud Logging for one year. Its log buckets and sinks have never been changed. What should the team do?",
     "questionId": "gcp-ace-gcpace-n16-b03-001",
     "sourceRefs": [
       "gcp-logging-setup",
@@ -77,9 +77,9 @@
         "boundaryOrTradeoff": "The boundary is enforced retention versus configurable cleanup.",
         "errorCorrection": "Do not lock a policy casually or assume an unlocked bucket satisfies an immutable retention requirement.",
         "mechanismOrProperty": "Logging bucket retention controls when entries can be deleted, with lock semantics affecting changes.",
-        "scenarioApplication": "Obtain approval before locking and document owner, duration, and legal or operational requirements.",
-        "transfer": "A retention period that must not be shortened by anyone only becomes a control once it is locked; before that it is a setting that can be edited back.",
-        "url": "https://docs.cloud.google.com/logging/docs/setup"
+        "scenarioApplication": "A retention period that must not be shortened by anyone only becomes a control once it is locked; before that it is a setting that can be edited back.",
+        "transfer": "Obtain approval before locking and document owner, duration, and legal or operational requirements.",
+        "url": "https://docs.cloud.google.com/logging/docs/buckets"
       },
       "messages": [
         {
@@ -90,34 +90,34 @@
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "An unlocked retention can be shortened again at any time."
+          "text": "An unlocked retention period can be shortened again at any time."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Exclusions stop entries from being stored at all."
+          "text": "A lifecycle delete rule removes old objects but does not stop someone deleting them earlier."
         }
       ],
-      "reason": "Retention enforcement protects the required evidence window.",
+      "reason": "A locked retention policy enforces the minimum period, so the required evidence window is protected against early deletion.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "A locked bucket retention policy"
+          "text": "A locked retention policy on the logging bucket"
         },
         {
           "optionId": "B",
-          "text": "Object Versioning on an export bucket"
+          "text": "Object Versioning that preserves deleted log files"
         },
         {
           "optionId": "C",
-          "text": "A longer default retention on _Default"
+          "text": "A longer minimum retention period on _Default"
         },
         {
           "optionId": "D",
-          "text": "An exclusion filter on the bucket's sink"
+          "text": "A lifecycle rule that deletes logs at a minimum age"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -208,38 +208,38 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is log-class lifecycle separation versus one shared retention policy.",
-        "errorCorrection": "Do not mix logs with incompatible retention or access requirements in one undifferentiated bucket.",
-        "mechanismOrProperty": "Log routing can select entries and bucket retention can be configured per destination.",
-        "scenarioApplication": "Define filters, ownership, access, and deletion rules for each class.",
-        "transfer": "Whenever two classes of data need different lifetimes, give each its own destination; one bucket has one retention period.",
+        "boundaryOrTradeoff": "Separating log classes means defining filters, ownership, access and deletion rules for each class instead of one shared policy.",
+        "errorCorrection": "Logs that need different retention periods belong in different log buckets.",
+        "mechanismOrProperty": "Log routing can select entries, and retention can be configured on each destination bucket.",
+        "scenarioApplication": "Audit logs and short-lived debug logs are routed to separate buckets, each with the retention period that class needs.",
+        "transfer": "When two classes of data need different lifetimes, give each its own destination with its own retention setting.",
         "url": "https://docs.cloud.google.com/logging/docs/setup"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Log scopes define which resources can be queried together; they do not set retention."
+          "text": "Log scopes define which resources can be queried together, so they do not set how long logs are kept."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Exclusion filters discard matching entries at ingestion; they do not keep logs for a different period."
+          "text": "An exclusion filter stops its sink from routing matching entries, but it sets no retention period for stored logs."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Log views do not have their own retention."
+          "text": "Log views do not have their own retention, so adding views would not give the two log types different lifetimes."
         }
       ],
-      "reason": "Different evidence classes require different lifecycle policies.",
+      "reason": "Retention is configured on a log bucket, so routing each class of logs to its own bucket lets each have its own retention period.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Separate buckets per retention need"
+          "text": "Separate log buckets per retention need"
         },
         {
           "optionId": "B",
@@ -251,7 +251,7 @@
         },
         {
           "optionId": "D",
-          "text": "Shorter retention on the debug logs' log view"
+          "text": "Separate log views per retention need"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -275,50 +275,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is storage location governance versus resource naming.",
-        "errorCorrection": "Do not review retention, log views, or sink writer permissions and assume the bucket's region changed.",
-        "mechanismOrProperty": "The bucket location determines where routed log entries are stored and can constrain later changes.",
-        "scenarioApplication": "Choose location before routing, and handle existing data under an approved migration or retention process.",
+        "boundaryOrTradeoff": "Adjusting filters, location policy or sink writer permissions does not change the region of an existing bucket. Existing data needs handling under an approved migration or retention process.",
+        "errorCorrection": "The boundary is where log entries are stored versus how they are routed there.",
+        "mechanismOrProperty": "A log bucket has a location that determines where routed entries are stored, and the region can't be changed after the bucket is created.",
+        "scenarioApplication": "Because this bucket is in a non-compliant region, review the bucket location, the sink destination that sends entries there, and the entries already stored in it.",
         "transfer": "Check the location of any log destination against residency rules before routing starts, because entries already stored there stay where they are.",
-        "url": "https://docs.cloud.google.com/logging/docs/setup"
+        "url": "https://docs.cloud.google.com/logging/docs/buckets"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Retention does not change where the data is stored."
+          "text": "Filters and the source project decide which entries are routed, not where they are stored."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Log views control who can read entries, not where the data is stored."
+          "text": "A location policy limits new resources and a key protects data; neither moves this bucket."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Writer permissions do not change the bucket's region."
+          "text": "Writer permissions control delivery and do not change the region of the destination."
         }
       ],
-      "reason": "Log location is part of the storage and compliance contract.",
+      "reason": "The bucket location decides where entries are stored and its region can't be changed after creation, so location, routing and stored entries need review.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "The bucket's location, routing, and handling of existing entries"
+          "text": "Bucket location, sink destination and the log entries already stored"
         },
         {
           "optionId": "B",
-          "text": "The bucket's retention period, lock status, and expiry of existing entries"
+          "text": "Sink inclusion filter, source project and the entries already stored"
         },
         {
           "optionId": "C",
-          "text": "The log views, field-level access, and reader roles on the bucket"
+          "text": "Resource location policy, encryption key and the entries already stored"
         },
         {
           "optionId": "D",
-          "text": "The sink's writer identity, its IAM roles, and destination permissions"
+          "text": "Sink writer identity, its IAM roles and the entries already stored"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -343,27 +343,27 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "The boundary is log-data authorization versus general project membership.",
-        "errorCorrection": "Do not expose audit entries because developers need debugging access.",
+        "errorCorrection": "Do not add a view or a bucket while developers keep a project-wide grant that reads audit entries.",
         "mechanismOrProperty": "Logging IAM can control access to buckets, views, and log data according to the configured model.",
         "scenarioApplication": "Grant developers only the application-log reader scope and reserve audit access for security roles.",
         "transfer": "Splitting by log class is the first step toward least privilege on logs: developers read the application bucket or view, security reads the rest.",
-        "url": "https://docs.cloud.google.com/logging/docs/setup"
+        "url": "https://docs.cloud.google.com/logging/docs/logs-views"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Logs Viewer on the project also shows audit logs to developers."
+          "text": "Logs Viewer on the project reads audit entries regardless of the extra view."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Private Logs Viewer adds Data Access logs, which is broader still."
+          "text": "Copying application entries elsewhere leaves audit logs readable to a project-wide Logs Viewer."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Retention does not decide who can query the logs."
+          "text": "An unconditioned View Accessor grant covers each view in the project, audit data included."
         }
       ],
       "reason": "Access boundaries are easier to enforce when sensitive log classes are separated.",
@@ -373,19 +373,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Separate buckets or log views with scoped IAM"
+          "text": "A log view of application entries, and View Accessor conditioned to that view"
         },
         {
           "optionId": "B",
-          "text": "One bucket with Logs Viewer granted to developers"
+          "text": "A log view of application entries, and Logs Viewer granted on the project"
         },
         {
           "optionId": "C",
-          "text": "Developers granted Private Logs Viewer on the project"
+          "text": "A new bucket of application entries, and Logs Viewer granted on the project"
         },
         {
           "optionId": "D",
-          "text": "A shorter retention on the audit logs"
+          "text": "A separate bucket for the audit entries, and View Accessor granted on the project"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -413,14 +413,14 @@
         "errorCorrection": "Do not look for Cloud Storage lifecycle rules on a log bucket; retention is its own setting.",
         "mechanismOrProperty": "The bucket's retention period decides when stored entries are deleted.",
         "scenarioApplication": "Document the retention clock and verify deletion behavior in a non-production scope before rollout.",
-        "transfer": "The same bucket-level setting removes expired entries for any log class, so choose the period per bucket rather than per entry.",
+        "transfer": "Retention is set per log bucket, but not every bucket allows a change: the _Required bucket's retention is fixed.",
         "url": "https://docs.cloud.google.com/logging/docs/setup"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Log buckets do not use Cloud Storage lifecycle rules."
+          "text": "Log buckets do not support Cloud Storage lifecycle rules, so such a rule cannot be set."
         },
         {
           "kind": "wrong_option",
@@ -444,7 +444,7 @@
         },
         {
           "optionId": "B",
-          "text": "Object Lifecycle Management rules on the log bucket"
+          "text": "Lifecycle rules that enforce retention on the log bucket"
         },
         {
           "optionId": "C",
@@ -487,17 +487,17 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "A retention lock does not prevent Log Analytics."
+          "text": "Log Analytics queries the upgraded bucket directly, so a linked dataset is optional."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "A linked dataset is optional; the bucket upgrade is what enables Log Analytics."
+          "text": "Retention decides how far back entries go and does not enable SQL queries."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Exclusions affect what is stored, not whether it can be analyzed."
+          "text": "A custom view can narrow access, but creating one does not enable Log Analytics."
         }
       ],
       "reason": "Log Analytics queries run only on log buckets that have been upgraded to use Log Analytics, so the bucket's upgrade status is what must be verified.",
@@ -507,19 +507,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Whether the bucket is upgraded for Log Analytics"
+          "text": "Whether the bucket has been upgraded so that it can use Log Analytics"
         },
         {
           "optionId": "B",
-          "text": "Whether the bucket's retention is locked"
+          "text": "Whether the bucket has a linked BigQuery dataset for Log Analytics"
         },
         {
           "optionId": "C",
-          "text": "Whether a BigQuery dataset already exists"
+          "text": "That the bucket keeps entries long enough for Log Analytics to read"
         },
         {
           "optionId": "D",
-          "text": "Whether the sink uses an exclusion filter"
+          "text": "If a log view has been defined on the bucket for Log Analytics"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -554,17 +554,17 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Filters affect new entries, not the retention obligations of stored ones."
+          "text": "Sink filters select which entries are routed and do not set how long a bucket keeps them."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Views do not affect what a retention change does to stored entries."
+          "text": "Log views control who can read entries and hold no retention period of their own."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Region and keys do not decide retention obligations."
+          "text": "Encryption keys protect the data and do not decide whether retention may be changed."
         }
       ],
       "reason": "Retention changes affect existing and future log lifecycle behavior.",
@@ -574,19 +574,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Existing entries, obligations, lock status, and future data"
+          "text": "Lock status, retention obligations and the effect on stored entries"
         },
         {
           "optionId": "B",
-          "text": "The sink filter's syntax and the exclusion filters applied to it"
+          "text": "Sink filters, retention obligations and the effect on stored entries"
         },
         {
           "optionId": "C",
-          "text": "The number of log views defined on the bucket for readers"
+          "text": "Log views, retention obligations and the effect on stored entries"
         },
         {
           "optionId": "D",
-          "text": "The bucket's region and the customer-managed key it uses"
+          "text": "Encryption keys, retention obligations and the effect on stored entries"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -610,50 +610,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is storage destination existence versus routing delivery.",
-        "errorCorrection": "Do not recreate the bucket before checking the sink and writer identity.",
-        "mechanismOrProperty": "Sinks evaluate entries and write to destinations using a service identity.",
-        "scenarioApplication": "Trace a known test entry through filter evaluation and destination delivery.",
-        "transfer": "An empty destination is a routing question first: filter, writer permission, and scope, tested with one known entry.",
-        "url": "https://docs.cloud.google.com/logging/docs/setup"
+        "boundaryOrTradeoff": "A destination that exists is not the same as a working route. Do not recreate the bucket before checking the sink and its writer identity.",
+        "errorCorrection": "A log bucket in the sink's own project needs no writer identity grant; this check applies here because the bucket is in another project.",
+        "mechanismOrProperty": "A sink evaluates entries against its filters and routes matches to a destination. For a log bucket in a different project, it writes using a service identity that needs permission on the destination.",
+        "scenarioApplication": "The central bucket exists but is empty, so trace a known test entry from the source project through filter evaluation to delivery.",
+        "transfer": "Treat an empty destination as a routing question first: check the filter, the scope and, where needed, the writer permission with one known entry.",
+        "url": "https://docs.cloud.google.com/logging/docs/export/configure_export_v2"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Retention does not stop new entries from arriving."
+          "text": "Retention controls how long stored entries are kept, so it does not explain why new entries fail to arrive."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Views do not block entries from being written."
+          "text": "Log views control which stored entries a reader can see, and they do not route entries into the bucket."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Analytics settings do not affect whether entries are routed."
+          "text": "The analytics upgrade and linked dataset affect how stored logs are queried, not whether entries get routed there."
         }
       ],
-      "reason": "A bucket remains empty if the routing path is not configured or authorized.",
+      "reason": "Creating a bucket does not send logs to it. A sink must select the entries from the right source and, for a bucket in another project, its writer identity needs permission to write there.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Sink filter, writer permission, and scope"
+          "text": "The sink's filter, scope and writer permission"
         },
         {
           "optionId": "B",
-          "text": "How long the bucket keeps entries and whether that is locked"
+          "text": "The retention period and lock on the bucket"
         },
         {
           "optionId": "C",
-          "text": "The log views defined on the new bucket"
+          "text": "The log views and their filters on the bucket"
         },
         {
           "optionId": "D",
-          "text": "The analytics upgrade on the bucket"
+          "text": "The analytics upgrade and linked dataset on the bucket"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -661,7 +661,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B03",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team is troubleshooting missing logs in a bucket and sees no entries after creating it. What should it check?",
+    "prompt": "A new log bucket in a central project stays empty, although logs from another project should arrive there. What should the team check?",
     "questionId": "gcp-ace-gcpace-n16-b03-010",
     "sourceRefs": [
       "gcp-logging-setup",
@@ -682,23 +682,23 @@
         "mechanismOrProperty": "Locking a log bucket is irreversible and prevents deletion of the bucket until its entries have fulfilled the retention period.",
         "scenarioApplication": "Confirm owner and duration, apply the lock only in the bucket that holds the evidence, and record who reviews it afterwards.",
         "transfer": "Any irreversible control deserves a written owner and review date before it is switched on, because there is no later undo.",
-        "url": "https://docs.cloud.google.com/logging/docs/setup"
+        "url": "https://docs.cloud.google.com/logging/docs/buckets"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "A locked bucket is locked irreversibly; a Logging Admin cannot lift it."
+          "text": "No role, including organization administrators, can lift a log bucket lock."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Locking is irreversible; reaching the end of the retention period does not unlock the bucket."
+          "text": "Reaching the end of the retention period does not unlock a locked bucket."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A lock protects stored entries from early deletion; sinks keep writing new entries."
+          "text": "A lock protects the bucket and its retention setting; sinks can still write new entries."
         }
       ],
       "reason": "Locking a retention policy is irreversible, so its consequences must be accepted before it is applied.",
@@ -708,19 +708,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Nobody can undo it, and the bucket stays until entries age out"
+          "text": "The lock is permanent, and the bucket stays until all its entries age out"
         },
         {
           "optionId": "B",
-          "text": "A Logging Admin can lift the lock later if requirements change"
+          "text": "The lock is permanent for project users, but an organization admin can lift it"
         },
         {
           "optionId": "C",
-          "text": "The lock can be removed once the retention period has passed"
+          "text": "Once the retention period ends, the lock releases itself automatically"
         },
         {
           "optionId": "D",
-          "text": "The lock blocks sinks from writing new entries into the bucket"
+          "text": "Locking also closes the bucket to entries that sinks route afterwards"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -744,50 +744,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is central log ownership versus project-local storage.",
-        "errorCorrection": "Do not make one project the accidental archive for an entire folder without ownership review.",
-        "mechanismOrProperty": "Aggregated routing can send selected entries from descendant projects to a central bucket.",
-        "scenarioApplication": "Assign writer, reader, and retention administration separately and test folder coverage.",
-        "transfer": "Centralizing logs for a group means choosing a destination owned by that group and routing from the source projects; per-project storage stays with each project.",
-        "url": "https://docs.cloud.google.com/logging/docs/setup"
+        "boundaryOrTradeoff": "The central bucket needs its own access and retention settings, and the sink's writer identity needs permission to write to the destination.",
+        "errorCorrection": "Widening who can read logs, or what a query covers, does not move the entries out of the source project's ownership or lifetime.",
+        "mechanismOrProperty": "An aggregated sink on a folder that includes its children can route selected entries from descendant projects to a log bucket in another project.",
+        "scenarioApplication": "The operations group owns the destination project, so the routed entries remain queryable there when a source project is deleted, and projects added to the folder fall under the sink.",
+        "transfer": "When logs must outlive their source and be queried centrally, route them to a log bucket owned by the central team.",
+        "url": "https://docs.cloud.google.com/logging/docs/export/aggregated_sinks"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Per-project buckets are not owned by the central operations group."
+          "text": "A log scope widens what a query reads, but the entries stay in the source projects and are lost to the group when those are deleted."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "A workload project is not the central operations boundary."
+          "text": "Pub/Sub passes messages on to subscribers and is not a log store where the group can query past entries."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Pub/Sub carries entries onward but is not a store that supports querying them."
+          "text": "The inherited role lets the group read logs in the folder's projects, but it stores no copy that outlasts a deleted project."
         }
       ],
-      "reason": "Central visibility needs an owner and scope that outlive individual projects.",
+      "reason": "A folder-level aggregated sink that includes child resources routes their logs to a central bucket, which keeps the copies in a project the operations group owns.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "A centrally owned destination and routing"
+          "text": "An aggregated sink to a log bucket in a project that the operations group owns"
         },
         {
           "optionId": "B",
-          "text": "Each project's _Default bucket with a shared log view"
+          "text": "A log scope in a project the operations group owns, listing the folder's projects"
         },
         {
           "optionId": "C",
-          "text": "A bucket in the largest workload project"
+          "text": "An aggregated sink to a Pub/Sub topic in a project the operations group owns"
         },
         {
           "optionId": "D",
-          "text": "A Pub/Sub topic that central operations subscribes to"
+          "text": "A Logs Viewer role grant on the folder for the members of the operations group"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -795,7 +795,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B03",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team wants logs from a folder's projects to remain queryable by a central operations group. Which placement should it choose?",
+    "prompt": "Logs from a folder's projects, including future ones, must stay queryable by a central operations group even after a source project is deleted. What should you set up?",
     "questionId": "gcp-ace-gcpace-n16-b03-012",
     "sourceRefs": [
       "gcp-logging-setup",
@@ -811,50 +811,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is data-classified routing and access versus storage deletion.",
-        "errorCorrection": "Do not solve misclassification by deleting evidence or making the destination inaccessible to everyone.",
-        "mechanismOrProperty": "Sink filters determine which entries arrive while IAM determines who can read the destination.",
-        "scenarioApplication": "Preserve required evidence, correct future routing, and review access to existing entries.",
-        "transfer": "Correct a mixed destination at the sink, then deal with entries already stored, rather than adding views over data that stays mixed.",
-        "url": "https://docs.cloud.google.com/logging/docs/setup"
+        "boundaryOrTradeoff": "The copy leaves the originals in the source log bucket, and its destination must be Cloud Storage.",
+        "errorCorrection": "Changing routing affects arriving entries, not those already stored.",
+        "mechanismOrProperty": "A copy operation retroactively copies log bucket entries, optionally filtered, to a Cloud Storage bucket.",
+        "scenarioApplication": "Filtering the copy to audit entries puts the older ones in a separate store for the auditors.",
+        "transfer": "When separating mixed logs, handle future routing with sinks and treat already stored entries as a separate task.",
+        "url": "https://docs.cloud.google.com/logging/docs/routing/copy-logs"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "The broad routing still mixes sensitive data into the same bucket."
+          "text": "A sink routes only entries that arrive after it is created, so the older audit entries would not reach the new bucket."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Longer retention only keeps the mixed data for longer; it does not separate operational and audit entries."
+          "text": "Copy operations can write only to Cloud Storage buckets, so a log bucket is not a supported destination for the older entries."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Bucket location does not separate entries by classification; the sink filters still route both kinds into the same bucket."
+          "text": "A linked dataset lets BigQuery read the entries where they sit, so it creates no separate stored copy for the auditors."
         }
       ],
-      "reason": "Routing and access should reflect data classification.",
+      "reason": "A copy operation works on entries already stored in a log bucket, accepts a filter for the audit entries, and writes them to Cloud Storage as a separate copy.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Narrow the sink filters or split destinations with IAM"
+          "text": "A filtered copy operation from the old bucket to a Cloud Storage bucket"
         },
         {
           "optionId": "B",
-          "text": "Add a log view for the audit data on the same bucket"
+          "text": "A filtered log sink from the project to a newly created log bucket"
         },
         {
           "optionId": "C",
-          "text": "Increase the bucket's retention so all entries are kept longer"
+          "text": "A filtered copy operation from the old bucket to a newly created log bucket"
         },
         {
           "optionId": "D",
-          "text": "Move the bucket to another location to separate the audit data"
+          "text": "A linked BigQuery dataset on the old bucket for the auditors to query"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -862,7 +862,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B03",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A log bucket contains both operational logs and sensitive audit data because routing filters were too broad. What corrects this?",
+    "prompt": "New audit entries now go elsewhere, but older ones still sit in a mixed log bucket. Auditors need those in a separate store as well. What can do that?",
     "questionId": "gcp-ace-gcpace-n16-b03-013",
     "sourceRefs": [
       "gcp-logging-setup",
@@ -878,42 +878,42 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is independent evidence lifecycle versus workload project lifecycle.",
-        "errorCorrection": "Do not assume a project-local default destination survives project closure.",
-        "mechanismOrProperty": "A central bucket and sink can outlive the project that generated the entries.",
-        "scenarioApplication": "Test the deletion scenario, writer permissions, and retention ownership before relying on it.",
-        "transfer": "Evidence that must outlive its source belongs in a destination owned by a different project, with the sink and permissions tested before the deletion happens.",
-        "url": "https://docs.cloud.google.com/logging/docs/setup"
+        "boundaryOrTradeoff": "The surviving part is the stored copy: a project-level sink belongs to the workload project and goes away with it. Test the writer permissions and set retention on the destination.",
+        "errorCorrection": "Do not assume logs kept inside the workload project will remain after that project is deleted.",
+        "mechanismOrProperty": "A sink copies matching entries to its destination, and entries already routed to a bucket in another project stay with that destination.",
+        "scenarioApplication": "Investigators need the evidence after the workload is gone, so it has to be routed to a separately owned bucket before the deletion happens.",
+        "transfer": "When evidence must outlive its source, check which resource owns the stored data and which owns the routing configuration.",
+        "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Views control who reads entries, but they live in the workload project's bucket, which is deleted with the project."
+          "text": "A Cloud Storage bucket inside the workload project is removed together with that project."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Longer retention does not change which project owns the bucket or its lifecycle."
+          "text": "Longer retention does not change which project owns the log bucket or what happens when it is deleted."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Additional audit log types add more entries but do not move them outside the workload project."
+          "text": "A log scope reads logs where they are stored, so they disappear with the workload project."
         }
       ],
-      "reason": "Independent ownership protects evidence from workload lifecycle changes.",
+      "reason": "Entries already routed to a log bucket in a separate project stay there when the workload project is deleted, because that project does not own them.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Route them to a separately owned destination"
+          "text": "Route them to a log bucket owned by a separate project"
         },
         {
           "optionId": "B",
-          "text": "Add a log view for investigators in the workload project"
+          "text": "Route them to a Cloud Storage bucket in the same project"
         },
         {
           "optionId": "C",
@@ -921,7 +921,7 @@
         },
         {
           "optionId": "D",
-          "text": "Enable Data Access audit logs on the workload services"
+          "text": "Add the project to a log scope in a separately owned project"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -929,7 +929,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B03",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team wants logs to survive a workload project deletion for security investigations. What should it do?",
+    "prompt": "Security investigators need a workload project's logs even if that project is later deleted. What should the team do?",
     "questionId": "gcp-ace-gcpace-n16-b03-014",
     "sourceRefs": [
       "gcp-logging-setup",
@@ -956,7 +956,7 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Retention and writer identity describe storage and routing, not where each entry came from."
+          "text": "Without the monitored resource and labels, an event cannot be reliably attributed to the workload that produced it."
         },
         {
           "kind": "wrong_option",
@@ -966,7 +966,7 @@
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "View settings do not preserve the entries' context."
+          "text": "The source location points to a line of code and is optional. Without the monitored resource and labels, the producing workload stays unclear."
         }
       ],
       "reason": "Log analysis depends on structured context, not just message text.",
@@ -980,7 +980,7 @@
         },
         {
           "optionId": "B",
-          "text": "The bucket's retention period and the sink's writer identity"
+          "text": "The payload text, severity, log name, and insert ID"
         },
         {
           "optionId": "C",
@@ -988,7 +988,7 @@
         },
         {
           "optionId": "D",
-          "text": "The log view name and the filter it applies to readers"
+          "text": "The source location, operation, trace ID, and receive timestamp"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1023,17 +1023,17 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Exclusions affect what is stored, not location trade-offs."
+          "text": "A regional log bucket is not replicated to the readers' regions, so that cost and failover do not arise."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Views are not tied to regions in a way that resolves the trade-off."
+          "text": "IAM roles on a log bucket or view are not limited by the region the reader works from."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Retention does not address cross-region access or residency."
+          "text": "Querying a log bucket from another region does not create a stored copy of the entries there."
         }
       ],
       "reason": "Log placement affects governance and operational access.",
@@ -1043,19 +1043,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Residency, latency, and cross-region query access"
+          "text": "Data residency, query latency, and access for readers in other regions"
         },
         {
           "optionId": "B",
-          "text": "Sampling rate, exclusion filters, and sink throughput"
+          "text": "Data residency, cross-region replication cost, and failover for remote readers"
         },
         {
           "optionId": "C",
-          "text": "Log view count, IAM role scope, and folder depth"
+          "text": "Data residency, query latency, and IAM roles that stop at the region boundary"
         },
         {
           "optionId": "D",
-          "text": "Retention period, ingestion volume, and storage cost"
+          "text": "Query latency, ingestion delay, and a second stored copy made by remote queries"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1063,7 +1063,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B03",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A platform team wants a bucket location that matches the primary application region but has cross-region consumers. What trade-off should it document?",
+    "prompt": "A platform team plans to keep an application's logs in a log bucket in the region where the application runs. Teams on other continents will also read them. Which trade-off should the design record?",
     "questionId": "gcp-ace-gcpace-n16-b03-016",
     "sourceRefs": [
       "gcp-logging-setup",
@@ -1157,12 +1157,12 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Logs Configuration Writer lets analysts create and change sinks and routing, so they could modify the log setup."
+          "text": "Log Field Accessor opens restricted fields in log entries; it does not give analysts access to query the entries themselves."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Logs Bucket Writer lets analysts write into the log bucket, which breaks the no-modification requirement."
+          "text": "Monitoring Viewer reads metrics and monitoring data, not the log entries in the bucket."
         },
         {
           "kind": "wrong_option",
@@ -1181,11 +1181,11 @@
         },
         {
           "optionId": "B",
-          "text": "Logs Configuration Writer on the project, plus Logs View Accessor"
+          "text": "Log Field Accessor granted to analysts on the log project"
         },
         {
           "optionId": "C",
-          "text": "Logs Bucket Writer on the log bucket, plus Logs View Accessor"
+          "text": "Monitoring Viewer granted to analysts on the log project"
         },
         {
           "optionId": "D",
@@ -1217,46 +1217,46 @@
         "errorCorrection": "Do not call a project-local path durable when the project itself is disposable.",
         "mechanismOrProperty": "A log bucket lock protects the bucket, not the project that holds it; keeping evidence in a destination outside the workload project removes that dependency.",
         "scenarioApplication": "Make the sink, destination, and permissions part of the platform contract.",
-        "transfer": "Make the destination, the sink, and its permissions part of the platform setup so a recreated project simply points at the same archive.",
+        "transfer": "The same applies to any evidence that must outlive a workload: deleting the workload project must not delete it.",
         "url": "https://docs.cloud.google.com/logging/docs/setup"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "A recreated project gets a new number, so it is not stable."
+          "text": "A view reads through to the source bucket, so the evidence still depends on that project."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "A lock protects the bucket from deletion but does not stop the project from being shut down; a lien does that, so the evidence still depends on the workload project."
+          "text": "A project sink routes the logs of its own project, so service entries never arrive."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A bucket in the workload project belongs to that project and is lost when the project is deleted."
+          "text": "A topic holds messages for a limited period and serves delivery rather than long-term evidence."
         }
       ],
-      "reason": "Project recreation makes local resource identifiers unreliable as the archive boundary.",
+      "reason": "Evidence must be stored in a destination the workload project does not own, so deleting that project leaves the stored entries in place.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "A central destination outside that project"
+          "text": "A log bucket in a platform project, filled by a sink from the service"
         },
         {
           "optionId": "B",
-          "text": "The project number used in each log entry"
+          "text": "A BigQuery view in a platform project, over the service's linked dataset"
         },
         {
           "optionId": "C",
-          "text": "The workload project's _Default bucket with a lock"
+          "text": "A log bucket in a platform project, filled by a sink created in that project"
         },
         {
           "optionId": "D",
-          "text": "A Cloud Storage bucket in the workload project"
+          "text": "A Pub/Sub topic in a platform project, filled by a sink from the service"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1264,7 +1264,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B03",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team needs to preserve log evidence from a service whose project may be deleted and recreated. Where should the evidence live?",
+    "prompt": "A service's project is often torn down and rebuilt, and its log evidence must survive that. Where should the evidence live?",
     "questionId": "gcp-ace-gcpace-n16-b03-019",
     "sourceRefs": [
       "gcp-logging-setup",

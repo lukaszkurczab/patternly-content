@@ -7,50 +7,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is external analytical export versus in-product log query.",
-        "errorCorrection": "Do not treat an in-console query as a durable BigQuery export.",
-        "mechanismOrProperty": "The sink forwards matching log entries to BigQuery using its writer identity and destination permissions.",
-        "scenarioApplication": "Define the filter, dataset location, schema expectations, access, and delivery monitoring.",
-        "transfer": "Whenever the goal is SQL over logs, route to a dataset; a stream, a file archive, or a metric answers a different question.",
+        "boundaryOrTradeoff": "Table layout follows log names and timestamps, not the sink or the resource type. A query spanning several logs has to combine their tables.",
+        "errorCorrection": "One sink does not mean one table: tables follow log names.",
+        "mechanismOrProperty": "The sink destination is a BigQuery dataset. Logging creates the tables in it and names them from each entry's log name, date-sharded by default.",
+        "scenarioApplication": "The sink keeps stdout, orders and payments logs, so the analyst runs her SQL against the tables named for the payments log.",
+        "transfer": "When looking for routed logs in BigQuery, start from the log name of the entries you need, then find the matching tables in the sink's dataset.",
         "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Metrics aggregate counts; they do not keep the log rows for SQL analysis."
+          "text": "Logging organizes the BigQuery tables by log name, so the sink does not produce one shared table set named after itself."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Pub/Sub streams messages; analysts would need extra tooling to query them."
+          "text": "Table names come from the log names of the entries, so the app's resource type does not give her tables to query."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Storage exports are files, not a SQL-ready dataset."
+          "text": "A BigQuery sink takes a dataset as its destination, and Logging creates the tables inside it, so a prepared table is not the target."
         }
       ],
-      "reason": "BigQuery analysis requires a routed export to a dataset.",
+      "reason": "A BigQuery sink writes into a dataset, where Logging creates tables for each log name. The payments entries therefore sit in their own tables, apart from the stdout and orders entries.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "A filtered log sink to a BigQuery dataset"
+          "text": "Tables Logging made and named for the `payments` log"
         },
         {
           "optionId": "B",
-          "text": "A log-based metric exported to BigQuery"
+          "text": "Tables named after the sink, filtered by `logName`"
         },
         {
           "optionId": "C",
-          "text": "A Pub/Sub sink read by the analysts"
+          "text": "Resource-type tables of the app, filtered by `logName`"
         },
         {
           "optionId": "D",
-          "text": "A Cloud Storage sink queried as files"
+          "text": "A `payments` table the team set as the sink target"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -58,7 +58,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B05",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team wants to analyze application logs with SQL in BigQuery while keeping only selected log classes. Which export path fits?",
+    "prompt": "A sink to BigQuery keeps an app's `stdout`, `orders` and `payments` logs. An analyst wants to run SQL on the payments entries only. Which tables does she query?",
     "questionId": "gcp-ace-gcpace-n16-b05-001",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -142,7 +142,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "The boundary is durable log archive versus operational viewing or caching.",
-        "errorCorrection": "Do not choose a log bucket, a BigQuery dataset, or a Pub/Sub topic when the archive needs object lifecycle rules for colder classes and expiry.",
+        "errorCorrection": "Do not choose a log bucket, a BigQuery dataset or a topic when the archive needs Cloud Storage classes.",
         "mechanismOrProperty": "A log sink with an inclusion filter routes only the selected entries to a Cloud Storage bucket, where lifecycle rules manage classes and expiry.",
         "scenarioApplication": "Choose location, retention, encryption, access, and restore or analysis procedures.",
         "transfer": "Pick the destination whose own lifecycle features match the retention plan, and let the sink filter keep the archive limited to what is needed.",
@@ -152,39 +152,39 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "A log bucket keeps entries for a retention period but has no per-object lifecycle rules for moving data to colder classes."
+          "text": "A log bucket has a retention period but no rules that move entries to colder classes."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "BigQuery stores tables for analysis, not objects for archiving."
+          "text": "BigQuery tables can expire, but they do not move into selectable colder storage classes."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Topic retention is limited to days, not a long-term archive."
+          "text": "Topic retention is measured in days, which does not serve a multi-year archive."
         }
       ],
-      "reason": "Object storage provides an archive destination with its own retention and access policy.",
+      "reason": "Cloud Storage lifecycle rules change storage classes and delete objects as they age.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "A Cloud Storage bucket behind a filtered sink"
+          "text": "A Cloud Storage bucket whose lifecycle acts on the age of each object"
         },
         {
           "optionId": "B",
-          "text": "A log bucket with the longest retention"
+          "text": "A log bucket whose lifecycle acts on the age of each log entry"
         },
         {
           "optionId": "C",
-          "text": "A BigQuery dataset with long-term storage pricing"
+          "text": "A BigQuery dataset whose lifecycle acts on the age of each partition"
         },
         {
           "optionId": "D",
-          "text": "A Pub/Sub topic with message retention"
+          "text": "A Pub/Sub topic whose lifecycle acts on the age of each message"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -192,7 +192,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B05",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team needs a multi-year archive of selected application logs with automatic movement to colder storage classes and expiry. Which destination should it use?",
+    "prompt": "Selected application logs must be kept for years, move to colder tiers in several steps as they age and finally be removed. Which destination should a filtered sink use?",
     "questionId": "gcp-ace-gcpace-n16-b05-003",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -208,50 +208,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is export write authorization versus analytical read access.",
-        "errorCorrection": "Do not grant analysts control over routing just because they need to query exported logs.",
-        "mechanismOrProperty": "The sink service identity and BigQuery users have separate authorization paths.",
-        "scenarioApplication": "Grant the sink writer the narrow dataset permission and analysts the required read or query roles.",
-        "transfer": "Keep the writing identity and the reading identities apart for any destination: the sink needs write access, the analysts only read.",
-        "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
+        "boundaryOrTradeoff": "Partitioned tables can be selected for a sink instead of the default date-sharded tables. Tables also inherit access granted on their dataset.",
+        "errorCorrection": "A read grant on one existing table does not extend to tables the sink creates later.",
+        "mechanismOrProperty": "By default, a log sink to BigQuery writes each log into a separate table per UTC date of the entry timestamp, such as syslog_20170523.",
+        "scenarioApplication": "The existing stdout table holds today's entries, so the analysts can read those; tomorrow's entries arrive in another table without that table-level grant.",
+        "transfer": "When analysts need ongoing access to exported logs, check how the destination organizes new data and grant access at a level that covers it, such as the dataset.",
+        "url": "https://docs.cloud.google.com/logging/docs/export/bigquery"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Logs Viewer and Owner both apply to the source project, which the team wants to leave unchanged."
+          "text": "By default the sink creates date-sharded tables, so tomorrow's entries land in a new table; one partitioned table is an option you must select."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Analysts still need access granted on the dataset, so it cannot be split from the dataset's IAM policy."
+          "text": "BigQuery supports IAM roles on a single table, so the read grant works for the existing table and today's entries are readable."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "The sink's writer identity must be granted write access on the destination dataset, so the two cannot be separated."
+          "text": "A grant on one table does not pass to sibling tables, so a later stdout table does not receive the access given on the first."
         }
       ],
-      "reason": "The sink writes while analysts read the destination under different principals.",
+      "reason": "With default settings, a BigQuery sink creates date-sharded tables named by each entry's UTC date, so tomorrow's stdout entries go into a new table that the grant on today's table does not cover.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Export writer access from dataset reader access"
+          "text": "Today's, because the sink puts tomorrow's entries into another table"
         },
         {
           "optionId": "B",
-          "text": "The source project's Logs Viewer role from Owner"
+          "text": "Both days', because the sink keeps adding entries to that table"
         },
         {
           "optionId": "C",
-          "text": "Analyst query access from the dataset's IAM policy"
+          "text": "No entries, because tables made by a sink need access on the whole dataset"
         },
         {
           "optionId": "D",
-          "text": "The sink's writer identity from the destination dataset's IAM"
+          "text": "Both days', as later stdout tables take on that table's read access"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -259,7 +259,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B05",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team exports logs to BigQuery and wants analysts to query them without changing source-project IAM. What should it separate?",
+    "prompt": "A new log sink with default settings sends app logs to BigQuery. The dataset holds one stdout table. Analysts who can run queries get read access to just that table. Tomorrow, which stdout entries from the two days can they read?",
     "questionId": "gcp-ace-gcpace-n16-b05-004",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -275,50 +275,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is filter-addressable log content versus external deployment metadata.",
-        "errorCorrection": "Do not assume a deployment environment exists to the sink if it was never logged.",
-        "mechanismOrProperty": "The routing engine evaluates structured log fields, resource identity, severity, and related attributes.",
-        "scenarioApplication": "Emit and validate a reliable environment field before routing production logs.",
-        "transfer": "Filters can use only what the entry carries, so any condition such as stage or owner needs to be emitted as a field first.",
+        "boundaryOrTradeoff": "If production ran in its own project or folder, the sink could be scoped by that identity without a custom stage value.",
+        "errorCorrection": "A custom stage value is needed when project and resource identity do not separate the environments.",
+        "mechanismOrProperty": "Log routing matches sink filters against the content of each entry, including structured fields, labels, resource identity and severity.",
+        "scenarioApplication": "Test and production runs share a project and resources, so the service should write a reliable stage value into its log entries for the filter to match.",
+        "transfer": "Before writing a sink filter, check which field in the entries expresses the condition, such as stage or owner, and emit one if none does.",
         "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Log names are not a reliable environment marker."
+          "text": "A sink filter evaluates log entries, so it does not look up a release list held by the deploy pipeline."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Severity describes how serious an event is, not which environment produced it."
+          "text": "Test runs can also log warnings and errors, so a severity threshold would still export some of their entries."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "The bucket is a storage location and does not identify the environment that produced the entry."
+          "text": "A time window would also export whatever test runs log during those hours and miss production entries written outside them."
         }
       ],
-      "reason": "Sink filters can act only on fields available in each log entry.",
+      "reason": "A sink filter acts on what each log entry carries. With both environments in the same project and resources, a stage value written by the app tells production entries apart from test entries.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "A stage label on each log entry"
+          "text": "A stage value that the app attaches to each entry it emits"
         },
         {
           "optionId": "B",
-          "text": "The log name containing the word prod"
+          "text": "A list of production releases that is kept by the deploy pipeline"
         },
         {
           "optionId": "C",
-          "text": "The severity level assigned to each entry"
+          "text": "A severity threshold that skips debug output from test runs"
         },
         {
           "optionId": "D",
-          "text": "The Cloud Logging bucket that stores the entry"
+          "text": "A time window that covers the planned hours of production runs"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -326,7 +326,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B05",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team wants to export logs only for production workloads. What must the filter rely on?",
+    "prompt": "Test and production runs of a service share the same project and resources. You need to export just the production logs. What should the filter rely on?",
     "questionId": "gcp-ace-gcpace-n16-b05-005",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -342,50 +342,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is structured export schema versus destination naming.",
-        "errorCorrection": "Do not expect a dataset name to make free-form text analytically structured.",
+        "boundaryOrTradeoff": "The boundary is structured log fields versus export settings. Define JSON fields, types, versioning, and fallback handling before relying on SQL analysis.",
+        "errorCorrection": "Do not expect export settings to make free-form text analytically structured.",
         "mechanismOrProperty": "The export preserves log entry structure but cannot infer arbitrary business fields reliably.",
-        "scenarioApplication": "Define JSON fields, types, versioning, and fallback handling before relying on SQL analysis.",
-        "transfer": "Analysts can filter on values only if the values are separate fields; when an app logs free text, change the app output, not the export.",
+        "scenarioApplication": "Order numbers and amounts sit inside message text, so the application should write them as separate JSON fields.",
+        "transfer": "SQL can extract values from free text with pattern matching, but separate fields make analysis simpler and more reliable; when an app logs free text, change the app output, not the export.",
         "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Clustering on timestamp speeds up time-based scans but does not turn free-form text into queryable fields."
+          "text": "A sink forwards entries as written and has no option that parses message text."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Filtering by severity reduces volume, but the remaining messages are still free-form text."
+          "text": "A linked dataset exposes the stored entries, and a text message remains one value."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Dataset location affects latency and residency, not the structure of the message content."
+          "text": "A search index speeds up text lookups and does not turn message text into columns."
         }
       ],
-      "reason": "Analytical usefulness depends on structured fields and consistent schema.",
+      "reason": "Analytical usefulness depends on structured fields and a consistent schema, which the application sets when it writes each log entry.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Structured fields or a parsing strategy"
+          "text": "The application, so that it writes those values as JSON fields"
         },
         {
           "optionId": "B",
-          "text": "Clustering the table on the log timestamp column"
+          "text": "The sink, so that it splits those messages into JSON fields"
         },
         {
           "optionId": "C",
-          "text": "A sink filter that exports ERROR severity entries"
+          "text": "The log bucket, so that its linked dataset exposes JSON fields"
         },
         {
           "optionId": "D",
-          "text": "A different BigQuery dataset location closer to analysts"
+          "text": "The BigQuery table, so that a search index covers those text values"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -393,7 +393,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B05",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "An exported log arrives in BigQuery, but analysts cannot filter on individual values because application messages are free-form text. What should improve?",
+    "prompt": "An exported log arrives in BigQuery, but analysts have to pull order numbers and amounts out of each message with pattern matching. What should improve?",
     "questionId": "gcp-ace-gcpace-n16-b05-006",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -413,7 +413,7 @@
         "errorCorrection": "Do not expect one sink to serve a long-term archive and a streaming consumer at once.",
         "mechanismOrProperty": "Each sink can route matching entries to its destination independently.",
         "scenarioApplication": "Document copy semantics and use an event identifier when downstream consumers must deduplicate.",
-        "transfer": "Plan for the extra copy: the second sink doubles delivery and cost, so decide which consumer owns which copy.",
+        "transfer": "Plan for the extra copy: the second sink delivers a second copy of each matching entry, and each destination has its own costs, so decide which consumer owns which copy.",
         "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
       },
       "messages": [
@@ -425,7 +425,7 @@
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Topic message retention is limited to days, so it is not a long-term archive."
+          "text": "An archive fed from the processing topic stops filling when that topic or its subscription is deleted."
         },
         {
           "kind": "wrong_option",
@@ -460,7 +460,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B05",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team needs the same log entries in a security archive and in a near-real-time processing topic. What design fits?",
+    "prompt": "A team needs the same log entries in a security archive and in a near-real-time processing topic. The archive must keep filling even if the processing topic or its subscriptions are deleted. What design fits?",
     "questionId": "gcp-ace-gcpace-n16-b05-007",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -476,50 +476,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is source and routing data governance versus downstream cleanup.",
-        "errorCorrection": "Do not rely on the external system to remove sensitive entries after delivery.",
-        "mechanismOrProperty": "Sinks select entries but forward the matching log content and metadata.",
-        "scenarioApplication": "Classify logs, filter or redact at the source, and review any historical exports.",
-        "transfer": "Control what leaves at the sink or at the source, since every control on the receiving side acts only after the data arrived.",
+        "boundaryOrTradeoff": "Redaction at the source applies to logs you write yourself; Cloud Audit Logs written by Google Cloud are immutable, so for those you filter out whole entries.",
+        "errorCorrection": "Do not rely on the external system to remove sensitive data after delivery.",
+        "mechanismOrProperty": "Sinks use filters to select entries and forward the matching log content and metadata to the destination.",
+        "scenarioApplication": "Since the application writes these audit records, redact the sensitive fields there, filter the export sink, and review data already exported.",
+        "transfer": "Control what leaves at the source or at the sink, since controls on the receiving side act only after the data has arrived.",
         "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "The sensitive fields would still leave Google Cloud."
+          "text": "Log views and field-level access govern who can read data in Logging and do not change what a sink exports."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "The external system still receives the sensitive fields."
+          "text": "These settings change what the _Default bucket stores and for how long, while the export sink still sends the sensitive fields."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "The writer identity controls permission to deliver, not which fields are exported."
+          "text": "A sink routes matching entries without rewriting their fields, so running one earlier does not redact anything in the export."
         }
       ],
-      "reason": "A destination cannot safely undo sensitive content already routed to it.",
+      "reason": "The export sink's filters decide which entries leave, and because the application writes these records, it can also redact sensitive fields before they reach Logging.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "The sink filter, plus source redaction where needed"
+          "text": "The sink's filters, plus redaction where the entries are written"
         },
         {
           "optionId": "B",
-          "text": "The external system's access controls for its own users"
+          "text": "The log view's filter, plus redaction by field-level access"
         },
         {
           "optionId": "C",
-          "text": "Encryption with a customer-managed key on the destination"
+          "text": "The _Default sink's exclusions, plus shorter retention in its log bucket"
         },
         {
           "optionId": "D",
-          "text": "The writer identity that the sink uses to deliver"
+          "text": "The order of the sinks, plus redaction by a sink that runs earlier"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -527,7 +527,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B05",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "An export to an external system must not include audit logs containing sensitive fields. What should be changed first?",
+    "prompt": "Audit records written by our own application hold sensitive fields that must not reach an external system through the log export. What should be changed first?",
     "questionId": "gcp-ace-gcpace-n16-b05-008",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -543,50 +543,49 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is log export placement versus source resource location.",
-        "errorCorrection": "Do not assume source project location determines or permits every destination location.",
-        "mechanismOrProperty": "The sink writes to a dataset whose location and permissions are part of the export contract.",
-        "scenarioApplication": "Set location intentionally and test delivery before routing high-volume production logs.",
-        "transfer": "Treat the destination's location as part of the export design and test delivery before routing high volumes.",
+        "boundaryOrTradeoff": "Choose the destination location deliberately and test delivery before routing high-volume production logs.",
+        "errorCorrection": "Where the workloads run does not by itself decide where a sink's destination dataset sits.",
+        "mechanismOrProperty": "A sink writes to BigQuery as its writer identity, so the dataset's location and the permissions granted on it are both part of the export setup.",
+        "scenarioApplication": "The dataset is in the EU and in another project, so the team grants the writer identity its role on that dataset and checks that test entries appear as rows.",
         "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "The source bucket does not decide whether the sink can write the dataset."
+          "text": "The sink routes entries as they arrive, and an existing log bucket keeps its original location, so this move does not prepare the route."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Query caching affects how reads are served, not whether the sink can route to the dataset."
+          "text": "The sink writes to BigQuery as its writer identity, so the role held by the person who created it does not enable delivery."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Partition expiry affects how long old data stays, not whether routing across locations works."
+          "text": "The writer identity needs its BigQuery role on the destination dataset in the other project, and a role on the source project does not grant that."
         }
       ],
-      "reason": "Cross-location export has destination and access constraints.",
+      "reason": "A sink can write to a dataset in another location and project once its writer identity can edit that dataset, and arriving test rows confirm that delivery works.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Dataset location, sink support, writer IAM, and access"
+          "text": "Writer identity's role on the EU dataset, and test rows arriving"
         },
         {
           "optionId": "B",
-          "text": "The source project's log bucket region and its retention"
+          "text": "Source _Default bucket moved to the EU, and test rows arriving"
         },
         {
           "optionId": "C",
-          "text": "The analysts' BigQuery query cache settings in the dataset's region"
+          "text": "Sink creator's role on the EU dataset, and test rows arriving"
         },
         {
           "optionId": "D",
-          "text": "The table partition expiry on the dataset's log tables"
+          "text": "Writer identity's role on the source project, and test rows arriving"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -594,7 +593,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B05",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team wants to route logs to a BigQuery dataset in a different location than the source project. What should it validate?",
+    "prompt": "Workloads run in us-central1. A sink will send their logs to a BigQuery dataset in another project that must sit in the EU. What should the team check before relying on the route?",
     "questionId": "gcp-ace-gcpace-n16-b05-009",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -610,50 +609,49 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is export troubleshooting versus duplicate route creation.",
-        "errorCorrection": "Do not create overlapping exports without understanding duplication and cleanup.",
-        "mechanismOrProperty": "Routing, delivery, and destination stages each have independent state and diagnostics.",
-        "scenarioApplication": "Trace a known entry and correct the failing stage before adding a temporary path.",
-        "transfer": "Diagnose a delayed export in the stage that already exists before adding a second route that can duplicate entries.",
-        "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
+        "boundaryOrTradeoff": "A new log field differs from a type change, because it can be added to the table schema within the column limit. To have the log table created again, fix the source of the mismatch and rename the current table yourself.",
+        "errorCorrection": "The separate table holds the mismatched entries, while entries that still match keep reaching the original table.",
+        "mechanismOrProperty": "A type change to an existing field is a schema mismatch. Logging creates export_errors_YYYYMMDD for date-sharded tables, or export_errors for partitioned tables, and writes the affected entries there.",
+        "scenarioApplication": "The release turned orderId from a number into text, so those entries no longer fit the existing column. Tracing one of them leads to the error table in the sink's dataset.",
+        "url": "https://docs.cloud.google.com/logging/docs/export/bigquery"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Volume is one factor, but the sink's own state must be checked first."
+          "text": "A changed field type is a schema mismatch, so these entries go to an error table instead of being stored with NULL values."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Destination table settings do not show whether the sink is delivering; check the sink's own state first."
+          "text": "A brand-new log field can extend the table schema, but a type change to an existing field sends the entry to an error table."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Bucket retention and region do not explain a delayed export; check the sink's own state first."
+          "text": "Logging does not create a new version of the log table on a type change, and matching entries keep going to the original one."
         }
       ],
-      "reason": "A duplicate sink can create duplicates and cost while the original failure remains.",
+      "reason": "An entry that changes the type of an existing field is not written to the destination table. Logging writes it to a separate error table that it creates in the same BigQuery dataset.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Sink status, filter, and destination permissions"
+          "text": "In a separate table that Logging created in the same dataset"
         },
         {
           "optionId": "B",
-          "text": "The source application's log level and sink export volume"
+          "text": "In the same table, as rows with NULL in the orderId column"
         },
         {
           "optionId": "C",
-          "text": "The destination table's schema and partition expiration"
+          "text": "In an extra text column that Logging added to that same table"
         },
         {
           "optionId": "D",
-          "text": "Retention length and region of the bucket that stores the logs"
+          "text": "In a newer copy of the table with a text-type orderId column"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -661,7 +659,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B05",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "An export pipeline is delayed and the downstream team wants to reroute logs immediately. What should be inspected before creating a duplicate sink?",
+    "prompt": "After a release, jsonPayload.orderId holds text like \"A-17\" instead of a number. The orderId column in your sink's BigQuery table shows none of these new IDs. Where did the sink put those entries?",
     "questionId": "gcp-ace-gcpace-n16-b05-010",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -677,50 +675,49 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is source routing condition versus downstream manual triage.",
-        "errorCorrection": "Do not export all logs and rely on a human to filter every incident later.",
-        "mechanismOrProperty": "The sink evaluates the entry and forwards only matching severity values.",
-        "scenarioApplication": "Test boundary severities and confirm the external consumer can handle the exported schema.",
-        "transfer": "Selecting by a structured field such as severity belongs in the sink filter; test the entries exactly at the boundary level.",
-        "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
+        "boundaryOrTradeoff": "An app can set the level itself by writing structured logs with a severity field, which avoids relying on the stream default.",
+        "errorCorrection": "A severity filter selects on the level recorded on the entry, not on how serious the message really is.",
+        "mechanismOrProperty": "For GKE application output without a structured severity, stdout is logged as INFO and stderr as ERROR.",
+        "scenarioApplication": "The routine messages are written to stderr, so they are recorded as ERROR, pass severity>=ERROR and reach the ticketing tool.",
+        "url": "https://docs.cloud.google.com/kubernetes-engine/docs/concepts/about-logs"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "A metric alerts on counts; it does not export the entries."
+          "text": "DEFAULT has the numeric value 0, far below ERROR at 500, so such entries do not match a severity>=ERROR filter."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Text matching is unreliable compared with the severity field."
+          "text": "Severity is compared by its numeric value, where INFO is 200 and ERROR is 500, so INFO entries do not match."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Views restrict reading; they do not export entries."
+          "text": "Words in a plain-text message do not set the severity of GKE application logs; by default the output stream determines it."
         }
       ],
-      "reason": "Severity is a structured log field that can drive routing.",
+      "reason": "On GKE, a plain-text line without a structured severity takes its level from the output stream, so lines written to stderr are logged as ERROR and match the sink filter.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "A sink inclusion filter on the severity field"
+          "text": "The app writes them to stderr, and GKE logs such plain-text lines as ERROR."
         },
         {
           "optionId": "B",
-          "text": "A log-based metric with an ERROR threshold"
+          "text": "The lines carry no level, so they get DEFAULT, which passes a >=ERROR filter."
         },
         {
           "optionId": "C",
-          "text": "A sink exclusion on the entry's text payload for errors"
+          "text": "The filter compares level names as text, so INFO entries rank above ERROR."
         },
         {
           "optionId": "D",
-          "text": "A log view limited to ERROR entries"
+          "text": "Logging spots words such as \"failed\" in the text and records the entry as ERROR."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -728,7 +725,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B05",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team wants to export only logs with a severity at or above ERROR to a ticketing integration. Which selection mechanism is appropriate?",
+    "prompt": "A sink with severity>=ERROR feeds a ticketing tool. Routine plain-text messages from an app on GKE keep turning into tickets. What explains this?",
     "questionId": "gcp-ace-gcpace-n16-b05-011",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -744,50 +741,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is independent archive ownership versus workload ownership.",
-        "errorCorrection": "Do not call a project-local export durable if the project itself is disposable.",
-        "mechanismOrProperty": "The sink and destination can have lifecycle and permissions separate from the source workload project.",
-        "scenarioApplication": "Test writer permissions and project-deletion scenarios before relying on the archive.",
-        "transfer": "For evidence that must survive its source, keep both the sink and the destination under an owner other than the workload team.",
-        "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
+        "boundaryOrTradeoff": "The copy can move only entries the log bucket still holds, so run it before retention expires or the project is deleted.",
+        "errorCorrection": "A new sink covers entries received after its creation, not those already stored.",
+        "mechanismOrProperty": "The log-entry copy operation reads entries held in a log bucket and writes them to a Cloud Storage bucket, which may belong to another project.",
+        "scenarioApplication": "Last week's entries predate today's sink, so copying them into the security project's bucket keeps them after the application project is deleted.",
+        "transfer": "When setting up a log archive, plan the sink for new entries and a separate copy for the history that must be kept. See https://docs.cloud.google.com/logging/docs/routing/copy-logs",
+        "url": "https://docs.cloud.google.com/logging/docs/routing/copy-logs"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Versioning keeps older object versions, but the destination still sits in the workload project and goes away with it."
+          "text": "A sink can't route entries that Logging received before the sink was created, even if its filter matches their timestamps."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Longer retention and CMEK protect the data, but the log bucket still lives in the workload project and is lost with it."
+          "text": "Storage Transfer Service does not support a Cloud Logging log bucket as a source, so it can't move these entries."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Disabling table expiration does not help; the dataset is still deleted together with the project that owns it."
+          "text": "A linked dataset is a read-only pointer to data that stays in the log bucket, so it creates no independent copy."
         }
       ],
-      "reason": "Independent destination ownership protects evidence from workload lifecycle changes.",
+      "reason": "A sink routes only entries received after it exists. The log-entry copy operation can move older entries still held in the log bucket to a Cloud Storage bucket in another project.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Destination and sink under a separate owner"
+          "text": "Run a log-entry copy from the app's log bucket to a Cloud Storage bucket in the security project"
         },
         {
           "optionId": "B",
-          "text": "A bucket destination with object versioning enabled"
+          "text": "Set the inclusion filter to also match entries timestamped within the past seven days"
         },
         {
           "optionId": "C",
-          "text": "A log bucket with extended retention and CMEK"
+          "text": "Run a Storage Transfer job from the app's log bucket to a Cloud Storage bucket in the security project"
         },
         {
           "optionId": "D",
-          "text": "A BigQuery dataset with table expiration disabled"
+          "text": "Create a linked BigQuery dataset on the app's log bucket for the security team"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -795,7 +792,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B05",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A security team wants an export destination to survive deletion of the workload project. Which ownership design fits?",
+    "prompt": "A security team added a sink today that routes an application's logs to the team's own project. Last week's entries must also survive deletion of the application project. What works?",
     "questionId": "gcp-ace-gcpace-n16-b05-012",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -842,7 +839,7 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Narrow the filter to security events"
+          "text": "Narrow the sink's filter to the entries that are needed"
         },
         {
           "optionId": "B",
@@ -878,50 +875,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is log export handoff versus downstream message lifecycle.",
+        "boundaryOrTradeoff": "The boundary is log export handoff versus downstream message lifecycle: Logging delivers, while a consumer that can be offline needs its own retention and replay settings in the messaging layer.",
         "errorCorrection": "Do not assume sink delivery alone guarantees consumer processing or retention.",
         "mechanismOrProperty": "Pub/Sub subscriptions retain and deliver routed log messages according to their policies.",
-        "scenarioApplication": "Test backlog, duplicate, and recovery behavior for the downstream processor.",
-        "transfer": "A consumer that can be offline needs its own retention and replay settings in the messaging layer; Logging only delivers.",
+        "scenarioApplication": "With topic message retention off, as it is by default, the subscription must exist before the outage starts and retain messages longer than the outage lasts, which seven days does for a Monday-to-Tuesday window.",
+        "transfer": "Test backlog, duplicate, and recovery behavior for the downstream processor.",
         "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Log bucket retention applies to entries stored in Cloud Logging, not to messages waiting for an offline Pub/Sub consumer."
+          "text": "A sink forwards entries as they arrive and does not resend them from a log bucket."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Exclusion filters only reduce what is routed; they do not keep messages for an offline consumer."
+          "text": "A new subscription does not by default receive messages published before it existed, whatever its retention period."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Logging publishes to the topic; it does not call consumers directly."
+          "text": "Dead-letter topics belong to Pub/Sub subscriptions, and a log sink has no such setting."
         }
       ],
-      "reason": "The sink delivers messages, but consumer lifecycle is owned by the messaging path.",
+      "reason": "A subscription that already exists keeps unacknowledged messages for its retention period, and seven days covers the whole outage, so the processor can catch up.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Message retention and replay on the subscription"
+          "text": "A subscription created before Monday, retaining messages for seven days"
         },
         {
           "optionId": "B",
-          "text": "A longer retention period on the _Default log bucket"
+          "text": "A _Default log bucket retaining entries for seven days, for the sink to resend"
         },
         {
           "optionId": "C",
-          "text": "An exclusion filter on the sink for noisy entries"
+          "text": "A subscription added on Tuesday, retaining messages for seven days"
         },
         {
           "optionId": "D",
-          "text": "A push endpoint that Logging calls directly"
+          "text": "A dead-letter topic on the sink, retaining messages for seven days"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -929,7 +926,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B05",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team exports logs to Pub/Sub and the consumer is offline. What should it define besides the sink?",
+    "prompt": "A processor reads logs from a Pub/Sub topic fed by a sink. It will be offline from Monday to Tuesday for maintenance, and nothing sent in that window may be skipped. What should the team set up?",
     "questionId": "gcp-ace-gcpace-n16-b05-014",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -945,50 +942,49 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is context-preserving export versus message-only copy.",
-        "errorCorrection": "Do not export a reduced text-only record if the source context is required for proof.",
-        "mechanismOrProperty": "Log entries contain fields that allow filtering and correlation after export.",
-        "scenarioApplication": "Define the external schema to preserve the fields used by incident and compliance workflows.",
-        "transfer": "Keep the structured fields in any export that must support investigation; a flattened text copy loses where each event came from.",
-        "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
+        "boundaryOrTradeoff": "Messages also carry attributes such as the entry timestamp, but these do not replace decoding the data. A trace value is present only if the original entry had one.",
+        "errorCorrection": "A sink filter selects entries, not the fields inside them.",
+        "mechanismOrProperty": "A Pub/Sub sink puts each routed LogEntry, base64-encoded, in the data field of the message. LogEntry includes resource, the monitored resource that produced the entry, and trace.",
+        "scenarioApplication": "The forwarding code decodes the message data and passes resource and trace on to the incident tool, so each entry stays tied to its component and request.",
+        "url": "https://docs.cloud.google.com/logging/docs/export/pubsub"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Message text alone, plus export time and the writer identity, does not preserve the original event time or the source resource context."
+          "text": "The documented attribute is the entry timestamp, with resource type and ID in the official example, but no trace is copied there."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "The log name and message text omit the monitored resource, labels, and trace context that tie an entry back to the component and request that produced it."
+          "text": "The message data already holds the LogEntry with its resource and trace, not just the payload, so an API lookup is unneeded work."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Without a timestamp and the monitored resource, severity and labels cannot place an entry in time or at its source."
+          "text": "A sink filter decides which entries are routed, not which fields are sent, so naming these fields in it does not add them."
         }
       ],
-      "reason": "Investigation requires structured context and attribution.",
+      "reason": "A Pub/Sub sink publishes each routed entry as a LogEntry object, base64-encoded in the message data, so the consumer decodes it and reads resource and trace there.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Timestamp, resource, severity, labels, and trace context"
+          "text": "In the message data, after decoding it into the log entry that holds both"
         },
         {
           "optionId": "B",
-          "text": "Message text, export time, and the sink's writer identity"
+          "text": "In each message's attributes, where the sink copies both from the log entry"
         },
         {
           "optionId": "C",
-          "text": "Timestamp, severity, message text, and the log name"
+          "text": "In the Logging API, by looking up the insert ID found in the message data"
         },
         {
           "optionId": "D",
-          "text": "Severity, labels, and HTTP request fields when present"
+          "text": "In the message data, after extending the sink filter to name both fields"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -996,7 +992,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B05",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team sends logs to an external system for incident investigations, and each exported entry must still show which component and request produced it. Which data should it retain?",
+    "prompt": "A sink sends request logs to a Pub/Sub topic. Your code forwards them to an external incident tool, which needs each entry's resource and trace. Where does your code read them?",
     "questionId": "gcp-ace-gcpace-n16-b05-015",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -1023,39 +1019,39 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Changing the destination affects only new entries; already exported logs stay in the old destination."
+          "text": "A sink sends entries received after the change and does not backfill earlier ones."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Sinks route new entries only; they do not copy old exports."
+          "text": "Cloud Storage buckets have no rename operation, so the old data stays under its old name."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Sink filters apply to new entries only; they cannot re-route data that was already exported."
+          "text": "The _Default bucket keeps 30 days by default and sinks do not re-export stored entries."
         }
       ],
-      "reason": "Routing cutover and historical data lifecycle are separate changes.",
+      "reason": "A route change affects new entries, so the old data needs to stay readable while readers move.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "A new sink, a plan for old data, and reader migration"
+          "text": "Switch the route and leave past objects readable in the old bucket"
         },
         {
           "optionId": "B",
-          "text": "Editing the sink destination in place so stored logs follow it"
+          "text": "Repoint the sink, wait for it to backfill, then retire the old bucket"
         },
         {
           "optionId": "C",
-          "text": "A second sink that copies old exports into the new place"
+          "text": "Rename the old bucket to the new name, then point the sink at it"
         },
         {
           "optionId": "D",
-          "text": "A new sink with a filter that re-routes already exported entries"
+          "text": "Repoint the sink and re-export last year's entries from _Default"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1063,7 +1059,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B05",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team wants to change a sink destination without losing access to existing exported logs. What should it plan?",
+    "prompt": "A team must send its exported logs to a new Cloud Storage bucket from now on, and auditors still need last year's entries. Which plan is right?",
     "questionId": "gcp-ace-gcpace-n16-b05-016",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -1080,7 +1076,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "The boundary is the export definition and its change history versus records held by the receiving party.",
-        "errorCorrection": "Do not rely on the vendor's records to show what your sink was configured to send.",
+        "errorCorrection": "Do not rely on filters downstream of the sink to show what logging was configured to send.",
         "mechanismOrProperty": "Sink creation and updates are recorded as administrative operations that show who set the filter and when.",
         "scenarioApplication": "Keep the current filter, export its change history, and review it at each audit of the integration.",
         "transfer": "Any export boundary should be provable from the definition you own, not only from what the receiver reports.",
@@ -1090,39 +1086,39 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "The vendor's copy is controlled by the vendor and does not show which entries your sink was set to send."
+          "text": "Log views control who can read stored entries and do not select what is exported."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Retention says how long data is kept, not which entries were selected to leave."
+          "text": "The _Default sink routes to a log bucket, so its filter does not describe what went to the vendor."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Roles show permission to write, not which entries the filter selected."
+          "text": "Subscription filters act on messages already published, so they do not show what Cloud Logging selected."
         }
       ],
-      "reason": "The sink filter defines what leaves, and audit entries show when it was created or changed.",
+      "reason": "The export sink's filter defines what leaves, and its audit history shows when that definition changed.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "The sink filter and its audit-log change history"
+          "text": "The routing sink's filters, with audit entries of their edits"
         },
         {
           "optionId": "B",
-          "text": "A copy of the records the vendor received"
+          "text": "Log view filters on the bucket, with audit entries of their edits"
         },
         {
           "optionId": "C",
-          "text": "The retention policy of the destination"
+          "text": "The _Default sink's filters, with audit entries of their edits"
         },
         {
           "optionId": "D",
-          "text": "The role list of the sink's writer identity"
+          "text": "Subscription filters on the topic, with audit entries of their edits"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1130,7 +1126,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B05",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team exports application logs to a third-party service and must be able to show later which entries were allowed to leave. What should it keep?",
+    "prompt": "A company's application logs reach an outside vendor through Pub/Sub. Months later it may have to show which entries its Google Cloud logging setup chose to send on a given day. Which records should it keep?",
     "questionId": "gcp-ace-gcpace-n16-b05-017",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -1150,46 +1146,45 @@
         "errorCorrection": "Do not create a broad compliance archive when only audit evidence requires it.",
         "mechanismOrProperty": "A filtered sink creates the durable audit copy while Logging remains the operational query surface.",
         "scenarioApplication": "Set archive retention and security access separately from developer log-view permissions.",
-        "transfer": "Keep the durable copy and the interactive query surface separate: one filtered sink for the copy, normal Logging access for day-to-day work.",
         "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "This copies application logs too, which the requirement does not need; only audit logs need the durable copy."
+          "text": "A linked dataset reads the log bucket's data, so it is not a separate copy with its own lifetime."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "This reverses the requirement: the durable copy goes to application logs, while audit logs get no separate copy."
+          "text": "Pub/Sub topic message retention is limited to 31 days, far short of seven years."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A view is not a separate durable copy."
+          "text": "A view and a bucket lock create no second copy and do not extend retention to seven years."
         }
       ],
-      "reason": "Archive and interactive debugging have different scope and lifecycle needs.",
+      "reason": "A filtered sink writes a separate archive copy with its own retention, and application logs stay queryable in Logging.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "An audit sink to an archive, with app logs queried in place"
+          "text": "An extra sink sending audit logs to a Cloud Storage bucket with retention"
         },
         {
           "optionId": "B",
-          "text": "One sink routing audit and application logs to a longer-retention log bucket"
+          "text": "A linked BigQuery dataset on the log bucket, set to keep seven years"
         },
         {
           "optionId": "C",
-          "text": "A sink copying application logs to Cloud Storage, with audit logs kept solely in _Required"
+          "text": "An extra sink sending audit logs to a Pub/Sub topic with seven-year retention"
         },
         {
           "optionId": "D",
-          "text": "A log view on the audit logs in the _Required bucket"
+          "text": "A log view on the audit logs, with the _Default bucket locked"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1197,7 +1192,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B05",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team wants a durable copy of only audit logs while operational teams query all application logs in place. Which architecture is correct?",
+    "prompt": "Compliance needs a separate seven-year copy of audit logs, while operations keeps searching application logs where they are. Which design fits?",
     "questionId": "gcp-ace-gcpace-n16-b05-018",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -1216,47 +1211,47 @@
         "boundaryOrTradeoff": "The boundary is multi-route delivery semantics versus source log uniqueness.",
         "errorCorrection": "Do not delete source logs or assume the processor is wrong before tracing route and retry paths.",
         "mechanismOrProperty": "Each sink and downstream transport has its own delivery behavior and retry semantics.",
-        "scenarioApplication": "Make filters mutually intentional and use stable entry identifiers where downstream deduplication is required.",
-        "transfer": "After adding a route, compare filters for overlap first; the same entry reaching one consumer twice is often two sinks that both match it.",
+        "scenarioApplication": "After adding a route, compare filters for overlap first; the same entry reaching one consumer twice is often two sinks that both match it.",
+        "transfer": "Make filters mutually intentional and use stable entry identifiers where downstream deduplication is required.",
         "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Timestamp parsing and index settings affect how records are displayed or searched, not whether a second sink delivers the same entry again."
+          "text": "Sinks route entries received after creation, so a new sink does not replay older ones."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "The duplicates started after the second sink was added, so the source agent is not the cause."
+          "text": "A shared writer identity affects permission to publish and does not create second copies."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Permissions do not explain duplicates from a second sink."
+          "text": "By default the _Default sink routes entries to a log bucket, and adding another sink does not redirect it to this processor."
         }
       ],
-      "reason": "Duplicates can arise from route overlap or delivery retry, not only source duplication.",
+      "reason": "Overlapping sink filters and redelivery can both hand one entry to a consumer twice.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Overlapping filters, retries, and the dedup key"
+          "text": "Whether both sinks match some entries that reach the processor"
         },
         {
           "optionId": "B",
-          "text": "The processor's timestamp parsing and index settings"
+          "text": "Whether the new sink replayed older entries to the processor"
         },
         {
           "optionId": "C",
-          "text": "The Ops Agent configuration on the source VMs"
+          "text": "Whether a shared writer identity makes the topic publish twice"
         },
         {
           "optionId": "D",
-          "text": "The sink writer identity's publish role on the topic"
+          "text": "Whether the _Default sink now forwards its copies to the processor"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1264,7 +1259,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B05",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team sees duplicate records in an external log processor after adding a second sink. What should it inspect?",
+    "prompt": "After a second sink was added, an external log processor's totals went up although the applications did not change. What should the team inspect first?",
     "questionId": "gcp-ace-gcpace-n16-b05-019",
     "sourceRefs": [
       "gcp-logging-routing",

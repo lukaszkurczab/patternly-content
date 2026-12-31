@@ -7,10 +7,10 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is routing-time selection versus query-time filtering.",
-        "errorCorrection": "Do not use a log view, a log-based metric, or an Ops Agent severity setting when the requirement is routing only ERROR and CRITICAL entries to the security bucket.",
+        "boundaryOrTradeoff": "Test the filter with representative entries, because the sink's inclusion filter decides which records reach the destination.",
+        "errorCorrection": "The boundary is routing-time selection versus query-time filtering.",
         "mechanismOrProperty": "The sink evaluates log entries and forwards matching records to the configured bucket.",
-        "scenarioApplication": "Test the filter with representative entries and grant the sink writer access to the destination.",
+        "scenarioApplication": "Do not use a log view, a log-based metric, or an Ops Agent severity setting when the requirement is routing only ERROR and CRITICAL entries to the security bucket.",
         "transfer": "Selecting what leaves a source is a sink decision for any destination; views and metrics only change what is read or counted.",
         "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
       },
@@ -42,7 +42,7 @@
         },
         {
           "optionId": "B",
-          "text": "A log view filtered to ERROR and above"
+          "text": "A log view that is filtered to ERROR and above"
         },
         {
           "optionId": "C",
@@ -74,50 +74,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is aggregated routing scope versus project-local routing.",
-        "errorCorrection": "Do not create one manually maintained sink per project when the scope is hierarchical.",
-        "mechanismOrProperty": "Aggregated sinks apply their filter and route selected logs from the hierarchy scope.",
-        "scenarioApplication": "Define inclusion, exclusions, writer identity, destination ownership, and access.",
-        "transfer": "The same hierarchy-level sink covers an organization; set the scope where all the projects you need sit, with children included.",
-        "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
+        "boundaryOrTradeoff": "An intercepting sink's destination must be a Google Cloud project, and it does not affect what the _Required sinks store. See https://docs.cloud.google.com/logging/docs/export/aggregated_sinks_overview",
+        "errorCorrection": "Including child resources in an aggregated sink does not by itself stop child project sinks from routing the same entries.",
+        "mechanismOrProperty": "An intercepting aggregated sink prevents matching entries from reaching the sinks of child resources, with the _Required sink as the exception.",
+        "scenarioApplication": "Data Access audit logs are normally routed by each project's _Default sink, so intercepting them at the folder stops the local copies while the central project still receives them.",
+        "transfer": "When central routing must also control what lower levels keep, check whether the parent sink is intercepting or non-intercepting. An exclusion affects only the sink that carries it.",
+        "url": "https://docs.cloud.google.com/logging/docs/export/aggregated_sinks_overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "A project sink routes only its own project's logs."
+          "text": "This stops the folder sink from sending the entries to the central project, while the child project sinks still store their copies."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "The _Default sink only routes logs of the project that owns it, not logs of other projects in the folder."
+          "text": "Default settings apply to resources created afterwards, so existing child projects keep their _Default sinks and go on storing the entries."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Without child routing a folder sink covers only the folder resource itself, not the projects under it."
+          "text": "The folder's _Default sink handles the folder's own entries, so the sinks in each child project keep storing their copies as before."
         }
       ],
-      "reason": "A hierarchy-level sink can collect entries from descendant resources.",
+      "reason": "A non-intercepting aggregated sink leaves the child projects' own sinks unchanged. An intercepting one keeps matching entries from reaching those sinks, so they go to the central project without a second copy in each child.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "An aggregated sink at the folder level"
+          "text": "Turn on interception in the folder's aggregated sink for these entries"
         },
         {
           "optionId": "B",
-          "text": "A sink in the destination project"
+          "text": "Add an exclusion filter for these entries to the folder's aggregated sink"
         },
         {
           "optionId": "C",
-          "text": "A _Default sink in the central project"
+          "text": "Disable the _Default sink in the folder's default settings for Logging"
         },
         {
           "optionId": "D",
-          "text": "A folder-level sink without child routing"
+          "text": "Put an exclusion for these entries on the folder's own _Default sink"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -125,7 +125,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B04",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A platform team wants to route selected logs from all projects under a folder to one central destination. What kind of sink should it evaluate?",
+    "prompt": "A folder's aggregated sink sends its child projects' Data Access audit logs to a central project. Each child project still stores its own copy too. Which change stops that?",
     "questionId": "gcp-ace-gcpace-n16-b04-002",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -141,50 +141,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is routing authorization versus source log generation.",
-        "errorCorrection": "Do not broaden source logging or change filters before proving the writer can deliver.",
-        "mechanismOrProperty": "The sink uses a service identity or writer principal that must be authorized by the destination.",
-        "scenarioApplication": "Check IAM, sink status, destination path, and a known test entry.",
-        "transfer": "A sink that matches but delivers nothing is usually an authorization problem at the destination before it is a filter problem.",
-        "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
+        "boundaryOrTradeoff": "The first objects can take 2 to 3 hours to appear. If the bucket stays empty well beyond that, check the sink for delivery errors.",
+        "errorCorrection": "An empty bucket shortly after setup does not by itself show that the sink is broken.",
+        "mechanismOrProperty": "A log sink delivers to Cloud Storage in hourly batches, so objects do not appear as each entry is received.",
+        "scenarioApplication": "The writer identity already has Storage Object Creator and matching entries keep arriving, but only 30 minutes have passed since the sink was created.",
+        "transfer": "Before changing roles or filters, compare the time elapsed with the delivery behaviour of the destination type.",
+        "url": "https://docs.cloud.google.com/logging/docs/export/storage"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Lifecycle rules delete old objects; they do not stop new ones from arriving."
+          "text": "Storage Object Creator is the documented role for a sink's writer identity, so Object Admin is not required for files to arrive."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Source retention does not affect delivery to the sink's destination."
+          "text": "Sinks do not route entries retroactively, so there is no backlog of older entries delaying the new ones."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Audit log settings do not control whether a sink can write."
+          "text": "Each sink evaluates every incoming entry independently, so a match in _Default does not withhold it from your new sink."
         }
       ],
-      "reason": "Routing cannot deliver entries if the sink cannot write to the destination.",
+      "reason": "Sinks write to Cloud Storage in hourly batches rather than as entries arrive, and the first objects can take 2 to 3 hours to appear, so an empty bucket after 30 minutes is not by itself a fault.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "The sink writer identity's permission on the bucket"
+          "text": "Exports to this destination run in hourly batches that can lag a few hours"
         },
         {
           "optionId": "B",
-          "text": "The Cloud Storage bucket's lifecycle and retention rules"
+          "text": "The writer identity needs Storage Object Admin to append to exported files"
         },
         {
           "optionId": "C",
-          "text": "The log bucket retention in the source project"
+          "text": "The sink is still backfilling older entries, with new ones queued behind"
         },
         {
           "optionId": "D",
-          "text": "Whether the source project writes audit entries for its APIs"
+          "text": "The _Default sink claims these entries first until it is set to exclude them"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -192,7 +192,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B04",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A sink exists but no logs arrive in its Cloud Storage destination. Which dependency should be inspected first?",
+    "prompt": "You created a log sink to a Cloud Storage bucket 30 minutes ago and granted its writer identity Storage Object Creator there. Matching entries keep arriving, but the bucket is empty. What explains this?",
     "questionId": "gcp-ace-gcpace-n16-b04-003",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -208,10 +208,10 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is structured filter semantics versus display naming.",
-        "errorCorrection": "Do not assume a human-readable resource name maps to the field used by the filter.",
+        "boundaryOrTradeoff": "Use representative entries and validate both positive and negative cases before rollout.",
+        "errorCorrection": "The boundary is structured filter semantics versus display naming.",
         "mechanismOrProperty": "Logging evaluates structured fields and forwards only matching entries.",
-        "scenarioApplication": "Use representative entries and validate both positive and negative cases before rollout.",
+        "scenarioApplication": "Do not assume a human-readable resource name maps to the field used by the filter.",
         "transfer": "Validate a filter against real entry fields before changing the sink: one wrong field name makes a correct-looking filter match nothing.",
         "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
       },
@@ -224,15 +224,15 @@
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "The filter is still wrong in the new sink."
+          "text": "A sink in another project would not pick up this project's entries by default, so the events would still be missing."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "The field name is wrong, not the syntax version."
+          "text": "Changing the syntax version does not show which condition fails to match the entries that exist."
         }
       ],
-      "reason": "Sink filters operate on log-entry fields and must match the actual schema.",
+      "reason": "Sink filters operate on log-entry fields and must match the actual schema, so comparing the filter with real entries shows which field to correct.",
       "type": "choice_single"
     },
     "interaction": {
@@ -247,7 +247,7 @@
         },
         {
           "optionId": "C",
-          "text": "Recreate the sink with the same filter in another project"
+          "text": "Recreate the sink in another project with a new destination"
         },
         {
           "optionId": "D",
@@ -259,7 +259,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B04",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A log sink exports no entries to its destination, although matching events are clearly being generated in the project. What should the team do?",
+    "prompt": "A log sink delivers nothing. Running its filter in Logs Explorer returns no entries, although the events the team wants are visible in the project's logs. What should the team do?",
     "questionId": "gcp-ace-gcpace-n16-b04-004",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -276,49 +276,49 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "The boundary is physical log export versus in-product query.",
-        "errorCorrection": "Do not use a log-based metric, a one-time CSV export, or a shared view when the requirement is continuous routing of log entries into BigQuery.",
+        "errorCorrection": "Do not use a metric, a linked dataset or an exclusion filter to route selected entries into BigQuery.",
         "mechanismOrProperty": "The sink forwards matching log entries to the dataset using its writer identity.",
         "scenarioApplication": "Define the dataset location, access, partition or schema expectations, and delivery monitoring.",
-        "transfer": "Sending a subset of logs to an analytics store while leaving the rest in Logging is always a filtered sink to that store.",
+        "transfer": "To copy a chosen subset of logs into BigQuery directly, use a sink with an inclusion filter. Each sink evaluates entries on its own, so routing a copy does not by itself remove entries from Cloud Logging.",
         "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Log-based metrics export counts or distributions, not the log entries themselves."
+          "text": "A log-based metric holds counts or distributions, not the log entries themselves."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "A one-time export is not a continuous route into BigQuery."
+          "text": "A linked dataset lets BigQuery read the bucket in place and copies nothing into a dataset."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A view grants read access but does not put the data in BigQuery."
+          "text": "An exclusion filter drops the matching entries from the sink, so they do not arrive."
         }
       ],
-      "reason": "BigQuery export requires a destination sink and a controlled log selection.",
+      "reason": "A log sink can send log entries to a BigQuery dataset, and its filter selects which entries to send, while operational logs stay available in Cloud Logging.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "A filtered log sink to a BigQuery dataset"
+          "text": "A sink with a filter, writing the matching log entries to a BigQuery dataset"
         },
         {
           "optionId": "B",
-          "text": "A log-based metric whose values are exported to BigQuery"
+          "text": "A log metric with a filter, writing the matching entries to a BigQuery dataset"
         },
         {
           "optionId": "C",
-          "text": "A one-time export of the _Default bucket to CSV files"
+          "text": "A linked dataset on the bucket, copying the matching entries into BigQuery"
         },
         {
           "optionId": "D",
-          "text": "A log view shared with the analysts' project"
+          "text": "A sink with an exclusion filter, sending those matching entries to BigQuery"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -342,50 +342,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is destination-level data classification versus query-time hope.",
+        "boundaryOrTradeoff": "The boundary is set when entries are routed to a destination, not left to filtering at query time. By default, sinks in the same source project can share a writer identity, so separate sinks do not by themselves mean separate writers.",
         "errorCorrection": "Do not send all logs to one destination and rely on every reader to filter them correctly.",
-        "mechanismOrProperty": "Each sink can select entries and deliver them to a destination with its own IAM and retention.",
-        "scenarioApplication": "Test each route and keep security and operations administrators distinct.",
-        "transfer": "Two audiences for two log classes means two routes, each with its own writer and reader access, owned by different administrators.",
+        "mechanismOrProperty": "Each sink can select entries with a filter and deliver them to a destination that has its own IAM and retention.",
+        "scenarioApplication": "Two audiences for two log classes means two routes, each to a destination whose reader access is managed by the responsible group.",
+        "transfer": "Test each route and keep security and operations administrators distinct.",
         "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Application identities do not decide which sink receives which entries."
+          "text": "Buckets with their own settings receive nothing by log class until routing sends the matching entries there."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "The default buckets are not routing choices; both log types would still sit in the source project."
+          "text": "Log views narrow what readers see inside one bucket and do not deliver entries to another project."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Views keep both log types in the source bucket instead of routing them."
+          "text": "Log-based metrics and alert policies evaluate entries but do not deliver those entries to another project."
         }
       ],
-      "reason": "Different log classes and consumers need different routing boundaries.",
+      "reason": "Each sink uses its own filter to select one log class and routes it to a destination in the matching group's project.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Sink filters, destinations, and writer and reader access"
+          "text": "A sink for each log class, each with its own filter and destination"
         },
         {
           "optionId": "B",
-          "text": "The service accounts that the two teams' applications run as"
+          "text": "A log bucket per log class, each with its own retention and region"
         },
         {
           "optionId": "C",
-          "text": "The source project's _Required and _Default buckets"
+          "text": "A log view per log class, each with its own filter and readers"
         },
         {
           "optionId": "D",
-          "text": "Log views for each team on the source project's bucket"
+          "text": "A log-based metric for each log class, each with its own alert policy"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -393,7 +393,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B04",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team wants to route audit logs to a security project and application logs to an operations project. What should it separate?",
+    "prompt": "A team wants audit logs handled by a security group and application logs by an operations group, each in its own project. What should it set up?",
     "questionId": "gcp-ace-gcpace-n16-b04-006",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -409,50 +409,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is forward routing behavior versus existing destination contents.",
-        "errorCorrection": "Do not assume an exclusion removes previously routed evidence.",
-        "mechanismOrProperty": "Sink filters apply as entries are processed and destinations retain what they already received under their policies.",
-        "scenarioApplication": "Run positive and negative tests and communicate the boundary between future and historical entries.",
-        "transfer": "After any filter change, send test entries that should and should not pass, and tell consumers that data already delivered stays as it was.",
+        "boundaryOrTradeoff": "The boundary is between future routing behavior and existing destination contents: the change affects the former and leaves the latter in place.",
+        "errorCorrection": "Do not assume that narrowing a filter removes entries the destination already received.",
+        "mechanismOrProperty": "Sink filters apply as entries are processed, and destinations retain what they already received under their own policies.",
+        "scenarioApplication": "After narrowing the custom sink, send test entries that should and should not pass, and check which of them reach the destination.",
+        "transfer": "After any filter change, run positive and negative tests and tell consumers that data already delivered stays as it was.",
         "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Updating a filter does not change the writer identity."
+          "text": "A filter change affects newly processed entries, and those already stored in the destination are not removed by it."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Exclusions affect new entries; stored entries are not removed."
+          "text": "Updating a sink's filter does not by itself replace the writer identity, so no fresh grant follows from this edit."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A filter change does not change destination retention."
+          "text": "Each sink applies its own filter, so narrowing this custom sink leaves what the _Default sink sends to its bucket unchanged."
         }
       ],
-      "reason": "Changing a route affects future delivery but does not necessarily rewrite historical data.",
+      "reason": "A narrower filter changes what the sink routes from now on, so the team should test both that wanted entries still arrive and that new debug entries no longer do.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Filter results, delay, and destination access"
+          "text": "Needed entries still arrive and fresh debug ones have stopped"
         },
         {
           "optionId": "B",
-          "text": "A new writer identity assigned to the sink after the update"
+          "text": "Stored debug entries are being purged from the destination too"
         },
         {
           "optionId": "C",
-          "text": "Removal of debug entries already stored in the destination"
+          "text": "The sink's writer identity changed and needs a fresh grant"
         },
         {
           "optionId": "D",
-          "text": "A shortened retention period at the destination"
+          "text": "The _Default log bucket has stopped taking fresh debug entries"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -460,7 +460,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B04",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A sink is updated to exclude noisy debug logs. What should the team verify after the change?",
+    "prompt": "A team narrowed the filter on a custom sink to an outside destination so low-severity entries are left out. What should they verify?",
     "questionId": "gcp-ace-gcpace-n16-b04-007",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -543,38 +543,38 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is log routing to a message destination versus topic existence.",
+        "boundaryOrTradeoff": "The boundary is log routing to a message destination versus topic existence. Define message consumer ownership, retries, schema handling, and delivery monitoring.",
         "errorCorrection": "Do not assume the topic receives logs merely because it exists.",
-        "mechanismOrProperty": "The sink forwards matching entries to the topic using its writer identity.",
-        "scenarioApplication": "Define message consumer ownership, retries, schema handling, and delivery monitoring.",
-        "transfer": "Sending logs to any external consumer needs the same four parts: a selection, a destination, a writer identity, and permission to publish or write there.",
+        "mechanismOrProperty": "The sink forwards the log entries it selects to the topic using its writer identity; an inclusion filter can narrow the selection but is optional.",
+        "scenarioApplication": "The team needs a log sink in the project, the Pub/Sub topic as its destination, and publish rights on that topic for the sink's writer identity.",
+        "transfer": "Sending logs to any external consumer needs the same parts: a selection, a destination, a writer identity, and permission to publish or write there.",
         "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Metrics and channels send alerts; they do not stream log entries."
+          "text": "A log-based metric counts matching entries and a channel serves alerting policies; neither streams log entries to the topic."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "This batches entries into files and adds delay instead of routing each entry."
+          "text": "A Cloud Storage sink batches entries into files and adds delay instead of routing each entry."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Logging does not read from subscriptions; a sink publishes to the topic."
+          "text": "A subscription delivers messages out of a topic; it does not collect log entries from Logging."
         }
       ],
-      "reason": "External processing requires a routing resource and an authorized destination.",
+      "reason": "External processing requires a routing resource and an authorized destination: a log sink sends entries to the topic, and its writer identity needs permission to publish there.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "A filtered sink, the topic, and publish rights"
+          "text": "A log sink, the topic, and publish rights for its writer"
         },
         {
           "optionId": "B",
@@ -586,7 +586,7 @@
         },
         {
           "optionId": "D",
-          "text": "A Pub/Sub push subscription pointed at Cloud Logging"
+          "text": "A topic push subscription pointed at Cloud Logging"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -653,7 +653,7 @@
         },
         {
           "optionId": "D",
-          "text": "An organization sink plus a log view that hides health-check entries"
+          "text": "An organization sink plus a log view that filters out health-check entries"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -677,50 +677,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is export pipeline diagnosis versus destination replacement.",
-        "errorCorrection": "Do not recreate the destination while the existing sink failure is unknown.",
-        "mechanismOrProperty": "The sink and destination have separate control-plane and delivery behavior.",
-        "scenarioApplication": "Trace a known entry and inspect service errors before changing the architecture.",
-        "transfer": "Troubleshoot any delayed export from the sink outward: its status, its permissions, quotas, and then the filter, before touching sources or consumers.",
-        "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
+        "boundaryOrTradeoff": "This diagnoses the export path; entries absent from Cloud Logging itself would call for checking the sources and agents instead.",
+        "errorCorrection": "Entries skipped because of a sink error are not backfilled after the fix.",
+        "mechanismOrProperty": "A log sink routes entries matching its filter to the destination and writes there using its writer identity, which needs permission on the dataset.",
+        "scenarioApplication": "Since Logs Explorer shows the entries, trace one of them through the sink's errors, permissions, quotas and filter.",
+        "transfer": "For any missing export, confirm where the entry was last seen and inspect the next step before changing the architecture.",
+        "url": "https://docs.cloud.google.com/logging/docs/export/troubleshoot"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Query caching affects how reads are served, not how fast the sink delivers rows."
+          "text": "These settings mainly affect how stored data is organized and queried, so they would not show why the export skipped entries."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "The agent writes to Logging; the delay is between the sink and BigQuery."
+          "text": "The missing entries already appear in Logs Explorer, so the host agents have delivered them to Cloud Logging."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Expiry deletes old data; it does not delay new entries."
+          "text": "These checks concern data kept and queried in log buckets, not entries that a sink writes into a BigQuery dataset."
         }
       ],
-      "reason": "Delayed export can arise from routing, authorization, destination, or filter issues.",
+      "reason": "The entries reached Cloud Logging, so the gap is in routing: check the sink's errors, its writer identity's access, destination quotas and whether the filter matches them.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Sink status, writer IAM, quota, and filter matches"
+          "text": "Sink errors, writer permissions, BigQuery quotas, then filter matches"
         },
         {
           "optionId": "B",
-          "text": "The BigQuery query cache setting for analysts"
+          "text": "Dataset location, table clustering, BigQuery query cache, then slot usage"
         },
         {
           "optionId": "C",
-          "text": "The Ops Agent buffer on the source VMs"
+          "text": "Host agent status, agent buffers, agent version, then log rotation"
         },
         {
           "optionId": "D",
-          "text": "The table partition expiry on the dataset"
+          "text": "Bucket retention, log views, Log Analytics upgrade, then linked dataset"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -728,7 +728,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B04",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A sink uses a BigQuery destination and delivery is delayed. Which troubleshooting sequence is useful?",
+    "prompt": "Some entries show up in Logs Explorer but never reach the BigQuery dataset meant to receive them. Which troubleshooting sequence is useful?",
     "questionId": "gcp-ace-gcpace-n16-b04-011",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -755,17 +755,17 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Entry timestamps record when an event occurred, not when its resource reached production."
+          "text": "Resource Manager tags are not carried in log entries for a sink filter to match."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Free-text matching is brittle and can miss production entries."
+          "text": "Manifest annotations are not copied into log entries, so the filter has no field to read."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Organization policies constrain resource configuration; they do not schedule log routing."
+          "text": "A resource type names the kind of resource, which staging and production both share."
         }
       ],
       "reason": "Routing decisions must use fields the logging filter can evaluate.",
@@ -775,19 +775,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "The environment label of the resource in a sink filter"
+          "text": "An environment label that the workload writes to its entries"
         },
         {
           "optionId": "B",
-          "text": "The timestamp of each entry in a sink filter"
+          "text": "A production tag bound to the resource in Resource Manager"
         },
         {
           "optionId": "C",
-          "text": "The entry's free-text message in a sink filter"
+          "text": "An annotation marking production in the workload's deployment manifest"
         },
         {
           "optionId": "D",
-          "text": "An organization policy that schedules sink routing"
+          "text": "The resource types of the services that run in production"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -832,7 +832,7 @@
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Role names are not shared between projects; the destination project must grant the sink's writer identity access."
+          "text": "Matching role names change nothing; the destination project must grant the sink's writer identity access."
         }
       ],
       "reason": "Cross-project routing crosses resource and authorization boundaries.",
@@ -894,12 +894,12 @@
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Retention does not reduce what the sink exports."
+          "text": "An exclusion on _Default affects what that sink stores; the export sink still sends what its own filter matches."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Sinks do not compress entries; the volume stays the same."
+          "text": "A log view limits what readers see in a bucket and does not filter what a sink exports."
         }
       ],
       "reason": "Filtering before export reduces downstream volume and exposure.",
@@ -917,11 +917,11 @@
         },
         {
           "optionId": "C",
-          "text": "Shorten retention on the source log bucket"
+          "text": "Add an exclusion to the _Default sink for the unneeded entries"
         },
         {
           "optionId": "D",
-          "text": "Compress the entries before they leave Logging"
+          "text": "Create a log view of the needed entries before exporting them"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -956,39 +956,39 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Deleting a sink does not delete data already in the destination."
+          "text": "Deleting a sink does not change the retention settings at the destination."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "A new sink with the same name is a separate sink that must be created and authorized again."
+          "text": "A sink has no grace period that deletes entries already delivered to a destination."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Routed copies are not moved back into the source project."
+          "text": "Delivered entries stay where they were written and are not moved back."
         }
       ],
-      "reason": "Sink lifecycle and destination data lifecycle are separate.",
+      "reason": "A sink only forwards new entries; what it already delivered is governed by the destination.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Routing stops; existing data keeps its lifecycle"
+          "text": "New entries stop arriving, and stored ones follow the destination's settings"
         },
         {
           "optionId": "B",
-          "text": "The destination's historical entries are deleted with the sink"
+          "text": "Delivery ends, and stored entries fall back to the default 30-day retention"
         },
         {
           "optionId": "C",
-          "text": "Routing pauses and resumes if a sink with the same name returns"
+          "text": "Routing halts, and stored entries are purged after the sink's grace period"
         },
         {
           "optionId": "D",
-          "text": "Entries are moved back into the source _Default bucket"
+          "text": "Export ceases, and stored entries return to the source project's bucket"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1012,50 +1012,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is multi-destination routing versus single-copy assumption.",
-        "errorCorrection": "Do not assume two physical exports are one logical record stream.",
-        "mechanismOrProperty": "Each sink evaluates and forwards matching entries to its destination.",
-        "scenarioApplication": "Document copy ownership and use an event or insert identifier if downstream processing must deduplicate.",
-        "transfer": "Every extra route is another copy with its own lifecycle; plan for deduplication downstream if both copies reach the same consumer.",
-        "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
+        "boundaryOrTradeoff": "Filtering in SQL leaves the stored rows in place, so each query or view that counts these logs needs to apply it.",
+        "errorCorrection": "A single entry in Logs Explorer does not show that a sink destination holds a single row.",
+        "mechanismOrProperty": "Logging removes entries that share a project, timestamp and insertId within a query result. Sink exports carry no such guarantee, and BigQuery does not remove duplicate log entries itself.",
+        "scenarioApplication": "The retried write can appear once in Logs Explorer but as two rows in BigQuery, so the analysts' query should select distinct entries by insertId and timestamp.",
+        "transfer": "When logs leave Logging through a sink, check how the consumer handles repeated entries instead of relying on what Logs Explorer displays.",
+        "url": "https://docs.cloud.google.com/logging/docs/export/troubleshoot"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "A sink has one destination, so two sinks are needed."
+          "text": "Log exports carry no de-duplication guarantee, so the sink can deliver both copies even though Logs Explorer shows one."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Logging does not deduplicate entries between separate sinks, so each destination gets a copy."
+          "text": "BigQuery does not remove duplicate log entries itself, so rows sharing an insertId stay in the table until a query filters them."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Region alone does not settle retention, cost, and access."
+          "text": "Logging does not reject the retried write on arrival; matching entries are removed from query results, which does not clean up exports."
         }
       ],
-      "reason": "Multiple routes can create multiple copies with independent lifecycle and cost.",
+      "reason": "Logging removes matching entries only within a query result, while exports and BigQuery do not remove them, so the analysts' SQL has to keep one row per insertId and timestamp.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Whether retention, cost, and access fit each sink's copy"
+          "text": "Their own SQL, which keeps one row per insertId and timestamp"
         },
         {
           "optionId": "B",
-          "text": "Whether one sink can name two destinations at once"
+          "text": "The sink, which drops the repeat before writing the table"
         },
         {
           "optionId": "C",
-          "text": "Whether Logging removes duplicates across the sinks"
+          "text": "BigQuery, which merges rows that share an insertId"
         },
         {
           "optionId": "D",
-          "text": "Whether the destinations are in the same region"
+          "text": "The Logging API, which turns away the second write when it arrives"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1063,7 +1063,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B04",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team wants to route logs to two destinations for security and analytics. What should it verify about duplicate delivery?",
+    "prompt": "A retried write sent Logging the identical entry twice. Logs Explorer shows it once, and a sink also feeds BigQuery. What keeps analysts from counting it twice there?",
     "questionId": "gcp-ace-gcpace-n16-b04-016",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -1079,50 +1079,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is log routing governance versus naming metadata.",
-        "errorCorrection": "Do not treat a sink edit as a cosmetic configuration change.",
-        "mechanismOrProperty": "The sink defines which data leaves a resource and where it is stored or processed.",
-        "scenarioApplication": "Review the planned route and test positive and negative examples before production rollout.",
-        "transfer": "Review the proposed filter against sample entries rather than judging it by the volume or settings of the current route.",
+        "boundaryOrTradeoff": "A match on sample entries checks selection, but it does not show that entries have arrived at the destination through the changed route.",
+        "errorCorrection": "Do not treat a sink filter edit as a cosmetic configuration change.",
+        "mechanismOrProperty": "A sink's filters and scope determine which log entries it routes; the destination those entries are sent to is a separate sink setting.",
+        "scenarioApplication": "Before apply, compare the old and new filter, confirm the resources in scope, and check sample entries that should and should not match the new filter.",
+        "transfer": "Judge a proposed routing filter by what it selects, not by the volume or settings of the current route.",
         "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "The current filter and permissions describe the existing route, not what the proposed change will route."
+          "text": "The writer identity and past volume do not show which entries the new filter will match."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Past volume does not predict the new filter's behavior."
+          "text": "Retention and stored volume describe the destination, not whether the new filter selects the right entries."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Retention and stored volume describe the destination, not whether the changed filter selects the right entries."
+          "text": "The IAM policy and encryption key protect stored data but do not test what the changed filter selects."
         }
       ],
-      "reason": "Routing changes can affect security, cost, and evidence coverage.",
+      "reason": "The diff shows what changes, the scope shows which resources are affected, and checking sample entries shows what the new filter selects before it is applied.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "The filter diff, routing scope, and a test delivery"
+          "text": "The filter diff, the resources in scope and matches on sample entries"
         },
         {
           "optionId": "B",
-          "text": "The sink's current filter and the destination's access permissions"
+          "text": "The sink's writer identity, its monthly volume and the filter diff"
         },
         {
           "optionId": "C",
-          "text": "The number of entries routed by the sink over the last month"
+          "text": "The destination's retention period, its stored volume and the filter diff"
         },
         {
           "optionId": "D",
-          "text": "The destination's retention period and its total stored volume"
+          "text": "The filter diff, the destination's IAM policy and its encryption key"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1130,7 +1130,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B04",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A platform team wants to make a routing change safely. Which evidence should it review before apply?",
+    "prompt": "A platform team wants to make a log routing change safely. Which evidence should it review before apply?",
     "questionId": "gcp-ace-gcpace-n16-b04-017",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -1146,50 +1146,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is source content governance versus routing selection.",
-        "errorCorrection": "Do not rely on destination filtering to make already-exported secrets safe.",
-        "mechanismOrProperty": "The sink forwards the log entry it receives according to the filter.",
-        "scenarioApplication": "Fix source logging and route only required fields or entries, then review existing exports.",
-        "transfer": "Sensitive content has to be removed before it is written, because every later control only decides who sees or how long it stays.",
+        "boundaryOrTradeoff": "Within one sink, an exclusion match overrides an inclusion match. That effect does not carry over to another sink.",
+        "errorCorrection": "A sink's exclusion filter limits what that sink routes, not what other sinks in the project route.",
+        "mechanismOrProperty": "When a resource receives a log entry, each of its sinks evaluates the entry against that sink's own inclusion and exclusion filters.",
+        "scenarioApplication": "The exclusion on _Default stops _Default from routing the debug entries, but the security sink still matches them and routes them, secrets included.",
+        "transfer": "When entries must be kept from a destination, check the filters of the sink that sends them there.",
         "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "The secrets would still be stored in the bucket."
+          "text": "An exclusion filter belongs to a single sink, so adding it to _Default does not discard the entries before the security sink evaluates them."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "The secrets would still be stored for a period."
+          "text": "An entry that matches both the inclusion filter and an exclusion filter is not routed by that sink, so _Default stops routing these entries."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Encryption protects storage but does not remove the secrets."
+          "text": "The _Default sink can be modified and given exclusion filters, while the _Required sink is the one that cannot be changed."
         }
       ],
-      "reason": "Routing cannot undo sensitive content that is already in a matching entry.",
+      "reason": "Each log sink evaluates every entry independently with its own inclusion and exclusion filters, so an exclusion on _Default stops only _Default from routing these entries, and the security sink keeps receiving them.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Narrow the filter or redact at source, then verify"
+          "text": "The security sink routes them, as the _Default exclusion has no effect there"
         },
         {
           "optionId": "B",
-          "text": "Restrict read access on the security bucket to a few analysts"
+          "text": "The security sink loses them too, as excluded entries are discarded at intake"
         },
         {
           "optionId": "C",
-          "text": "Shorten the security bucket's retention to the minimum allowed"
+          "text": "Both sinks route them, as an inclusion match outranks an exclusion"
         },
         {
           "optionId": "D",
-          "text": "Encrypt the security bucket with a customer-managed key"
+          "text": "The edit fails, as the built-in _Default sink has locked filters"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1197,7 +1197,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B04",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team wants to keep a security sink from routing application secrets contained in debug logs. What should it do?",
+    "prompt": "Debug entries with app secrets match both a project's _Default sink and a security sink. The team adds an exclusion for them to _Default. What happens to new matching entries?",
     "questionId": "gcp-ace-gcpace-n16-b04-018",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -1224,39 +1224,39 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Counts do not show which entries passed the exclusion."
+          "text": "Counts vary with traffic and do not show which particular entries the exclusion dropped or passed."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Valid syntax does not prove the intended entries pass."
+          "text": "The source project view reflects its own log buckets, not what this sink delivered to its destination."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Sampling one entry per severity misses boundary cases such as other resources and edge filter values."
+          "text": "Typical samples sit far from the filter boundary and miss entries that it catches by mistake."
         }
       ],
-      "reason": "Exclusions can accidentally remove evidence if their boundaries are not tested.",
+      "reason": "An exclusion can silently drop needed evidence, so its boundary has to be tested where the sink delivers.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Boundary entries on both sides of the exclusion"
+          "text": "Noisy and required samples near the filter's edge, checked at the sink's destination"
         },
         {
           "optionId": "B",
-          "text": "The total count of entries routed before and after"
+          "text": "The routed counts of noisy and required entries, compared before and after"
         },
         {
           "optionId": "C",
-          "text": "The exclusion filter's syntax in the console"
+          "text": "Noisy and required samples near the filter's edge, found in the source project's Logs Explorer"
         },
         {
           "optionId": "D",
-          "text": "One entry per severity from the main service"
+          "text": "One typical noisy entry and one typical required entry, checked at the sink's destination"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1264,7 +1264,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B04",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team wants to verify that a sink's exclusion still allows required security entries through. What should it test?",
+    "prompt": "A team adds an exclusion to a log sink and must verify that it drops the noisy entries while required security entries still arrive. What should it test?",
     "questionId": "gcp-ace-gcpace-n16-b04-019",
     "sourceRefs": [
       "gcp-logging-routing",

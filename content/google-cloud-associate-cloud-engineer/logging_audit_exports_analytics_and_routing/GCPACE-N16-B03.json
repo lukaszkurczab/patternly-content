@@ -208,38 +208,38 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is log-class lifecycle separation versus one shared retention policy.",
-        "errorCorrection": "Do not mix logs with incompatible retention or access requirements in one undifferentiated bucket.",
-        "mechanismOrProperty": "Log routing can select entries and bucket retention can be configured per destination.",
-        "scenarioApplication": "Define filters, ownership, access, and deletion rules for each class.",
-        "transfer": "Whenever two classes of data need different lifetimes, give each its own destination; one bucket has one retention period.",
+        "boundaryOrTradeoff": "Separating log classes means defining filters, ownership, access and deletion rules for each class instead of one shared policy.",
+        "errorCorrection": "Logs that need different retention periods belong in different log buckets.",
+        "mechanismOrProperty": "Log routing can select entries, and retention can be configured on each destination bucket.",
+        "scenarioApplication": "Audit logs and short-lived debug logs are routed to separate buckets, each with the retention period that class needs.",
+        "transfer": "When two classes of data need different lifetimes, give each its own destination with its own retention setting.",
         "url": "https://docs.cloud.google.com/logging/docs/setup"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Log scopes define which resources can be queried together; they do not set retention."
+          "text": "Log scopes define which resources can be queried together, so they do not set how long logs are kept."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Exclusion filters discard matching entries at ingestion; they do not keep logs for a different period."
+          "text": "An exclusion filter stops its sink from routing matching entries, but it sets no retention period for stored logs."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Log views do not have their own retention."
+          "text": "Log views do not have their own retention, so adding views would not give the two log types different lifetimes."
         }
       ],
-      "reason": "Different evidence classes require different lifecycle policies.",
+      "reason": "Retention is configured on a log bucket, so routing each class of logs to its own bucket lets each have its own retention period.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Separate buckets per retention need"
+          "text": "Separate log buckets per retention need"
         },
         {
           "optionId": "B",
@@ -251,7 +251,7 @@
         },
         {
           "optionId": "D",
-          "text": "Shorter retention on the debug logs' log view"
+          "text": "Separate log views per retention need"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -610,50 +610,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is storage destination existence versus routing delivery.",
-        "errorCorrection": "Do not recreate the bucket before checking the sink and writer identity.",
-        "mechanismOrProperty": "Sinks evaluate entries and write to destinations using a service identity.",
-        "scenarioApplication": "Trace a known test entry through filter evaluation and destination delivery.",
-        "transfer": "An empty destination is a routing question first: filter, writer permission, and scope, tested with one known entry.",
-        "url": "https://docs.cloud.google.com/logging/docs/setup"
+        "boundaryOrTradeoff": "A destination that exists is not the same as a working route. Do not recreate the bucket before checking the sink and its writer identity.",
+        "errorCorrection": "A log bucket in the sink's own project needs no writer identity grant; this check applies here because the bucket is in another project.",
+        "mechanismOrProperty": "A sink evaluates entries against its filters and routes matches to a destination. For a log bucket in a different project, it writes using a service identity that needs permission on the destination.",
+        "scenarioApplication": "The central bucket exists but is empty, so trace a known test entry from the source project through filter evaluation to delivery.",
+        "transfer": "Treat an empty destination as a routing question first: check the filter, the scope and, where needed, the writer permission with one known entry.",
+        "url": "https://docs.cloud.google.com/logging/docs/export/configure_export_v2"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Retention does not stop new entries from arriving."
+          "text": "Retention controls how long stored entries are kept, so it does not explain why new entries fail to arrive."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Views do not block entries from being written."
+          "text": "Log views control which stored entries a reader can see, and they do not route entries into the bucket."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Analytics settings do not affect whether entries are routed."
+          "text": "The analytics upgrade and linked dataset affect how stored logs are queried, not whether entries get routed there."
         }
       ],
-      "reason": "A bucket remains empty if the routing path is not configured or authorized.",
+      "reason": "Creating a bucket does not send logs to it. A sink must select the entries from the right source and, for a bucket in another project, its writer identity needs permission to write there.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Sink filter, writer permission, and scope"
+          "text": "The sink's filter, scope and writer permission"
         },
         {
           "optionId": "B",
-          "text": "How long the bucket keeps entries and whether that is locked"
+          "text": "The retention period and lock on the bucket"
         },
         {
           "optionId": "C",
-          "text": "The log views defined on the new bucket"
+          "text": "The log views and their filters on the bucket"
         },
         {
           "optionId": "D",
-          "text": "The analytics upgrade on the bucket"
+          "text": "The analytics upgrade and linked dataset on the bucket"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -661,7 +661,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B03",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A team is troubleshooting missing logs in a bucket and sees no entries after creating it. What should it check?",
+    "prompt": "A new log bucket in a central project stays empty, although logs from another project should arrive there. What should the team check?",
     "questionId": "gcp-ace-gcpace-n16-b03-010",
     "sourceRefs": [
       "gcp-logging-setup",
@@ -682,7 +682,7 @@
         "mechanismOrProperty": "Locking a log bucket is irreversible and prevents deletion of the bucket until its entries have fulfilled the retention period.",
         "scenarioApplication": "Confirm owner and duration, apply the lock only in the bucket that holds the evidence, and record who reviews it afterwards.",
         "transfer": "Any irreversible control deserves a written owner and review date before it is switched on, because there is no later undo.",
-        "url": "https://docs.cloud.google.com/logging/docs/setup"
+        "url": "https://docs.cloud.google.com/logging/docs/buckets"
       },
       "messages": [
         {
@@ -712,7 +712,7 @@
         },
         {
           "optionId": "B",
-          "text": "The lock is permanent for users, though an organization admin can lift it"
+          "text": "The lock is permanent for project users, but an organization admin can lift it"
         },
         {
           "optionId": "C",

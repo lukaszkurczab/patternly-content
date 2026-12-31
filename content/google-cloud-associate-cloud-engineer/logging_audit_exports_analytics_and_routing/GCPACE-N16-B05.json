@@ -342,11 +342,11 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is structured log fields versus export settings.",
+        "boundaryOrTradeoff": "The boundary is structured log fields versus export settings. Define JSON fields, types, versioning, and fallback handling before relying on SQL analysis.",
         "errorCorrection": "Do not expect export settings to make free-form text analytically structured.",
         "mechanismOrProperty": "The export preserves log entry structure but cannot infer arbitrary business fields reliably.",
-        "scenarioApplication": "Define JSON fields, types, versioning, and fallback handling before relying on SQL analysis.",
-        "transfer": "Analysts can filter on values only if the values are separate fields; when an app logs free text, change the app output, not the export.",
+        "scenarioApplication": "Order numbers and amounts sit inside message text, so the application should write them as separate JSON fields.",
+        "transfer": "SQL can extract values from free text with pattern matching, but separate fields make analysis simpler and more reliable; when an app logs free text, change the app output, not the export.",
         "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
       },
       "messages": [
@@ -366,7 +366,7 @@
           "text": "A search index speeds up text lookups and does not turn message text into columns."
         }
       ],
-      "reason": "Analytical usefulness depends on structured fields and consistent schema.",
+      "reason": "Analytical usefulness depends on structured fields and a consistent schema, which the application sets when it writes each log entry.",
       "type": "choice_single"
     },
     "interaction": {
@@ -385,7 +385,7 @@
         },
         {
           "optionId": "D",
-          "text": "The BigQuery table, so that a search index covers those values"
+          "text": "The BigQuery table, so that a search index covers those text values"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -476,31 +476,31 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is source and routing data governance versus downstream cleanup.",
-        "errorCorrection": "Do not rely on the external system to remove sensitive entries after delivery.",
-        "mechanismOrProperty": "Sinks select entries but forward the matching log content and metadata.",
-        "scenarioApplication": "Classify logs, filter or redact at the source, and review any historical exports.",
-        "transfer": "Control what leaves at the sink or at the source, since every control on the receiving side acts only after the data arrived.",
+        "boundaryOrTradeoff": "Redaction at the source applies to logs you write yourself; Cloud Audit Logs written by Google Cloud are immutable, so for those you filter out whole entries.",
+        "errorCorrection": "Do not rely on the external system to remove sensitive data after delivery.",
+        "mechanismOrProperty": "Sinks use filters to select entries and forward the matching log content and metadata to the destination.",
+        "scenarioApplication": "Since the application writes these audit records, redact the sensitive fields there, filter the export sink, and review data already exported.",
+        "transfer": "Control what leaves at the source or at the sink, since controls on the receiving side act only after the data has arrived.",
         "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Views and field access govern readers in Logging and do not change what a sink exports."
+          "text": "Log views and field-level access govern who can read data in Logging and do not change what a sink exports."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Each sink filters independently, so excluding from _Default leaves the export unchanged."
+          "text": "These settings change what the _Default bucket stores and for how long, while the export sink still sends the sensitive fields."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Sinks have no processing order, and one sink does not alter what another receives."
+          "text": "A sink routes matching entries without rewriting their fields, so running one earlier does not redact anything in the export."
         }
       ],
-      "reason": "A destination cannot safely undo sensitive content already routed to it.",
+      "reason": "The export sink's filters decide which entries leave, and because the application writes these records, it can also redact sensitive fields before they reach Logging.",
       "type": "choice_single"
     },
     "interaction": {
@@ -511,11 +511,11 @@
         },
         {
           "optionId": "B",
-          "text": "The log view's filter, plus redaction through field-level access"
+          "text": "The log view's filter, plus redaction by field-level access"
         },
         {
           "optionId": "C",
-          "text": "The _Default sink's exclusions, plus redaction where entries are written"
+          "text": "The _Default sink's exclusions, plus shorter retention in its log bucket"
         },
         {
           "optionId": "D",
@@ -527,7 +527,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B05",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "An export to an external system must not include audit logs containing sensitive fields. What should be changed first?",
+    "prompt": "Audit records written by our own application hold sensitive fields that must not reach an external system through the log export. What should be changed first?",
     "questionId": "gcp-ace-gcpace-n16-b05-008",
     "sourceRefs": [
       "gcp-logging-routing",
@@ -543,30 +543,30 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is log export placement versus source resource location.",
-        "errorCorrection": "Do not assume source project location determines or permits every destination location.",
-        "mechanismOrProperty": "The sink writes to a dataset whose location and permissions are part of the export contract.",
-        "scenarioApplication": "Set location intentionally and test delivery before routing high-volume production logs.",
+        "boundaryOrTradeoff": "Choose the destination location deliberately and test delivery before routing high-volume production logs.",
+        "errorCorrection": "Where the workloads run does not by itself decide where a sink's destination dataset sits.",
+        "mechanismOrProperty": "A sink writes to BigQuery as its writer identity, so the dataset's location and the permissions granted on it are both part of the export setup.",
+        "scenarioApplication": "The dataset is in the EU and in another project, so the team grants the writer identity its role on that dataset and checks that test entries appear as rows.",
         "url": "https://docs.cloud.google.com/logging/docs/routing/overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "The sink routes entries as they arrive, and an existing log bucket keeps its original location."
+          "text": "The sink routes entries as they arrive, and an existing log bucket keeps its original location, so this move does not prepare the route."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "The sink writes to BigQuery as its writer identity, so the creator's own role does not count."
+          "text": "The sink writes to BigQuery as its writer identity, so the role held by the person who created it does not enable delivery."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "The writer identity needs its BigQuery role on the destination dataset, not where the logs originate."
+          "text": "The writer identity needs its BigQuery role on the destination dataset in the other project, and a role on the source project does not grant that."
         }
       ],
-      "reason": "A sink can write to a dataset in another location once its writer identity can edit it, which a test entry confirms.",
+      "reason": "A sink can write to a dataset in another location and project once its writer identity can edit that dataset, and arriving test rows confirm that delivery works.",
       "type": "choice_single"
     },
     "interaction": {
@@ -585,7 +585,7 @@
         },
         {
           "optionId": "D",
-          "text": "Writer identity's role on the source project itself, and test rows arriving"
+          "text": "Writer identity's role on the source project, and test rows arriving"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -593,7 +593,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B05",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A project in us-central1 will send its logs through a sink to a BigQuery dataset that must sit in the EU. What should the team check before relying on the route?",
+    "prompt": "Workloads run in us-central1. A sink will send their logs to a BigQuery dataset in another project that must sit in the EU. What should the team check before relying on the route?",
     "questionId": "gcp-ace-gcpace-n16-b05-009",
     "sourceRefs": [
       "gcp-logging-routing",

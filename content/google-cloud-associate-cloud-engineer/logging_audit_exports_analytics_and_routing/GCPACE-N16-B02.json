@@ -7,31 +7,31 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is firewall-decision telemetry versus flow sampling, admin audit records, or packet capture.",
-        "errorCorrection": "Do not infer firewall decisions from application logs alone.",
-        "mechanismOrProperty": "The log entry identifies connection attributes and the rule decision for the evaluated traffic.",
-        "scenarioApplication": "Enable it for the rules and workloads that need diagnosis, then filter by source, destination, and rule.",
-        "transfer": "When someone asks why a connection was allowed or blocked, look for telemetry that names the rule; flow records alone show the traffic, not the verdict.",
+        "boundaryOrTradeoff": "The boundary is rule-decision logging versus sampled flow records, admin audit records or packet copies.",
+        "errorCorrection": "Flow logs can show that a firewall dropped traffic, but their documented fields do not name the deciding rule.",
+        "mechanismOrProperty": "A firewall log entry identifies the connection attributes, the rule and its decision for the evaluated traffic.",
+        "scenarioApplication": "Enable logging on the rules that need diagnosis, then filter entries by source, destination and rule.",
+        "transfer": "When someone asks which rule allowed or blocked a connection, look for telemetry that names the rule.",
         "url": "https://docs.cloud.google.com/firewall/docs/firewalls"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Flow logs sample flows; they do not record which rule allowed or denied them."
+          "text": "Flow logs sample traffic and can report firewall drops, but their records do not name the rule that decided."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Audit logs record rule edits, not the connections the rules handled."
+          "text": "Audit logs record who created or changed rules, not the connections those rules handled."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Mirroring copies packets but does not record rule decisions."
+          "text": "Packet Mirroring copies packets to a collector, but the copies do not say which rule made the decision."
         }
       ],
-      "reason": "Firewall rules logging records traffic decisions made by the firewall rules.",
+      "reason": "Firewall Rules Logging records the connections a rule accepted or denied and identifies the rule that made each decision.",
       "type": "choice_single"
     },
     "interaction": {
@@ -42,7 +42,7 @@
         },
         {
           "optionId": "B",
-          "text": "VPC Flow Logs on the subnet"
+          "text": "VPC Flow Logs on the subnets"
         },
         {
           "optionId": "C",
@@ -50,7 +50,7 @@
         },
         {
           "optionId": "D",
-          "text": "Packet Mirroring to a collector"
+          "text": "Packet Mirroring to a collector instance"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -58,7 +58,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B02",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A network team wants to see accepted and denied connections through VPC firewall rules. Which telemetry should it enable or inspect?",
+    "prompt": "A network team needs to see which VPC firewall rule accepted or denied each logged connection. Which telemetry should it enable or inspect?",
     "questionId": "gcp-ace-gcpace-n16-b02-001",
     "sourceRefs": [
       "gcp-vpc-firewalls",
@@ -744,10 +744,10 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is observed network identity versus application identity assumption.",
+        "boundaryOrTradeoff": "The boundary is between the network identity observed in the log and the application identity the team assumed.",
         "errorCorrection": "Do not change application code solely from an address observation without checking network translation.",
         "mechanismOrProperty": "Flow logs record observed network attributes that must be interpreted with the path and policy.",
-        "scenarioApplication": "Trace the packet path and compare expected and actual source behavior.",
+        "scenarioApplication": "Trace the packet path and compare the expected source with the observed one, including routes, NAT and the sender's identity.",
         "transfer": "When an address looks wrong, trace the packet path for translation or proxying before suspecting the workload or the logging setup.",
         "url": "https://docs.cloud.google.com/vpc/docs/about-flow-logs-records"
       },
@@ -755,7 +755,7 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Flow logs record network headers outside the application, so its code did not set this source address."
+          "text": "Reading code on the recording VM is a poor next step, since that code does not set a remote sender's address on incoming traffic."
         },
         {
           "kind": "wrong_option",
@@ -768,22 +768,22 @@
           "text": "Rule priorities decide which rule applies; they do not change the observed source address."
         }
       ],
-      "reason": "Observed source addresses can be affected by routing and translation as well as workload configuration.",
+      "reason": "Observed source addresses can be affected by routing and translation as well as workload configuration, so the path and the sender's identity are traced next.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Routes, NAT, and the source's identity"
+          "text": "Routes and NAT on the path, and the sender's identity"
         },
         {
           "optionId": "B",
-          "text": "The application code on the VM that records the source address"
+          "text": "The application code on the VM that records the traffic"
         },
         {
           "optionId": "C",
-          "text": "The flow log aggregation interval, which can swap source addresses"
+          "text": "The log aggregation interval, in case it mixed up addresses"
         },
         {
           "optionId": "D",
@@ -1012,50 +1012,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The boundary is targeted rule correction versus broad network exposure.",
-        "errorCorrection": "Do not turn one observed denial into an unrestricted network path.",
-        "mechanismOrProperty": "Firewall rules match source, destination, protocol, and port conditions.",
-        "scenarioApplication": "Validate the service listener and add a narrow, owned rule with logging and rollback.",
-        "transfer": "Fix a blocked port with a narrow, owned rule that is logged and can be rolled back, then confirm the listener actually exists.",
-        "url": "https://docs.cloud.google.com/firewall/docs/firewalls"
+        "boundaryOrTradeoff": "This rule restores health, but real client traffic also needs an allow rule from the proxy-only subnet to the backends.",
+        "errorCorrection": "This source range applies to IPv4 health checks of instance group backends; hybrid NEG backends can be checked differently.",
+        "mechanismOrProperty": "Health check probes for these backends come from Google's range 35.191.0.0/16, not from the forwarding rule IP or the proxy-only subnet.",
+        "scenarioApplication": "The denied TCP 8080 entries and unhealthy backends point to blocked health checks, so a higher-priority ingress rule must allow that range on TCP 8080.",
+        "transfer": "When backends are unhealthy and the firewall shows denies, check the documented health check source ranges for that load balancer and backend type.",
+        "url": "https://docs.cloud.google.com/load-balancing/docs/health-check-concepts"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "A higher priority number means lower priority, so the matching deny rule is applied first and the port stays blocked."
+          "text": "Health checks for these backends do not originate from the forwarding rule address, so they would stay denied and the backends unhealthy."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "The service is reached on its destination port; a client's source port is usually ephemeral and changes between connections."
+          "text": "The proxy-only subnet is the source of proxied client traffic, while health checks for instance group backends arrive from 35.191.0.0/16."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "An ingress rule targets the VMs that receive the traffic, so targeting the source VM does not open the port on the service."
+          "text": "This range is used by Identity-Aware Proxy for TCP forwarding, such as SSH or RDP, so health checks would still be denied."
         }
       ],
-      "reason": "Least privilege limits the exposure created by the remediation.",
+      "reason": "Health checks to instance group backends of a regional internal Application Load Balancer come from 35.191.0.0/16 over IPv4, so an ingress allow rule must name that range on the health check port.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Open the needed port for that source on the service"
+          "text": "The range 35.191.0.0/16"
         },
         {
           "optionId": "B",
-          "text": "Allow the port with a higher priority number than the deny"
+          "text": "The forwarding rule's IP address"
         },
         {
           "optionId": "C",
-          "text": "Allow the logged source port from that source to the service"
+          "text": "The Envoy proxy subnet's IP range"
         },
         {
           "optionId": "D",
-          "text": "Open the needed port in a rule that targets the source VM"
+          "text": "CIDR 35.235.240.0/20"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1063,7 +1063,7 @@
     },
     "mentalUnitId": "GCPACE-N16-B02",
     "nodeId": "logging_audit_exports_analytics_and_routing",
-    "prompt": "A firewall log includes a denied port, and the service owner asks to open all ports temporarily. What should the reviewer prefer?",
+    "prompt": "Instance group backends of a regional internal Application Load Balancer are all unhealthy. Logs show TCP 8080 denied. Which source must a higher-priority allow rule name to fix health?",
     "questionId": "gcp-ace-gcpace-n16-b02-016",
     "sourceRefs": [
       "gcp-vpc-firewalls",

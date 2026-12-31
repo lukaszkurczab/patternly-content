@@ -209,7 +209,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "The signed range limits this token alone, so other credentials on the account are unaffected.",
-        "errorCorrection": "Storage sees the request arrive from the public NAT address, so a range of private client addresses would not match it. SAS has no signed host or domain field; the signed IP range restricts the client address. A stored access policy holds start time, expiry and permissions; an address range is signed in the SAS itself.",
+        "errorCorrection": "Requesting the delegation key from an office computer records no source restriction. Adding sip after signing breaks the signature. A stored access policy holds times and permissions, not an address range.",
         "mechanismOrProperty": "The service rejects use from source addresses outside the signed range.",
         "scenarioApplication": "The administrator signs the token with the company's public NAT address as the allowed range, and downloads from elsewhere fail.",
         "transfer": "A client that moves between networks needs a wider range or none, since the range is fixed at signing.",
@@ -219,12 +219,12 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "Storage sees the request arrive from the public NAT address, so a range of private client addresses would not match it."
+          "text": "The location where the delegation key is requested is not recorded as a source restriction in the SAS."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "SAS has no signed host or domain field; the signed IP range restricts the client address."
+          "text": "The IP range is part of the signed data, so adding it afterwards breaks the signature and requests fail."
         },
         {
           "kind": "wrong_option",
@@ -239,19 +239,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Set the signed IP field to the private addresses of the client machines."
+          "text": "Request the user delegation key from an office computer so the SAS binds to it."
         },
         {
           "optionId": "B",
-          "text": "Set the SAS signed IP range to the corporate public egress address."
+          "text": "Sign the SAS with its IP field set to the office's public egress address."
         },
         {
           "optionId": "C",
-          "text": "Bind the SAS to the corporate domain name through a signed host value."
+          "text": "Append a sip parameter with the office's public address to the issued SAS URL."
         },
         {
           "optionId": "D",
-          "text": "Add the public NAT address to a stored access policy that the SAS references."
+          "text": "Add the office's public address to a stored access policy that the SAS references."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -259,7 +259,7 @@
     },
     "mentalUnitId": "AZ104-N04-B03",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "A download token is intended only for a corporate NAT address. Which additional restriction should be signed?",
+    "prompt": "Employees reach a storage account over the internet through the office NAT gateway. A download SAS should work from that office and be refused elsewhere. What should be done?",
     "questionId": "az104-AZ104-N04-B03-004",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -276,8 +276,8 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Convenience permissions such as list or write widen the access beyond the stated task.",
-        "errorCorrection": "An account SAS reaches blobs in every container, far beyond the blobs that the client downloads. List returns blob names and properties but does not let the client read blob content. Reader lets an identity view the account's configuration; it grants no read of blob data.",
-        "mechanismOrProperty": "Each permission granted to a client directly expands the operations that it can perform.",
+        "errorCorrection": "Least privilege limits both the operation and the blobs it reaches.",
+        "mechanismOrProperty": "A service SAS names one resource and its permissions; role assignments go no lower than a container.",
         "scenarioApplication": "With read alone, the client can fetch the blobs but cannot list, write or delete anything.",
         "transfer": "A client that must enumerate blobs first would need list on the container as well.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-sas-overview"
@@ -286,39 +286,39 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "An account SAS reaches blobs in every container, far beyond the blobs that the client downloads."
+          "text": "List permission returns names and does not let the client read the content of a blob."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "List returns blob names and properties but does not let the client read blob content."
+          "text": "The smallest scope for a blob data role is the container, so one blob cannot be targeted."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Reader lets an identity view the account's configuration; it grants no read of blob data."
+          "text": "A stored access policy sits on a container and grants nothing until a SAS refers to it."
         }
       ],
-      "reason": "Downloading needs the read permission alone; each further permission adds operations that the client does not need.",
+      "reason": "A service SAS can be scoped to one blob, and downloading it needs the read permission alone.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Grant the read permission on the blobs being downloaded."
+          "text": "A service SAS on each of those blobs, carrying the read permission"
         },
         {
           "optionId": "B",
-          "text": "Sign an account SAS that grants reading of Blob data."
+          "text": "A service SAS on each of those blobs, carrying the list permission"
         },
         {
           "optionId": "C",
-          "text": "Grant the list permission on the container that holds the blobs."
+          "text": "The Storage Blob Data Reader role assigned on each of those blobs"
         },
         {
           "optionId": "D",
-          "text": "Assign the Reader role on the storage account for the downloads."
+          "text": "A stored access policy with read permission for each of those blobs"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -326,7 +326,7 @@
     },
     "mentalUnitId": "AZ104-N04-B03",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "A client only downloads existing blobs. Which permission set follows least privilege?",
+    "prompt": "A client downloads a few existing blobs whose names it already knows. Which grant works for this and reaches nothing beyond those blobs?",
     "questionId": "az104-AZ104-N04-B03-005",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -477,9 +477,9 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "The service SAS fields name one resource, while the account SAS fields list services and resource types.",
-        "errorCorrection": "The value sr=b scopes the SAS to a single blob, so it does not cover the other blobs in the container. The srt field is the resource-types field of an account SAS and is not part of a service SAS. The ss field selects services in an account SAS, and a service SAS does not use it.",
+        "errorCorrection": "The token covers the container's blobs as they exist at request time, for the operations its permissions name.",
         "mechanismOrProperty": "Resource scope and signed restrictions must be decided before the token is distributed.",
-        "scenarioApplication": "The issuer signs the token with the container as the signed resource, so one URL grants the chosen permissions on all blobs in the container.",
+        "scenarioApplication": "The issuer signs the token with the container as the signed resource, so one URL grants reading of all blobs in that container.",
         "transfer": "A token for one blob would use the blob value of the same field instead.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-sas-overview"
       },
@@ -487,39 +487,39 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "The value sr=b scopes the SAS to a single blob, so it does not cover the other blobs in the container."
+          "text": "Listing blobs needs the list permission, and this token grants read access."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "The srt field is the resource-types field of an account SAS and is not part of a service SAS."
+          "text": "A service SAS does not permit reading a container's access policies through the service."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "The ss field selects services in an account SAS, and a service SAS does not use it."
+          "text": "The token is signed for one container, so other containers in the account stay out of reach."
         }
       ],
-      "reason": "A service SAS names its target with the signed resource field, and the container value covers the container and every blob in it.",
+      "reason": "The signed resource value sr=c scopes a service SAS to the whole container, including blobs that are added after the token is signed.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "sr=b"
+          "text": "Listing the blobs that the container holds at the time of the request"
         },
         {
           "optionId": "B",
-          "text": "sr=c"
+          "text": "Downloading a blob that was uploaded after the token was signed"
         },
         {
           "optionId": "C",
-          "text": "srt=c"
+          "text": "Reading the stored access policies defined on that container"
         },
         {
           "optionId": "D",
-          "text": "ss=b"
+          "text": "Downloading a blob from a second container in the same account"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -527,7 +527,7 @@
     },
     "mentalUnitId": "AZ104-N04-B03",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "Which signed resource value scopes a service SAS to a whole container and every blob in it?",
+    "prompt": "A service SAS URL for a container carries sr=c and sp=r. Which request succeeds with this token?",
     "questionId": "az104-AZ104-N04-B03-008",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -677,50 +677,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "If the token names a stored access policy in the si field, permissions can also come from that policy, so the policy has to be read as well.",
-        "errorCorrection": "The sr field names the kind of resource, and c means a container; the permissions are carried in the sp field. The spr field sets the allowed protocol and has no effect on which operations the token permits. Write permission can be signed directly in the sp field, so a stored access policy is not needed for it.",
-        "mechanismOrProperty": "Each part of a SAS has its own field: sp holds permissions, sr the resource type, spr the protocol, and st and se the validity period.",
-        "scenarioApplication": "The issuer reads sp in the URL, sees only r and l, and delivers the token.",
-        "transfer": "Read the st, se and sip fields in the same way to confirm the validity period and the allowed addresses.",
+        "boundaryOrTradeoff": "If the token names a stored access policy in si, the permissions can come from that policy and sp is then omitted.",
+        "errorCorrection": "The service checks the order of the permission letters, so the same two letters reversed are invalid.",
+        "mechanismOrProperty": "The sp field holds single letters in the order defined for the resource type, and read comes before list for a container.",
+        "scenarioApplication": "The developer writes sp=rl into the query string and signs the token with the same permission string.",
+        "transfer": "When adding write access to the same container token, place w before l and write rwl.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-sas-overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "The sr field names the kind of resource, and c means a container; the permissions are carried in the sp field."
+          "text": "The letters are out of the required order, and lr is rejected as an invalid permission string."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "The spr field sets the allowed protocol and has no effect on which operations the token permits."
+          "text": "A second sp parameter is not valid, because one sp field carries the letters together."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Write permission can be signed directly in the sp field, so a stored access policy is not needed for it."
+          "text": "A comma is not a permission letter, and the letters are written next to each other without separators."
         }
       ],
-      "reason": "The sp field carries the signed permissions, and r and l stand for read and list, so any other letter there means wider access.",
+      "reason": "A service SAS lists permission letters once each, without separators and in a fixed order, so read plus list is written rl.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Check the sr field for the value c, which marks a container opened for reading."
+          "text": "sp=lr"
         },
         {
           "optionId": "B",
-          "text": "Look for https in the spr field, which limits the token to read requests."
+          "text": "sp=r followed by a second sp=l"
         },
         {
           "optionId": "C",
-          "text": "Confirm that the sp field holds r and l and no other permission letters."
+          "text": "sp=rl"
         },
         {
           "optionId": "D",
-          "text": "Make sure that the si field is absent, since write rights need a stored policy."
+          "text": "sp=r,l"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -728,7 +728,7 @@
     },
     "mentalUnitId": "AZ104-N04-B03",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "A service SAS for a blob container is ready for delivery. Which check of its URL shows that it allows reading and listing only?",
+    "prompt": "A developer hand-builds a service SAS for a blob container so that the holder can read and list. Which permission text does the service accept?",
     "questionId": "az104-AZ104-N04-B03-011",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -812,7 +812,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Permissions say what may be done, while resource types say which level of the service they apply to.",
-        "errorCorrection": "Uploading a blob needs write or create on the object; list is a container-level permission and does not fix a resource-type mismatch. The service resource type covers service-level operations such as properties; object operations need the object resource type. Container covers container operations; object operations need the object type.",
+        "errorCorrection": "The error concerns which resource level is signed, and a blob sits at the object level.",
         "mechanismOrProperty": "Permissions alone are insufficient when the account SAS doesn't authorize the requested service resource type.",
         "scenarioApplication": "The issuer regenerates the token with the object resource type included, and uploads then succeed.",
         "transfer": "Listing the blobs of a container would need the container type on top of the object type.",
@@ -822,39 +822,39 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Uploading a blob needs write or create on the object; list is a container-level permission and does not fix a resource-type mismatch."
+          "text": "The l permission allows listing and does not fix a mismatch in the allowed resource types."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "The service resource type covers service-level operations such as properties; object operations need the object resource type."
+          "text": "The s resource type covers service-level operations such as properties, not writing a blob."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Container covers container operations; object operations need the object type."
+          "text": "The c resource type covers container operations, so writing a blob inside one is still not authorized."
         }
       ],
-      "reason": "An account SAS authorizes only the resource types it lists, so an upload to an object fails when the object type is missing.",
+      "reason": "An account SAS authorizes the resource types it lists in srt, and uploading a blob needs the object type.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Include the object resource type, since uploads act on objects."
+          "text": "Add the letter o to the srt field of the account SAS"
         },
         {
           "optionId": "B",
-          "text": "Grant the list permission as well, which object uploads need to check the target name."
+          "text": "Put the letter l into the sp field of the account SAS"
         },
         {
           "optionId": "C",
-          "text": "Add the service resource type, which authorizes operations on the objects in Blob."
+          "text": "Include the letter s in the srt field of the account SAS"
         },
         {
           "optionId": "D",
-          "text": "Add the container resource type, which also covers object operations."
+          "text": "Extend the srt field of the account SAS with the letter c"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -862,7 +862,7 @@
     },
     "mentalUnitId": "AZ104-N04-B03",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "An account SAS has Blob selected and write permission, but object uploads fail with an authorization resource-type mismatch. What field is likely missing?",
+    "prompt": "An account SAS has Blob selected and write permission, but requests to upload blobs fail with AuthorizationResourceTypeMismatch. Which change to the token fixes this?",
     "questionId": "az104-AZ104-N04-B03-013",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -879,7 +879,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "A SAS is not editable by the holder, and that is what lets the service trust it.",
-        "errorCorrection": "Expiry is unrelated to the edit; the original token would have worked until its expiry time. Write can overwrite existing blobs without create; the failure comes from the signature no longer matching the edited field. Write works in an ad hoc SAS; the edit broke the signature.",
+        "errorCorrection": "The signature protects the signed fields, so an edited permission string is rejected whatever permissions it asks for.",
         "mechanismOrProperty": "SAS restrictions are integrity-protected by the signature and cannot be edited in place.",
         "scenarioApplication": "The administrator issues a new SAS with write signed in, since the edited URL can never be accepted.",
         "transfer": "The same applies to expiry, IP range and resource fields in the URL.",
@@ -889,17 +889,17 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "Expiry is unrelated to the edit; the original token would have worked until its expiry time."
+          "text": "An ad hoc SAS can grant write without a policy; the edit is what broke the token."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Write can overwrite existing blobs without create; the failure comes from the signature no longer matching the edited field."
+          "text": "Write is valid without create, and it can overwrite a blob that already exists."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Write works in an ad hoc SAS; the edit broke the signature."
+          "text": "The order rw is the accepted one, and a correct order would not repair an edited token."
         }
       ],
       "reason": "Every signed field is covered by the signature, so changing sp invalidates the token even though the new value looks valid.",
@@ -909,19 +909,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "The SAS expired in the meantime, so the service stopped accepting it."
+          "text": "Write access on a SAS has to come from a stored access policy on it"
         },
         {
           "optionId": "B",
-          "text": "Write permission on a blob SAS needs the create permission to be signed as well."
+          "text": "Write needs the create letter c beside it, which the edit left out"
         },
         {
           "optionId": "C",
-          "text": "Write permission needs a stored access policy before it can be used."
+          "text": "The signature is fine, but the letters in sp are now in a wrong order"
         },
         {
           "optionId": "D",
-          "text": "The permissions field was changed after signing, so the signature does not match."
+          "text": "The signature was computed for the old sp value and no longer matches"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -946,9 +946,9 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Machines have slightly different clocks, so a start time at the current moment can fail intermittently.",
-        "errorCorrection": "SAS times are expressed in UTC, so local times shift the window instead of absorbing skew. Moving the start time into a policy keeps the same instant, so lagging clocks still see it as future. A user delegation SAS also has a start time that the service checks, so the authoring fix is the same.",
+        "errorCorrection": "The start boundary has to be removed or moved earlier to absorb clock differences.",
         "mechanismOrProperty": "Clock skew at the validity boundary can reject a token before its signed start time.",
-        "scenarioApplication": "The issuer signs the token without a start time, with a short expiry, and lagging clients are accepted.",
+        "scenarioApplication": "The issuer signs the token without a start time, with a short expiry, and clients are accepted right away.",
         "transfer": "Short expiry stays important because backdating the start widens the usable window slightly.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-sas-overview"
       },
@@ -956,17 +956,17 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "SAS times are expressed in UTC, so local times shift the window instead of absorbing skew."
+          "text": "SAS times are expressed in UTC, so local times shift the window instead of absorbing clock differences."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Moving the start time into a policy keeps the same instant, so lagging clocks still see it as future."
+          "text": "A later start time lengthens the period in which the token counts as not yet valid."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A user delegation SAS also has a start time that the service checks, so the authoring fix is the same."
+          "text": "Moving the start time into a policy keeps the same instant, so the early rejections continue."
         }
       ],
       "reason": "A start time set to the current moment can be ahead of another machine's clock, making a correct token not yet valid, so leaving it out or placing it in the past avoids the boundary.",
@@ -976,19 +976,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Write the start and expiry times in each client's local time zone."
+          "text": "Write the start and expiry times in the local time zone of each client."
         },
         {
           "optionId": "B",
-          "text": "Put the same start time into a stored access policy on the container."
+          "text": "Set the start time some minutes ahead so that client clocks can catch up."
         },
         {
           "optionId": "C",
-          "text": "Omit the start time or set it slightly in the past, with a short expiry."
+          "text": "Leave out the start time or set it some minutes in the past."
         },
         {
           "optionId": "D",
-          "text": "Switch to a user delegation SAS, which has no start-time field to check."
+          "text": "Move the same start and expiry times into a stored access policy."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -996,7 +996,7 @@
     },
     "mentalUnitId": "AZ104-N04-B03",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "A newly generated SAS intermittently reports that it is not valid yet because of clock skew between machines. What authoring correction is appropriate?",
+    "prompt": "A newly generated SAS is rejected for some clients during its first minutes and works for them later. Which change to how the SAS is created fixes this?",
     "questionId": "az104-AZ104-N04-B03-015",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -1079,50 +1079,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The same CLI command produces a service SAS when it is given an account key instead.",
-        "errorCorrection": "Signing with the account key produces a service SAS; a user delegation SAS needs --auth-mode login with --as-user. `az storage account generate-sas` produces an account SAS signed with an account key and has no user delegation option. A stored access policy is not a token, and policies apply to service SAS signed with keys.",
-        "mechanismOrProperty": "The login/as-user path requests a user delegation signature rather than using an account key.",
-        "scenarioApplication": "The user calls generate-sas for the container with login authorization and as-user, and sets permissions and expiry.",
-        "transfer": "The signer's data role is checked when the SAS is used, so a role removal affects the token.",
+        "boundaryOrTradeoff": "A user delegation SAS cannot use a stored access policy, so permissions and expiry go on the command.",
+        "errorCorrection": "Only a token signed with a user delegation key works once shared key is disabled.",
+        "mechanismOrProperty": "The login and as-user options request a user delegation key instead of an account key.",
+        "scenarioApplication": "The user runs generate-sas for the container with login, as-user, permissions and expiry.",
+        "transfer": "The signer's data permissions limit what the token can do.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-sas-overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Signing with the account key produces a service SAS; a user delegation SAS needs --auth-mode login with --as-user."
+          "text": "Without --as-user the command does not request a user delegation signature, and key signing is disabled."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "`az storage account generate-sas` produces an account SAS signed with an account key and has no user delegation option."
+          "text": "An account SAS is signed with an account key, so it fails while shared key is disabled."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A stored access policy is not a token, and policies apply to service SAS signed with keys."
+          "text": "A stored access policy backs a key-signed service SAS, which this account does not accept."
         }
       ],
-      "reason": "Logging in and requesting a user-delegation signature replaces the account key, so the CLI produces an Entra-based token.",
+      "reason": "Signing in and passing --as-user produces a user delegation SAS, which does not use the account key.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Run az storage container generate-sas with --auth-mode login --as-user and limits."
+          "text": "Run az storage container generate-sas with --auth-mode login, --as-user, --permissions and --expiry."
         },
         {
           "optionId": "B",
-          "text": "Run az storage container generate-sas with --account-key, --permissions and --expiry."
+          "text": "Use az storage container generate-sas with --auth-mode login, --permissions and --expiry."
         },
         {
           "optionId": "C",
-          "text": "Use az storage account generate-sas with --services b and --resource-types c and limits."
+          "text": "Call az storage account generate-sas with --services b, --resource-types c and --expiry."
         },
         {
           "optionId": "D",
-          "text": "Create a stored access policy with az storage container policy create."
+          "text": "Pass --policy-name of a stored access policy to az storage container generate-sas."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1130,7 +1130,7 @@
     },
     "mentalUnitId": "AZ104-N04-B03",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "Which Azure CLI approach generates a user delegation SAS for a container?",
+    "prompt": "A team must hand out a SAS for one blob container, and the storage account has shared key authorization disabled. Which Azure CLI approach produces a token that works?",
     "questionId": "az104-AZ104-N04-B03-017",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -1146,50 +1146,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "Container-level commands sign a token for one Blob container, and account-level commands sign for services.",
-        "errorCorrection": "A share SAS and its stored access policy apply to one file share, so the token cannot reach the other services. `az storage container generate-sas --as-user` creates a user delegation SAS for one Blob container, not a multi-service token. `az storage blob generate-sas` signs a service SAS for a single blob, even though the account key is used.",
-        "mechanismOrProperty": "Account-level generation exposes the signed service and resource-type fields needed for a multi-service token.",
-        "scenarioApplication": "The administrator runs generate-sas at account level with the four services and the required resource types.",
-        "transfer": "The account-level token is signed with a key, so key rotation invalidates it.",
+        "boundaryOrTradeoff": "An account SAS reaches several services, so it is broader and riskier than a SAS for one resource.",
+        "errorCorrection": "An account SAS works only when its services, resource types and permissions each cover the operation.",
+        "mechanismOrProperty": "An account SAS carries signed services, resource types and permissions, and each operation requires a particular combination of them.",
+        "scenarioApplication": "Generate the token for File and Queue with service and object resource types, read and list permissions and a short expiry.",
+        "transfer": "Look up the account SAS operation table before choosing flags for a new client.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-sas-overview"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "A share SAS and its stored access policy apply to one file share, so the token cannot reach the other services."
+          "text": "Listing shares is a service-level operation, which the object resource type does not cover."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "`az storage container generate-sas --as-user` creates a user delegation SAS for one Blob container, not a multi-service token."
+          "text": "The letter b selects Blob storage, so the token has no access to the file service."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "`az storage blob generate-sas` signs a service SAS for a single blob, even though the account key is used."
+          "text": "Peeking at messages is an object-level operation, which service and container types do not cover."
         }
       ],
-      "reason": "Only the account-level command exposes the services and resource-types fields, which are what a multi-service token needs.",
+      "reason": "One account SAS can span File and Queue; listing shares needs the service resource type and peeking messages needs the object type.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Run az storage share generate-sas with a stored access policy naming all services."
+          "text": "Run az storage account generate-sas with --services fq --resource-types o --permissions rl."
         },
         {
           "optionId": "B",
-          "text": "Generate the token with az storage container generate-sas --as-user and --auth-mode login."
+          "text": "Use az storage account generate-sas with --services bq --resource-types so --permissions rl."
         },
         {
           "optionId": "C",
-          "text": "Call az storage blob generate-sas with --account-key, --permissions, --expiry and --full-uri."
+          "text": "Call az storage account generate-sas with --services fq --resource-types sc --permissions rl."
         },
         {
           "optionId": "D",
-          "text": "Use az storage account generate-sas with services, resource types, permissions and expiry."
+          "text": "Execute az storage account generate-sas with --services fq --resource-types so --permissions rl."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1197,7 +1197,7 @@
     },
     "mentalUnitId": "AZ104-N04-B03",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "Which CLI command family generates one SAS token that grants access to Blob, File, Queue and Table services at once?",
+    "prompt": "A tool needs a single SAS token with which it can list the file shares of an account and peek at messages in its queues. Which command produces it?",
     "questionId": "az104-AZ104-N04-B03-018",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -1214,7 +1214,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Bearer possession is the shared risk, while scope and lifetime are what a SAS reduces.",
-        "errorCorrection": "A SAS identifies no user: whoever holds the URL gets the signed rights without signing in. The URL carries a signature made with a key, not the key itself, and its scope stays as signed. A SAS is not tied to a device; a signed IP range is the way to restrict where it works.",
+        "errorCorrection": "A SAS holder gets the signed rights on the signed resource without any identity or device check.",
         "mechanismOrProperty": "A SAS reduces bearer scope but must still be protected because its holder can exercise every signed permission.",
         "scenarioApplication": "The colleague can read blobs in that container until expiry, but cannot write, delete or reach other containers.",
         "transfer": "A leaked SAS limits the damage to its scope, and a leaked key does not.",
@@ -1224,12 +1224,12 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "A SAS identifies no user: whoever holds the URL gets the signed rights without signing in."
+          "text": "A SAS identifies no user, so no sign-in is asked for before the signed rights apply."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "The URL carries a signature made with a key, not the key itself, and its scope stays as signed."
+          "text": "The URL carries a signature made with a key, and its scope stays limited to what was signed."
         },
         {
           "kind": "wrong_option",
@@ -1244,19 +1244,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Open nothing until they sign in as the identity that received the token."
+          "text": "Sign in with their own work account, then read that container until expiry"
         },
         {
           "optionId": "B",
-          "text": "Reach the whole storage account, because the URL embeds the account key."
+          "text": "Read all containers in the account until then, since a key signed the URL"
         },
         {
           "optionId": "C",
-          "text": "Read that container as the SAS allows until it expires, without signing in."
+          "text": "Read that container until the SAS expires, with no sign-in of their own"
         },
         {
           "optionId": "D",
-          "text": "Use it from the original machine, since the token is bound to that device."
+          "text": "Use it to read the container from the machine that first received it"
         }
       ],
       "scoringMethod": "exact_selected_set",

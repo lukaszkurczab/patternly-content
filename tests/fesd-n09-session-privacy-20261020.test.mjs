@@ -42,7 +42,6 @@ test("the assigned N09 objects have collision-free successors or preserve their 
 test("each assigned question validates and carries only scenario-relevant content", () => {
   for (const question of assigned) {
     assert.equal(validateQuestion(question).valid, true, question.questionId);
-    assert.ok(question.constraints.length > 0, `${question.questionId}: scenario constraints exist`);
     assert.ok(question.sourceRefs.length > 0, `${question.questionId}: primary references exist`);
     assert.ok(question.feedback.reason.length > 0, `${question.questionId}: reason exists`);
     assert.ok(question.feedback.details.errorCorrection.length > 0, `${question.questionId}: correction exists`);

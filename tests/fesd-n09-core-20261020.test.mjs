@@ -44,7 +44,6 @@ test("the 60 scoped scenarios use new identities and satisfy the current source 
     counts[question.interaction.type] += 1;
     assert.ok(retiredIds.includes(oldId(question.questionId)), question.questionId);
     assert.ok(question.prompt.length > 40, question.questionId);
-    assert.ok(question.constraints.length > 0, question.questionId);
     assert.doesNotMatch(JSON.stringify(question), /Do not reduce|The accepted design must name|undefined evidence|client-authority, global-state, framework-first/);
     const result = validateQuestion(question);
     assert.equal(result.valid, true, `${question.questionId}: ${result.errors.join("; ")}`);

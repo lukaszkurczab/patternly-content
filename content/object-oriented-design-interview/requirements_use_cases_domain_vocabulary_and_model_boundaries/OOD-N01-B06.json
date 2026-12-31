@@ -29,7 +29,7 @@
         },
         {
           "optionId": "repo_rule",
-          "text": "The repository marks every saved inspection complete."
+          "text": "The repository marks an inspection complete when it saves the record."
         }
       ]
     },
@@ -84,11 +84,11 @@
       "options": [
         {
           "optionId": "entity_calls_api",
-          "text": "Invoice calls the billing SDK and writes its own payment record."
+          "text": "Invoice validates the reissue, calls the billing SDK, and then writes its own payment record."
         },
         {
           "optionId": "repo_retries",
-          "text": "The repository owns the retry and billing workflow because it stores the issue."
+          "text": "The repository saves the reissued invoice, calls billing, and retries until the records match."
         },
         {
           "optionId": "app_reissue",
@@ -96,7 +96,7 @@
         },
         {
           "optionId": "screen_retries",
-          "text": "The screen sequences the provider call, invoice update, and retry."
+          "text": "The screen asks for domain approval, calls the billing provider, and then updates the invoice."
         }
       ]
     },
@@ -110,7 +110,7 @@
       "details": {
         "mechanismOrProperty": "A multi-effect use case sequences domain preparation, provider interaction, and persistence.",
         "scenarioApplication": "The reissue use case obtains a domain-approved new reference, calls billing, and records the provider result; retry semantics remain separately specified.",
-        "errorCorrection": "The closest competing placement is Invoice calls the billing SDK and writes its own payment record. The flow crosses domain validation, an external API, and persistence; orchestration belongs to the application service.",
+        "errorCorrection": "The closest competing placement lets Invoice call the billing SDK and write its own payment record. The flow crosses domain validation, an external API, and persistence; orchestration belongs to the application service.",
         "boundaryOrTradeoff": "This placement alone does not establish idempotency or safe retry after an unknown provider result.",
         "transfer": "For a multi-effect command, keep the domain decision reusable and identify which layer sequences external effects; retry guarantees must come from the actual contract."
       },
@@ -118,17 +118,17 @@
         {
           "kind": "wrong_option",
           "targetId": "entity_calls_api",
-          "text": "Invoice should not call a provider SDK or persist its own payment record; those are infrastructure effects outside its domain rule."
+          "text": "Validating the reissue fits Invoice, but the provider call and the payment record are infrastructure effects outside its domain rule."
         },
         {
           "kind": "wrong_option",
           "targetId": "repo_retries",
-          "text": "A repository stores data, but it does not own the sequence of a billing request and retrying use case."
+          "text": "A repository stores and loads data. Owning the billing request and its retries would turn persistence into the workflow."
         },
         {
           "kind": "wrong_option",
           "targetId": "screen_retries",
-          "text": "A UI retry loop would couple the workflow to one caller and leave other entry points without the same coordination."
+          "text": "A screen that sequences the steps ties the workflow to one caller and leaves other entry points without the same coordination."
         }
       ]
     }
@@ -285,7 +285,7 @@
       "options": [
         {
           "optionId": "admin_service_rule",
-          "text": "Keep the rule in the admin service because administrators move most rehearsals."
+          "text": "Copy the room capacity onto each Rehearsal and let Rehearsal check itself."
         },
         {
           "optionId": "domain_service_capacity",
@@ -297,7 +297,7 @@
         },
         {
           "optionId": "db_trigger_rule",
-          "text": "Encode the whole scheduling policy in a persistence trigger."
+          "text": "Express the rule as a repository query that returns large enough rooms."
         }
       ]
     },
@@ -307,11 +307,11 @@
     },
     "feedback": {
       "type": "choice_single",
-      "reason": "Among the listed placements, a shared domain service keeps the capacity rule out of the admin flow and persistence layer. A Room method accepting rehearsal facts could also be valid when Room naturally owns this local capacity check; that alternative is not among the options.",
+      "reason": "Among the listed placements, a shared domain service keeps the capacity rule in one domain place, outside persistence. A Room method accepting rehearsal facts could also be valid when Room naturally owns this local capacity check; that alternative is not among the options.",
       "details": {
         "mechanismOrProperty": "A capacity check compares room capacity with rehearsal attendance. It can be a Room operation when the caller supplies attendance and Room owns the invariant, or a domain service when the policy spans independent ownership boundaries or additional shared constraints.",
         "scenarioApplication": "The same capacity decision can be requested by web and admin flows; neither caller must own a duplicate room/rehearsal comparison.",
-        "errorCorrection": "Keeping the rule in the admin service would duplicate policy across callers. The listed Room alternative instead reaches into rehearsals and owns the entire scheduling policy; a narrow Room method using supplied attendance facts would be a different, potentially valid placement.",
+        "errorCorrection": "A copy of capacity on each rehearsal can go stale, and a repository query only narrows what is loaded. The listed Room alternative reaches into rehearsals and owns the entire scheduling policy; a narrow Room method using supplied attendance facts would be a different, potentially valid placement.",
         "boundaryOrTradeoff": "Room.canHost(attendeeCount) is a valid alternative when it uses supplied domain facts without fetching other aggregates. Prefer a separate policy service when the rule requires coordination across independently owned objects, multiple aggregates, or a separately evolving policy.",
         "transfer": "A domain service is suitable here because the reusable rule combines multiple domain facts; if one object naturally owns it, consider that object instead."
       },
@@ -319,7 +319,7 @@
         {
           "kind": "wrong_option",
           "targetId": "admin_service_rule",
-          "text": "The admin screen is one caller; the same capacity rule is also used by the web workflow, so caller ownership would duplicate domain policy."
+          "text": "A copied capacity stops following the room. After the room changes, the rehearsal can approve a move that no longer fits."
         },
         {
           "kind": "wrong_option",
@@ -329,7 +329,7 @@
         {
           "kind": "wrong_option",
           "targetId": "db_trigger_rule",
-          "text": "The rule is a reusable domain decision called by workflows; hiding it in a database trigger ties behavior to persistence execution."
+          "text": "A query narrows what is loaded; it does not decide whether a requested move is allowed, and a flow that skips it bypasses the rule."
         }
       ]
     }
@@ -356,7 +356,7 @@
         },
         {
           "optionId": "repo_guard",
-          "text": "The repository rejects every write while maintenance is active."
+          "text": "The repository refuses to save changes from unsafe commands during maintenance."
         },
         {
           "optionId": "exhibit_guard",
@@ -364,7 +364,7 @@
         },
         {
           "optionId": "global_guard",
-          "text": "A new global service gates all operations while Exhibit remains unguarded."
+          "text": "Exhibit reads its maintenance flag once on loading and reuses it."
         }
       ]
     },
@@ -391,12 +391,12 @@
         {
           "kind": "wrong_option",
           "targetId": "repo_guard",
-          "text": "The rule blocks unsafe commands, not every write; persistence does not know which domain command is unsafe."
+          "text": "By the time of saving, the command has already run on Exhibit and may have had effects. Persistence also does not know which command was unsafe."
         },
         {
           "kind": "wrong_option",
           "targetId": "global_guard",
-          "text": "A global gate adds a caller-dependent check while leaving the command owner unprotected."
+          "text": "Maintenance can start or end while the object is in memory. A remembered answer lets a blocked command through or refuses an allowed one."
         }
       ]
     }
@@ -419,15 +419,15 @@
       "options": [
         {
           "optionId": "repo_deletes_retired",
-          "text": "Delete the stored row when the catalog stops offering the lesson to new learners."
+          "text": "Filter retired lessons out of lookups to show the current catalog."
         },
         {
           "optionId": "screen_rewrites_progress",
-          "text": "Rewrite learner progress IDs in the catalog screen before saving retirement."
+          "text": "Move retired lessons to an archive store under new IDs."
         },
         {
           "optionId": "domain_queries_database",
-          "text": "Make Lesson issue database queries directly so its ID stays resolvable."
+          "text": "Check progress records to decide whether a lesson may be retired, then set its status."
         },
         {
           "optionId": "repository_maps_by_id",
@@ -445,7 +445,7 @@
       "details": {
         "mechanismOrProperty": "An infrastructure repository maps persisted records to the domain-facing contract. Keeping the key stable lets existing references resolve without making Lesson depend on a database.",
         "scenarioApplication": "Existing progress still resolves through the original lesson ID because the repository maps and saves that identifier without deletion.",
-        "errorCorrection": "The nearest alternative is deleting the stored row. That makes the stable ID in existing progress unresolvable; mapping by ID through the repository preserves the stated contract.",
+        "errorCorrection": "Filtering retired lessons out or re-keying them leaves existing progress unresolvable; mapping by canonical ID through the repository preserves the stated contract.",
         "boundaryOrTradeoff": "The repository preserves identity mapping, but the app use case and Lesson decide what retirement means; persistence does not determine availability policy.",
         "transfer": "Keep storage lookup and persistence mapping in the repository; preserve the key the domain and existing references already use."
       },
@@ -453,17 +453,17 @@
         {
           "kind": "wrong_option",
           "targetId": "repo_deletes_retired",
-          "text": "Deleting the row breaks the prompt’s requirement that existing progress still resolve the canonical lesson ID."
+          "text": "Existing progress records still ask for retired lessons by canonical ID. Filtering them out of lookups leaves those references unresolved."
         },
         {
           "kind": "wrong_option",
           "targetId": "screen_rewrites_progress",
-          "text": "The catalog screen should not rewrite learner progress IDs; retirement changes offering status while the canonical ID remains stable."
+          "text": "Progress records hold the canonical ID. A new one breaks that link, however tidy the live store becomes."
         },
         {
           "kind": "wrong_option",
           "targetId": "domain_queries_database",
-          "text": "Putting database access in Lesson couples the domain model to storage; the repository port owns lookup and persistence mapping."
+          "text": "Whether a lesson may be retired is an administration and domain decision. The repository stores and retrieves what was decided."
         }
       ]
     }
@@ -620,11 +620,11 @@
       "options": [
         {
           "optionId": "repo_decides_publish",
-          "text": "Decide whether each draft should become published while reading the rows."
+          "text": "Return the region’s listings and leave filtering and paging to the use case."
         },
         {
           "optionId": "screen_scans_catalog",
-          "text": "Load the entire catalog into the screen and filter by region and publication status there."
+          "text": "Run the query fragments that the use case supplies and return the raw storage rows to it."
         },
         {
           "optionId": "repository_translates_query",
@@ -632,7 +632,7 @@
         },
         {
           "optionId": "listing_runs_sql",
-          "text": "Have each Listing instance query the database for neighboring records in its region."
+          "text": "Format prices and labels for the buyer’s screen while mapping the matching rows."
         }
       ]
     },
@@ -646,7 +646,7 @@
       "details": {
         "mechanismOrProperty": "A repository boundary adapts a domain-facing query to storage indexes and maps the result back. That is data access, not a decision to publish drafts.",
         "scenarioApplication": "The query port receives region/page size, while its database implementation applies the indexed filter and maps rows to Listing.",
-        "errorCorrection": "The nearest alternative is having the screen scan the catalog: it moves the stated indexed query out of the data-access boundary.",
+        "errorCorrection": "The nearest alternative is returning the region’s rows for the use case to filter: it moves the stated indexed query out of the data-access boundary.",
         "boundaryOrTradeoff": "The premise says these stored columns represent already-published status and region; if publication required a richer policy check, query filtering alone would not decide it.",
         "transfer": "An application query states what the use case needs; the repository translates it into storage operations and maps the result back."
       },
@@ -654,17 +654,17 @@
         {
           "kind": "wrong_option",
           "targetId": "repo_decides_publish",
-          "text": "These rows are already published; the repository performs the requested filter and does not decide whether a draft may be published."
+          "text": "The store has indexed status and region columns and the request carries a page size. Filtering and paging after loading wastes both and pushes data access upward."
         },
         {
           "kind": "wrong_option",
           "targetId": "screen_scans_catalog",
-          "text": "The prompt specifies an indexed query and page limit, so loading the full catalog into the screen bypasses the data-access boundary."
+          "text": "Passing fragments in and rows out makes the use case depend on the storage schema, which is what the repository is there to hide."
         },
         {
           "kind": "wrong_option",
           "targetId": "listing_runs_sql",
-          "text": "A Listing instance represents one record; querying neighboring rows from it couples a domain object to database access."
+          "text": "Display formatting belongs to presentation. A repository that returns screen text ties data access to one view."
         }
       ]
     }
@@ -687,15 +687,15 @@
       "options": [
         {
           "optionId": "app_calculates",
-          "text": "Calculate the allocation in the first application flow that needs it, and let the other flows reuse that copy."
+          "text": "Place the comparison in the application service beside the save and confirmation steps."
         },
         {
           "optionId": "first_vendor_decides",
-          "text": "Let one Vendor decide the whole split for the others, since it holds the facts about its own share."
+          "text": "Let each Vendor claim a share in turn until the requested quantity and the delivery promise are covered."
         },
         {
           "optionId": "repo_splits",
-          "text": "Have the repository choose the vendors during persistence, since it already reads each of the records."
+          "text": "Have the repository choose the vendors as part of saving the allocation."
         },
         {
           "optionId": "allocation_service",
@@ -712,8 +712,8 @@
       "reason": "The allocation is domain policy across several objects; persistence and notifications are later workflow coordination.",
       "details": {
         "mechanismOrProperty": "Cross-vendor policy and caller-specific workflow are separate decisions.",
-        "scenarioApplication": "The allocation decision is shared by two callers; each then saves and confirms it through its own workflow.",
-        "errorCorrection": "The closest competing placement is Calculate the allocation in the first application flow that needs it. The allocation is domain policy across several objects; persistence and notifications are later workflow coordination.",
+        "scenarioApplication": "The allocation weighs several vendor limits against one delivery promise; saving it and sending confirmations come after that decision.",
+        "errorCorrection": "Keeping the comparison in the application service can look economical, but the rule is a business decision that belongs with the domain; the service arranges what happens around it.",
         "boundaryOrTradeoff": "If Request owned all applicable limits and facts, a separate domain service could be unnecessary.",
         "transfer": "Use a domain service for a reusable business calculation over supplied domain facts, not as a general workflow coordinator."
       },
@@ -721,12 +721,12 @@
         {
           "kind": "wrong_option",
           "targetId": "app_calculates",
-          "text": "The caller coordinates confirmation and saving, but duplicating a shared vendor-allocation policy in one flow gives other callers a different rule."
+          "text": "The application service coordinates the workflow. A comparison rule written there mixes a business decision with saving and messaging."
         },
         {
           "kind": "wrong_option",
           "targetId": "first_vendor_decides",
-          "text": "One vendor's local limit does not give it the request promise and competing vendors' limits specified in the prompt."
+          "text": "Claiming in turn makes the split depend on vendor order, and no single claim weighs the other limits against the shared delivery promise."
         },
         {
           "kind": "wrong_option",
@@ -758,15 +758,15 @@
         },
         {
           "optionId": "service_reimplements",
-          "text": "Move the transfer policy into the application service, so that it can save the new plot by itself without Reservation."
+          "text": "Decide from the approval result whether the transfer is allowed, then write the new plot onto Reservation."
         },
         {
           "optionId": "reservation_auth",
-          "text": "Have Reservation call the external identity provider before it changes itself, to check the steward."
+          "text": "Save and confirm the outcome after Reservation has called the approval service for itself."
         },
         {
           "optionId": "repo_confirms",
-          "text": "Let the repository authorize the steward and send the confirmation once the transfer has been saved."
+          "text": "Call Reservation’s transfer behavior and leave saving and confirming to the repository."
         }
       ]
     },
@@ -780,7 +780,7 @@
       "details": {
         "mechanismOrProperty": "Authorization lookup, domain behavior, and save are coordinated across boundaries.",
         "scenarioApplication": "After the approval service resolves authorization, the use case passes those facts to Reservation and persists its result.",
-        "errorCorrection": "The closest competing placement is Move transfer policy into the application service so it can save the new plot. The application sequences an external lookup and domain operation while Reservation retains transfer semantics.",
+        "errorCorrection": "The closest competing placement has the application service decide the transfer and set the new plot itself. The application sequences an external lookup and domain operation while Reservation retains transfer semantics.",
         "boundaryOrTradeoff": "If authorization depended only on Reservation state, that part might be enforced inside the model.",
         "transfer": "Resolve external authorization in the use case, pass the result into domain behavior, and keep persistence and confirmation in their own collaborators."
       },
@@ -788,17 +788,17 @@
         {
           "kind": "wrong_option",
           "targetId": "service_reimplements",
-          "text": "Saving the new plot does not make the application service the owner of Reservation's transfer semantics."
+          "text": "Applying the transfer is Reservation’s behavior. Deciding it in the service and setting the plot directly leaves the model as a data holder."
         },
         {
           "kind": "wrong_option",
           "targetId": "reservation_auth",
-          "text": "Reservation should receive domain-shaped authorization facts rather than call an external identity provider itself."
+          "text": "Reservation should receive the authorization as a fact. Calling an external service from inside it couples the model to that integration."
         },
         {
           "kind": "wrong_option",
           "targetId": "repo_confirms",
-          "text": "The repository persists; it neither grants steward authority nor produces the user-facing workflow confirmation."
+          "text": "The repository persists the result. Producing the user’s confirmation is part of the workflow that the application service coordinates."
         }
       ]
     }
@@ -821,7 +821,7 @@
       "options": [
         {
           "optionId": "controller_matches",
-          "text": "The API controller implements the policy from request fields."
+          "text": "The application use case applies the match rules itself between loading and saving."
         },
         {
           "optionId": "clearance_domain_service",
@@ -829,7 +829,7 @@
         },
         {
           "optionId": "record_approves_all",
-          "text": "Each RightsRecord independently approves the complete usage."
+          "text": "A static method on RightsRecord loads the other matching records and returns the clearance decision."
         },
         {
           "optionId": "query_is_decision",
@@ -847,7 +847,7 @@
       "details": {
         "mechanismOrProperty": "Retrieval is not the multi-record domain decision that follows it.",
         "scenarioApplication": "A report preview and an approval flow can reuse the same multi-record clearance evaluator without moving I/O into it.",
-        "errorCorrection": "The closest competing placement is The API controller implements the policy from request fields. Retrieval finds records, but the combined business comparison has no single record owner in the stated model.",
+        "errorCorrection": "The application use case is the nearest alternative: it can call the evaluator, but writing the comparison inside it ties a business rule to one flow.",
         "boundaryOrTradeoff": "If one record held every relevant fact and rule, the separate service could be unnecessary.",
         "transfer": "Distinguish record retrieval from the reusable policy evaluation and from application save/response work."
       },
@@ -855,12 +855,12 @@
         {
           "kind": "wrong_option",
           "targetId": "controller_matches",
-          "text": "The API controller transports request data; it should not own a domain decision combining rights records."
+          "text": "The use case should order the steps; a matching rule written inside it cannot be reused or tested apart from loading and saving."
         },
         {
           "kind": "wrong_option",
           "targetId": "record_approves_all",
-          "text": "No one RightsRecord contains the whole usage, territory, date, and comparison set stated here."
+          "text": "A static method does not give one record ownership of a rule over many, and it makes the domain class fetch its own data."
         },
         {
           "kind": "wrong_option",
@@ -888,7 +888,7 @@
       "options": [
         {
           "optionId": "precheck_suffices",
-          "text": "Rely on both callers reading the battery as free before either write."
+          "text": "Repeat the free-battery read just before the write, then proceed if it is free."
         },
         {
           "optionId": "object_is_atomic",
@@ -900,7 +900,7 @@
         },
         {
           "optionId": "local_mutex",
-          "text": "Add an app-local mutex and leave the shared unique constraint unused."
+          "text": "Run the check and the write in a read-committed transaction."
         }
       ]
     },
@@ -914,7 +914,7 @@
       "details": {
         "mechanismOrProperty": "Two processes can race past a precheck; the shared write constraint addresses that risk.",
         "scenarioApplication": "One concurrent request wins the unique constraint; the application maps the rejected write into the stated conflict outcome.",
-        "errorCorrection": "The closest competing placement is Rely on both callers reading the battery as free before either write. The stated shared persistence boundary can reject one of two concurrent writes that passed an earlier read.",
+        "errorCorrection": "Reading again, or grouping the check and the write in a read-committed transaction, still lets both processes pass. The stated shared persistence boundary can reject one of two concurrent writes that passed an earlier read.",
         "boundaryOrTradeoff": "The constraint does not by itself define the user-facing explanation or retry policy.",
         "transfer": "For concurrent writers, place shared uniqueness enforcement at the shared write boundary; a read check or local lock has narrower scope."
       },
@@ -922,7 +922,7 @@
         {
           "kind": "wrong_option",
           "targetId": "precheck_suffices",
-          "text": "Both reads may see the battery as free before either write; the prompt explicitly gives that race."
+          "text": "A second read narrows the window but leaves one. Both processes can pass it before either write lands."
         },
         {
           "kind": "wrong_option",
@@ -932,7 +932,7 @@
         {
           "kind": "wrong_option",
           "targetId": "local_mutex",
-          "text": "An app-local mutex cannot coordinate other processes; the shared database constraint is the common write boundary here."
+          "text": "At read committed, each transaction can read the battery as free before the other commits. Grouping the steps does not make them exclusive."
         }
       ]
     }
@@ -1026,11 +1026,11 @@
         },
         {
           "optionId": "catalog_only",
-          "text": "Calculate only in the catalog application flow because it needs the quote first."
+          "text": "Each flow calculates it from the component policies, beside its own handling."
         },
         {
           "optionId": "repo_calculates",
-          "text": "Have the repository add prices while it reads component rows."
+          "text": "The catalog presenter calculates it, and renewal calls that presenter."
         },
         {
           "optionId": "bundle_queries",
@@ -1048,7 +1048,7 @@
       "details": {
         "mechanismOrProperty": "The business calculation combines component pricing policies and is reused by two callers.",
         "scenarioApplication": "Catalog and renewal provide component-policy inputs to one quote calculation, then handle presentation or persistence separately.",
-        "errorCorrection": "The closest competing placement is Calculate only in the catalog application flow because it needs the quote first. The calculation combines shared business policies; retrieval and caller-specific work remain separate.",
+        "errorCorrection": "The closest competing placement lets each flow calculate the quote beside its own handling. The calculation combines shared business policies; retrieval and caller-specific work remain separate.",
         "boundaryOrTradeoff": "If Bundle owned all pricing facts as an intrinsic calculation, a method there could be simpler.",
         "transfer": "Reuse domain calculation when its business meaning spans callers, but keep each caller's interaction flow outside that calculation."
       },
@@ -1056,12 +1056,12 @@
         {
           "kind": "wrong_option",
           "targetId": "catalog_only",
-          "text": "A renewal caller also needs the calculation, so putting it only in the catalog flow duplicates domain pricing logic."
+          "text": "The two flows differ in what they do with the result, not in how the quote is worked out. Two copies of the policy can drift apart."
         },
         {
           "kind": "wrong_option",
           "targetId": "repo_calculates",
-          "text": "Reading pricing inputs is data access; computing the customer quote is domain policy."
+          "text": "That shares the code by making renewal depend on catalog presentation. A rule both flows need should sit beneath them, not inside one of them."
         },
         {
           "kind": "wrong_option",
@@ -1097,7 +1097,7 @@
         },
         {
           "optionId": "app_handles_json",
-          "text": "Every application service reads provider JSON and constructs Grant from those wire fields."
+          "text": "Application services read the provider’s JSON and construct Grant from its wire fields."
         },
         {
           "optionId": "repo_maps_provider",

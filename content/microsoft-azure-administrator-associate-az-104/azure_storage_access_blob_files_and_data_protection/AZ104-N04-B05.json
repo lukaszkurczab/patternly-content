@@ -7,8 +7,8 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "Entra Domain Services is a separate managed domain and does not authenticate the company's own AD DS users directly.",
-        "errorCorrection": "A share role authorizes identities that are already authenticated; without an enabled identity source the users cannot sign in with AD DS. Entra Domain Services is a separate managed domain, not the users' on-premises AD DS. Local users are not one of the supported SMB identity sources for Azure Files, which are AD DS, Entra Domain Services and Entra Kerberos.",
+        "boundaryOrTradeoff": "Entra Domain Services is a separate managed domain and does not authenticate with the company's own controllers.",
+        "errorCorrection": "The issuer of the Kerberos ticket decides which identity source the account must use.",
         "mechanismOrProperty": "AD DS integration lets SMB clients use Kerberos identities from the customer-managed domain.",
         "scenarioApplication": "The team enables AD DS authentication on the storage account and registers it, so domain users mount the share with their usual sign-in.",
         "transfer": "The share roles and NTFS ACLs are assigned to the same synced identities afterwards.",
@@ -18,17 +18,17 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "A share role authorizes identities that are already authenticated; without an enabled identity source the users cannot sign in with AD DS."
+          "text": "With Entra Kerberos the tickets for the file share are issued by Microsoft Entra ID rather than the company's controllers."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Entra Domain Services is a separate managed domain, not the users' on-premises AD DS."
+          "text": "Entra Domain Services is a separate managed domain, so its controllers issue the tickets, not the company's."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Local users are not one of the supported SMB identity sources for Azure Files, which are AD DS, Entra Domain Services and Entra Kerberos."
+          "text": "A share role authorizes users who are already authenticated and does not enable an identity source."
         }
       ],
       "reason": "Azure Files can authenticate SMB users with Kerberos against the customer's own AD DS once the account is registered with the domain.",
@@ -38,19 +38,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Enable AD DS authentication for Azure Files and register the account."
+          "text": "AD DS authentication, with the storage account registered in the domain"
         },
         {
           "optionId": "B",
-          "text": "Assign Storage File Data SMB Share Reader to the users' synced accounts."
+          "text": "Microsoft Entra Kerberos, for hybrid users synchronized from the domain"
         },
         {
           "optionId": "C",
-          "text": "Enable Microsoft Entra Domain Services authentication for the account."
+          "text": "Microsoft Entra Domain Services, with domain users synchronized to it"
         },
         {
           "optionId": "D",
-          "text": "Create local user accounts on the storage account that match the domain user names."
+          "text": "Storage File Data SMB Share Reader, assigned to the synchronized users"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -74,50 +74,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "A management role is not a share-level permission, and a Blob data role does not apply to Azure Files.",
-        "errorCorrection": "Storage Account Contributor assigns no share-level permission, but it exposes the account key, which gives full access to all data in the account, far more than the read and write access requested. Privileged Contributor can override file and directory ACLs, which is the elevation the requirement excludes. Blob data roles authorize blob operations and do not apply to Azure Files SMB access.",
-        "mechanismOrProperty": "The Contributor share role supplies normal SMB read/write/delete data actions without the elevated ACL-administration role.",
-        "scenarioApplication": "The team assigns the SMB Share Contributor role to the group at the share and then sets NTFS ACLs for the folders.",
-        "transfer": "A group that also manages permissions would need the elevated role instead.",
+        "boundaryOrTradeoff": "A user who has to manage permissions needs the Elevated Contributor role, which widens what they can change.",
+        "errorCorrection": "NTFS Full Control does not raise a user above what the share-level role allows.",
+        "mechanismOrProperty": "Azure checks the share-level role and the NTFS ACL, and the operation has to be allowed by both.",
+        "scenarioApplication": "The Contributor share role lacks modify-ACLs, so the permission change is denied despite NTFS Full Control.",
+        "transfer": "When an NTFS right seems to be ignored, check whether the share-level role includes it.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/files/storage-files-identity-assign-share-level-permissions"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "Storage Account Contributor assigns no share-level permission, but it exposes the account key, which gives full access to all data in the account, far more than the read and write access requested."
+          "text": "NTFS rights apply within the share-level ceiling, and this share role lacks the modify-ACLs permission."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Privileged Contributor can override file and directory ACLs, which is the elevation the requirement excludes."
+          "text": "Share-level and NTFS permissions are both checked, so their rights are not summed into a larger set."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Blob data roles authorize blob operations and do not apply to Azure Files SMB access."
+          "text": "NTFS ACLs are still evaluated under a share role, so reading files the ACL allows works."
         }
       ],
-      "reason": "The Contributor share role gives read, write and delete on files, and ACL elevation is a different, higher role.",
+      "reason": "The share-level role is a ceiling: SMB Share Contributor gives read, write and delete, but modify-ACLs needs an elevated or admin role.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Assign Storage Account Contributor at the storage account scope, then set NTFS ACLs."
+          "text": "It succeeds, since NTFS Full Control includes the right to set permissions"
         },
         {
           "optionId": "B",
-          "text": "Assign Storage File Data Privileged Contributor at the share scope, then set NTFS ACLs."
+          "text": "The share role's rights add to the NTFS ACL rights, so the change is saved"
         },
         {
           "optionId": "C",
-          "text": "Assign a Blob data role such as Storage Blob Data Contributor for the SMB share."
+          "text": "It fails, and so do file reads, since NTFS Full Control is ignored under a share role"
         },
         {
           "optionId": "D",
-          "text": "Assign Storage File Data SMB Share Contributor at the share scope, then set NTFS ACLs."
+          "text": "It is denied, since the share role does not carry the right to edit permissions"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -125,7 +125,7 @@
     },
     "mentalUnitId": "AZ104-N04-B05",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "A group needs read and write access to one SMB share but no ACL-administration elevation. Which share role fits?",
+    "prompt": "A user holds Storage File Data SMB Share Contributor on an Azure file share. A folder owned by someone else grants this user NTFS Full Control. Signed in with their identity over SMB, the user tries to change that folder's permissions. What happens?",
     "questionId": "az104-AZ104-N04-B05-002",
     "sourceRefs": [
       "azure-files-share-permissions",
@@ -342,50 +342,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "Normal read and write is a lower role, while the elevated role adds ACL changes.",
-        "errorCorrection": "User Access Administrator manages Azure role assignments and has no data actions for file ACLs. The SMB Share Reader role grants read access only, so it cannot change ACLs. The Contributor role grants read, write and delete, but not modifying ACLs.",
-        "mechanismOrProperty": "The SMB Share Elevated Contributor role grants read, write, delete and modify-ACLs access to share data without Shared Key.",
-        "scenarioApplication": "The administrator receives the Elevated Contributor role on the share and then repairs ACLs over an SMB mount.",
-        "transfer": "A user who only has to read share data would get the Reader role instead.",
+        "boundaryOrTradeoff": "Changing permissions would need the Elevated Contributor share role or an admin path.",
+        "errorCorrection": "Full control on the folder does not lift the limit set by the share role.",
+        "mechanismOrProperty": "The most restrictive of the share-level role and the Windows ACL applies.",
+        "scenarioApplication": "The user can read, write and delete there, and is refused when applying new permissions.",
+        "transfer": "Check both layers when an SMB access result looks surprising.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/files/storage-files-identity-configure-file-level-permissions"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "User Access Administrator manages Azure role assignments and has no data actions for file ACLs."
+          "text": "When share role and Windows ACL differ, the more restrictive of the two applies."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "The SMB Share Reader role grants read access only, so it cannot change ACLs."
+          "text": "The share role covers read, write and delete, while modifying ACLs is a separate right."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "The Contributor role grants read, write and delete, but not modifying ACLs."
+          "text": "Users with the Elevated Contributor share role can change permissions over SMB with identity."
         }
       ],
-      "reason": "The Elevated Contributor share role adds modify-ACLs on top of read, write and delete, so ACLs can be changed without an account key.",
+      "reason": "Share-level and Windows permissions are both enforced, and Share Contributor does not include changing ACLs.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "User Access Administrator on the storage account."
+          "text": "It works, since the folder's Full control entry takes precedence over the share role."
         },
         {
           "optionId": "B",
-          "text": "Reader access through the SMB Share Reader role at the share."
+          "text": "It works, because editing permissions counts as a write, which the share role includes."
         },
         {
           "optionId": "C",
-          "text": "Write access through the SMB Share Contributor role at the share."
+          "text": "It fails, because identity-based SMB sessions leave Windows permissions locked for users."
         },
         {
           "optionId": "D",
-          "text": "The SMB Share Elevated Contributor role, assigned at the share."
+          "text": "It fails, because the share role stops short of changing Windows permissions."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -393,7 +393,7 @@
     },
     "mentalUnitId": "AZ104-N04-B05",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "An administrator must change ACLs on files in a share over SMB without using the account key. Which share role includes modifying ACLs?",
+    "prompt": "A user signs in over SMB with their own identity and holds Storage File Data SMB Share Contributor. A folder's Windows ACL grants them Full control. What happens when they edit that folder's permissions?",
     "questionId": "az104-AZ104-N04-B05-006",
     "sourceRefs": [
       "azure-files-file-permissions",
@@ -410,7 +410,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "The storage account's own computer object represents the account in the domain and is not the principal to authorize.",
-        "errorCorrection": "The computer object only represents the storage account in AD DS; share roles go to the users or groups that mount the share. Only one SMB identity source can be enabled on an account at a time. File Data Privileged roles authorize REST access with OAuth; SMB access through an identity source needs a share-level SMB role.",
+        "errorCorrection": "The computer object only represents the storage account in AD DS; share roles go to the users or groups that mount the share. Only one SMB identity source can be enabled on an account at a time. Contributor manages the storage account and does not grant share-level data access for identity-based SMB.",
         "mechanismOrProperty": "Authentication, share authorization, path authorization, and propagation are separate dependencies.",
         "scenarioApplication": "The team enables one identity source, assigns the share role to the users' group, sets NTFS ACLs, and tests a mount.",
         "transfer": "Repeating the test after role propagation avoids a false failure.",
@@ -430,7 +430,7 @@
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "File Data Privileged roles authorize REST access with OAuth; SMB access through an identity source needs a share-level SMB role."
+          "text": "Contributor manages the storage account and does not grant share-level data access for identity-based SMB."
         }
       ],
       "reason": "Authentication, share authorization, path authorization and propagation are separate steps, and each has to be done before the test.",
@@ -452,7 +452,7 @@
         },
         {
           "optionId": "D",
-          "text": "Pick one identity source, enable it, assign a File Data Privileged role, set NTFS ACLs, then test."
+          "text": "Pick one identity source, enable it, assign the Contributor role, set NTFS ACLs, then test."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -477,7 +477,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Preparation happens before the switch, because after AD DS is gone clients cannot mount until the new source works.",
-        "errorCorrection": "Entra Kerberos cannot be enabled while AD DS is still the active identity source. Entra Kerberos does not use the AD DS computer object; rejoining the domain re-enables AD DS instead of switching. Prerequisites checked after the switch can leave clients unable to mount once AD DS is gone.",
+        "errorCorrection": "Prepare first, then disable the old source, enable the new one and test last.",
         "mechanismOrProperty": "Only one identity source can be active, so the transition contains an explicit interruption boundary.",
         "scenarioApplication": "The team verifies prerequisites, schedules an outage, disables AD DS, enables Entra Kerberos and retests the mounts.",
         "transfer": "A rollback plan covers re-enabling AD DS if the prerequisites turn out wrong.",
@@ -492,12 +492,12 @@
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Entra Kerberos does not use the AD DS computer object; rejoining the domain re-enables AD DS instead of switching."
+          "text": "Checking prerequisites after AD DS is gone can leave clients without mounts while gaps are fixed."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Prerequisites checked after the switch can leave clients unable to mount once AD DS is gone."
+          "text": "A retest before Entra Kerberos is enabled has no working identity source, so the mounts fail."
         }
       ],
       "reason": "Only one identity source can be active, and Entra Kerberos can be enabled only after AD DS is disabled, which creates a planned interruption.",
@@ -515,11 +515,11 @@
         },
         {
           "optionId": "C",
-          "text": "Verify prerequisites, plan the outage, disable AD DS, rejoin the account to the domain, retest."
+          "text": "Plan the outage, disable AD DS, check prerequisites, enable Entra Kerberos, retest."
         },
         {
           "optionId": "D",
-          "text": "Plan the outage, disable AD DS, enable Entra Kerberos, retest, check client prerequisites."
+          "text": "Check prerequisites, plan the outage, disable AD DS, retest, enable Entra Kerberos."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -544,9 +544,9 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Share RBAC and NTFS ACLs fail independently, so a single-folder denial isolates the layer.",
-        "errorCorrection": "The share role already works; the denial for one folder comes from NTFS ACLs. The Elevated Contributor share role lets a user change NTFS permissions over SMB; it does not bypass an ACL that denies access. Group membership affects share-level access for the whole share; a single-folder denial comes from the folder ACL.",
+        "errorCorrection": "When the share role already admits the user, a single denied folder is explained by NTFS lists, not by RBAC, share permissions or SAS policies.",
         "mechanismOrProperty": "The share role admits SMB data access, while directory ACLs can still deny the path.",
-        "scenarioApplication": "The administrator checks the effective permissions of the user on the folder and on its parents, and corrects the entry that denies access.",
+        "scenarioApplication": "The administrator checks the effective NTFS permissions of the user on the folder and on its parents, and corrects the entry that denies access.",
         "transfer": "Inherited deny entries on a parent folder are a common cause.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/files/storage-files-identity-configure-file-level-permissions"
       },
@@ -554,39 +554,39 @@
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "The share role already works; the denial for one folder comes from NTFS ACLs."
+          "text": "Azure Files role assignments go down to the file share, so a folder inside it has no assignment of its own."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "The Elevated Contributor share role lets a user change NTFS permissions over SMB; it does not bypass an ACL that denies access."
+          "text": "Azure Files controls share-level access through Azure RBAC and does not offer separate Windows share permissions per folder."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Group membership affects share-level access for the whole share; a single-folder denial comes from the folder ACL."
+          "text": "Stored access policies govern shared access signatures and play no part in identity-based access over SMB."
         }
       ],
-      "reason": "The share role admits the user to the share, while folder ACLs can still deny the path, so the denial points to the ACLs.",
+      "reason": "The share role admits the user to the share, while NTFS permissions on folders can still deny a path, so a single denied folder points to those lists.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Inspect the user's effective NTFS ACL on that folder and its parent folders."
+          "text": "The NTFS access control lists on that folder and the folders above it"
         },
         {
           "optionId": "B",
-          "text": "Inspect the share role assignment of the user at the storage account scope."
+          "text": "The Azure RBAC role assignments scoped to that folder and the folders above it"
         },
         {
           "optionId": "C",
-          "text": "Assign the Elevated Contributor share role, which bypasses the folder's ACL."
+          "text": "The SMB share permissions set on that folder through its Windows sharing properties"
         },
         {
           "optionId": "D",
-          "text": "Inspect the user's Entra group membership that carries the share role."
+          "text": "The stored access policies defined for that folder and the folders above it"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -594,7 +594,7 @@
     },
     "mentalUnitId": "AZ104-N04-B05",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "A user has Storage File Data SMB Share Contributor but receives Access Denied only for one folder. What should be inspected?",
+    "prompt": "A user with Storage File Data SMB Share Contributor opens most of an Azure file share over SMB but gets Access Denied on one folder. Which permissions should the administrator inspect?",
     "questionId": "az104-AZ104-N04-B05-009",
     "sourceRefs": [
       "azure-files-file-permissions",
@@ -677,50 +677,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "Reader is read-only and Elevated Contributor adds ACL changes, so Contributor is the middle level.",
-        "errorCorrection": "`--enable-files-adds true` enables AD DS as the identity source and grants no share-level access to any group. The SMB Share Reader role allows reads, while the group needs read and write access. Elevated Contributor also lets the group change NTFS ACLs, which is more than normal read and write access.",
-        "mechanismOrProperty": "The role assignment establishes identity-based share-level authorization at the narrow resource scope.",
-        "scenarioApplication": "The administrator assigns the SMB Share Contributor role to the group at the share's resource scope.",
-        "transfer": "The assignment can take several minutes to propagate before the first test.",
+        "boundaryOrTradeoff": "SMB Share Elevated Contributor is the share-level role that also lets users modify ACLs.",
+        "errorCorrection": "The share role sets the upper limit, so NTFS Full control does not add permission changes.",
+        "mechanismOrProperty": "Access over SMB is checked against both the share-level role and the NTFS permissions.",
+        "scenarioApplication": "The members edit and remove files in the folder, while an administrator manages its NTFS permissions.",
+        "transfer": "Pick the share role by the highest action needed, then narrow access per folder with NTFS.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/files/storage-files-identity-assign-share-level-permissions"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "`--enable-files-adds true` enables AD DS as the identity source and grants no share-level access to any group."
+          "text": "The share-level role limits what NTFS allows, and this role does not include changing ACLs."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "The SMB Share Reader role allows reads, while the group needs read and write access."
+          "text": "This role already includes delete access on files and directories in the share."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Elevated Contributor also lets the group change NTFS ACLs, which is more than normal read and write access."
+          "text": "The two permission layers need not match; access is limited to what both of them allow."
         }
       ],
-      "reason": "A role assignment at the share scope gives the group share-level read and write without extra rights on the account.",
+      "reason": "SMB Share Contributor gives share-level read, write and delete, and NTFS Full control does not add the right to modify ACLs beyond it.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Run az storage account update with --enable-files-adds true for the account."
+          "text": "Read and change files, and edit their NTFS permissions because NTFS grants Full control"
         },
         {
           "optionId": "B",
-          "text": "Run az role assignment create with Storage File Data SMB Share Reader for the group."
+          "text": "Create and edit files, but not delete them until a higher share role is granted"
         },
         {
           "optionId": "C",
-          "text": "Run az role assignment create for SMB Share Contributor scoped to the file share."
+          "text": "Read, change and delete files, but not edit the NTFS permissions on them"
         },
         {
           "optionId": "D",
-          "text": "Create a role assignment for SMB Share Elevated Contributor scoped to the group's share."
+          "text": "Open nothing until the share role and the NTFS permissions grant identical rights"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -728,7 +728,7 @@
     },
     "mentalUnitId": "AZ104-N04-B05",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "Which CLI operation grants normal read/write SMB access to a group at one share?",
+    "prompt": "A group is assigned Storage File Data SMB Share Contributor on an Azure file share. NTFS permissions on a folder in it grant the group Full control. What can the members do there over SMB?",
     "questionId": "az104-AZ104-N04-B05-011",
     "sourceRefs": [
       "azure-files-share-permissions",

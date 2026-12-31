@@ -13,7 +13,7 @@
     "trackId": "coding-interview-dsa-problem-solving",
     "nodeId": "complexity_and_constraints",
     "mentalUnitId": "precompute-prefix-extrema",
-    "prompt": "Answer many prefix-maximum requests. Given a read-only array of n signed measurements (1 <= n <= 100,000) and q valid indices (10,000 <= q <= 100,000), return the maximum among values[0..index] for each request. Example: values=[-4,2,0,7], indices=[0,2,3] returns [-4,2,7]. Choose a method that serves the whole batch efficiently.",
+    "prompt": "Answer many prefix-maximum requests. Given a read-only array of n signed measurements (1 <= n <= 100,000) and q valid indices (10,000 <= q <= 100,000), return the maximum among values[0..index] for each request. Example: values=[-4,2,0,7], indices=[0,2,3] returns [-4,2,7].  Prefer the lowest worst-case time, then memory.",
     "constraints": [
       "All requests use the same unchanged array.",
       "The result list is output and excluded from auxiliary-space accounting.",
@@ -35,22 +35,22 @@
           "optionId": "B",
           "approachId": "rescan-each-prefix",
           "text": "For each requested index, scan from zero through that index and compute its maximum.",
-          "grade": "incorrect",
+          "grade": "partial",
           "feedback": "It is correct but repeats earlier comparisons; requests near the end make it revisit comparisons already made for earlier prefixes."
         },
         {
           "optionId": "C",
           "approachId": "sort-measurements",
-          "text": "Sort all measurements and use the largest value as every answer.",
+          "text": "Make a table of the larger of each measurement and its left neighbor, then read the stored entry for each requested index.",
           "grade": "incorrect",
-          "feedback": "It uses the maximum of the entire array instead of the requested prefix. For values=[-4,2,0] and index=0, it returns 2 instead of -4."
+          "feedback": "Each entry looks back a single position, so an older, larger value is lost. For values=[9,1,2], index 2 gets 2 instead of 9; an entry has to build on the previous table entry."
         },
         {
           "optionId": "D",
           "approachId": "prefix-minimum-table",
-          "text": "Build running minimums and return the stored value for each requested index.",
+          "text": "Sort the requested indices, then answer each one with the largest value found between the previous requested index and it.",
           "grade": "incorrect",
-          "feedback": "This answers a different question. For values=[-4,2,0] and index=2, it returns -4 instead of 2."
+          "feedback": "Each scan starts its maximum afresh and drops the previous answer. For values=[9,1,2] and indices=[1,2], index 2 gets 2 instead of 9."
         }
       ]
     },
@@ -62,11 +62,7 @@
       "reason": "Each requested prefix has a summary that can be extended from the preceding one.",
       "details": [
         "Set the first prefix maximum to the first measurement. At every later index, store the larger of the current value and the previous prefix maximum. Answer each request by reading the entry at its index.",
-        "For [-4,2,0,7], the stored maxima are [-4,2,2,7]. Initialize from the first measurement, not zero: an all-negative prefix still has a negative maximum. This answers prefixes; subtracting two maxima cannot produce an arbitrary interval maximum.",
-        "“Make a running-maximum table from left to right, then read the stored maximum for each requested index.”: Each prefix summary is computed once and directly reused by the batch.",
-        "“For each requested index, scan from zero through that index and compute its maximum.”: It is correct but repeats earlier comparisons; requests near the end make it revisit comparisons already made for earlier prefixes.",
-        "“Sort all measurements and use the largest value as every answer.”: It uses the maximum of the entire array instead of the requested prefix. For values=[-4,2,0] and index=0, it returns 2 instead of -4.",
-        "“Build running minimums and return the stored value for each requested index.”: This answers a different question. For values=[-4,2,0] and index=2, it returns -4 instead of 2."
+        "For [-4,2,0,7], the stored maxima are [-4,2,2,7]: each entry carries the largest value seen so far. This answers prefixes; subtracting two maxima cannot produce an arbitrary interval maximum."
       ]
     }
   },
@@ -91,11 +87,11 @@
         },
         {
           "optionId": "nq-linear",
-          "text": "O(nq) time, O(1) auxiliary space"
+          "text": "O(n² + q) time, O(n) auxiliary space"
         },
         {
           "optionId": "q-linear",
-          "text": "O(q) time, O(1) auxiliary space"
+          "text": "O(n log n + q) time, O(n log n) auxiliary space"
         }
       ]
     },
@@ -107,7 +103,7 @@
       "type": "choice_single",
       "reason": "Build n running maxima and answer q indexed requests.",
       "details": [
-        "The recurrence max(previousMaximum,currentValue) fills n stored maxima once. q indexed reads add O(q), giving O(n+q) time. The n-entry table is auxiliary, not returned output. Recomputing each requested maximum from the start would instead repeat prefix work.",
+        "The recurrence max(previousMaximum,currentValue) fills n stored maxima once, with one comparison each. q indexed reads add O(q), giving O(n+q) time. The n-entry table is working memory, separate from the returned answers.",
         "Time: O(n + q).",
         "Auxiliary space: O(n)."
       ]

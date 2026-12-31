@@ -275,50 +275,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "Virtual-network rules filter the public endpoint, while disabling public network access closes it to ordinary callers; configured trusted-service and resource instance exceptions can still apply.",
-        "errorCorrection": "An endpoint policy limits which accounts those subnets can reach; the traffic still uses the public endpoint, which stays open to other callers. Service endpoint traffic still goes to the public endpoint, so disabling public network access cuts these clients off too. The exception still relies on the public endpoint and covers listed Azure services.",
-        "mechanismOrProperty": "The private endpoint supplies the private path and the separate account setting closes the public path.",
-        "scenarioApplication": "The team creates and approves a Blob endpoint, makes the account name resolve to its private IP, and then disables the public endpoint.",
-        "transfer": "A workload that also uses Azure Files needs a second endpoint for the file service before the public path can be closed.",
+        "boundaryOrTradeoff": "Creating the endpoint and configuring name resolution are separate steps, and clients need both.",
+        "errorCorrection": "A private endpoint needs matching DNS so that the usual account name resolves to its private address.",
+        "mechanismOrProperty": "The private DNS zone privatelink.blob.core.windows.net maps the account name to the endpoint's private IP.",
+        "scenarioApplication": "Link that zone with the account record to the VM network before disabling public access.",
+        "transfer": "Check what a name resolves to from the client before closing a public endpoint.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-private-endpoints"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "An endpoint policy limits which accounts those subnets can reach; the traffic still uses the public endpoint, which stays open to other callers."
+          "text": "Azure does not redirect traffic for the public address into a private endpoint."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Service endpoint traffic still goes to the public endpoint, so disabling public network access cuts these clients off too."
+          "text": "A private endpoint adds a private IP and does not change routing for the public address."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "The exception still relies on the public endpoint and covers listed Azure services."
+          "text": "Without private DNS records the privatelink name leads to the public address as well."
         }
       ],
-      "reason": "Only a private endpoint gives Blob a private address, and turning off public network access removes the remaining public path; network rules alone leave the public endpoint reachable from admitted sources.",
+      "reason": "Without private DNS the account name keeps resolving to the public endpoint, which no longer accepts traffic.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Approve a Blob private endpoint with working private DNS, then disable public access."
+          "text": "They fail, because the name still resolves to the public address"
         },
         {
           "optionId": "B",
-          "text": "Apply service endpoint policies that name the account to the hub and spoke subnets."
+          "text": "They succeed, because Azure redirects that traffic to the private endpoint"
         },
         {
           "optionId": "C",
-          "text": "Add the client subnet as a VNet rule with a service endpoint, then disable public access."
+          "text": "Reads keep working, as the VNet now routes the public address privately"
         },
         {
           "optionId": "D",
-          "text": "Use the trusted services exception for the workload instead of a private path."
+          "text": "They fail until the VM uses the privatelink host name instead"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -326,7 +326,7 @@
     },
     "mentalUnitId": "AZ104-N04-B01",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "A workload must keep reading blobs from an account that has no usable public path. Which combination meets the requirement?",
+    "prompt": "A VM reads blobs at the account's blob.core.windows.net address, using Azure-provided DNS. A blob private endpoint is created in its network with no DNS changes, and public network access is then disabled. What happens to the reads?",
     "questionId": "az104-AZ104-N04-B01-005",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -477,7 +477,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Rules are additive allow entries with no deny entry for a single address, so the account-level setting decides whether the list applies at all.",
-        "errorCorrection": "Network rules apply to every storage service endpoint on the account, not to Blob alone. VNet rules and IP rules are both allow entries; neither of them opens the endpoint to every source. Network rules work on every SKU; the account's public network access setting decides whether they are enforced.",
+        "errorCorrection": "Allow rules restrict access only when the account limits public access to selected networks.",
         "mechanismOrProperty": "Network rules take effect only when public network access is limited to selected networks.",
         "scenarioApplication": "Switching public network access to selected networks makes the VNet and IP rules take effect and the unlisted addresses are refused.",
         "transfer": "When auditing an account's exposure, read the public network access setting before reading any individual rule.",
@@ -487,17 +487,17 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "Network rules apply to every storage service endpoint on the account, not to Blob alone."
+          "text": "Network rules apply to requests authorized with a SAS as well as to other requests."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "VNet rules and IP rules are both allow entries; neither of them opens the endpoint to every source."
+          "text": "The exception covers certain Azure services, not internet clients that hold a signed token."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Network rules work on every SKU; the account's public network access setting decides whether they are enforced."
+          "text": "IP network rules are allow entries, so they do not open access to unlisted addresses."
         }
       ],
       "reason": "Network rules act as an allow list only when public access is limited to selected networks; with all networks allowed they have nothing to filter.",
@@ -507,19 +507,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "IP rules apply to Blob but are ignored for the other storage services."
+          "text": "A SAS token is exempt from the account's network rules until the token expires."
         },
         {
           "optionId": "B",
-          "text": "Public network access is still set to all networks, so the listed rules are not enforced."
+          "text": "Public network access is set to be enabled from all networks on the account."
         },
         {
           "optionId": "C",
-          "text": "VNet rules take precedence over IP rules and open the endpoint to all internet sources."
+          "text": "The trusted Microsoft services exception admits clients that present a signed token."
         },
         {
           "optionId": "D",
-          "text": "Network rules are enforced after the account is moved to a premium SKU."
+          "text": "The two IP rules act as deny entries, so other addresses are allowed through."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -527,7 +527,7 @@
     },
     "mentalUnitId": "AZ104-N04-B01",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "A storage account lists one VNet rule and two IP rules, yet requests from unlisted internet addresses still succeed. What explains this?",
+    "prompt": "A storage account has one virtual network rule and two IP rules, yet a laptop at an unrelated internet address can download blobs with a SAS. What explains this?",
     "questionId": "az104-AZ104-N04-B01-008",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -678,7 +678,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Approval and routing live in the endpoint itself, while name resolution is configured separately in the DNS zone.",
-        "errorCorrection": "An NSG block would fail even with correct DNS; here the name resolves to the public IP. Private endpoints work across regions; the name is not resolving to the private IP. A service endpoint is not needed for Private Link; private DNS resolution is missing.",
+        "errorCorrection": "Auto registration records virtual machine names and is not needed to resolve the endpoint. Region does not change name resolution. The zone's resource group is irrelevant; resolution depends on its virtual network links.",
         "mechanismOrProperty": "An approved endpoint is insufficient when the service FQDN still resolves to the public endpoint.",
         "scenarioApplication": "The team links the privatelink.blob.core.windows.net zone to the VM's VNet and rechecks that the name resolves to the private IP.",
         "transfer": "An nslookup from the client shows which address the name returns, which separates a DNS fault from a network fault.",
@@ -688,17 +688,17 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "An NSG block would fail even with correct DNS; here the name resolves to the public IP."
+          "text": "Auto registration records virtual machine names; a linked network resolves the endpoint record without it."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Private endpoints work across regions; the name is not resolving to the private IP."
+          "text": "A private endpoint can serve a storage account or client in another region, and region does not change name resolution."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A service endpoint is not needed for Private Link; private DNS resolution is missing."
+          "text": "A private DNS zone can live in any resource group; resolution depends on its virtual network links."
         }
       ],
       "reason": "The VM resolves the account name to a public address, so the private path is never used; once the privatelink zone is linked, resolution returns the endpoint's private IP.",
@@ -708,19 +708,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "The VM's NSG blocks outbound traffic to the Storage service tag."
+          "text": "The zone's link to the VM's network was created with auto registration disabled."
         },
         {
           "optionId": "B",
-          "text": "The private endpoint is deployed in a different region from the VM that connects."
+          "text": "The private endpoint sits in a region that differs from the VM network's region."
         },
         {
           "optionId": "C",
-          "text": "The Blob private DNS zone is missing, unlinked, or unreachable from the VM."
+          "text": "The privatelink.blob.core.windows.net zone has no link to the VM's virtual network."
         },
         {
           "optionId": "D",
-          "text": "The VM needs a service endpoint on its subnet in addition to the private endpoint."
+          "text": "The blob.core.windows.net zone and the storage account sit in different resource groups."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -744,50 +744,50 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "Network path and credential are checked separately, and a valid credential cannot reopen a closed path.",
-        "errorCorrection": "The exception does not cover an ordinary application, which had no path other than public. Disabling public access does not rotate keys; it closes the only network path. A SAS is not bound to an endpoint type; the application simply has no network path left.",
-        "mechanismOrProperty": "Disabling public access is an effective-state network control independent of the application's credential.",
-        "scenarioApplication": "The fix is to give the application a private path, or to re-enable selected networks, and not to renew its credentials.",
-        "transfer": "A successful sign-in token does not prove reachability, so test the connection path after changing network settings.",
+        "boundaryOrTradeoff": "Disabling is a quick way to close the public path, and the stored rules make reversal simple.",
+        "errorCorrection": "Disabled public access outranks IP rules while it is set, and the rules remain configured.",
+        "mechanismOrProperty": "The public network access setting decides whether the public endpoint firewall rules are evaluated at all.",
+        "scenarioApplication": "Return the account to selected networks and test the partner's connection.",
+        "transfer": "Review stored firewall rules before re-enabling public access, since old entries take effect again.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-network-security"
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "The exception does not cover an ordinary application, which had no path other than public."
+          "text": "Disabling public network access leaves the configured rules stored on the account."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Disabling public access does not rotate keys; it closes the only network path."
+          "text": "Changing network access does not regenerate or revoke the storage account keys."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A SAS is not bound to an endpoint type; the application simply has no network path left."
+          "text": "IP rules have no approval state, which belongs to private endpoint connections."
         }
       ],
-      "reason": "With public network access disabled, an application hosted outside Azure needs a private endpoint path, and this one never had it; its credentials are not what failed.",
+      "reason": "Disabling public network access stops the public endpoint rules from having effect but does not delete them.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "The trusted services exception was removed when public access was disabled."
+          "text": "Add the IP rule again, because disabling removed the saved rules"
         },
         {
           "optionId": "B",
-          "text": "Its only network path was the public endpoint, which the account now rejects."
+          "text": "Nothing further, because the saved IP rule applies again"
         },
         {
           "optionId": "C",
-          "text": "The account keys were rotated when public network access was disabled."
+          "text": "Give the partner a new key, because disabling revoked the old one"
         },
         {
           "optionId": "D",
-          "text": "The application's SAS was issued for the public endpoint and has to be reissued."
+          "text": "Approve the IP rule again, because it stays pending after the change"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -795,7 +795,7 @@
     },
     "mentalUnitId": "AZ104-N04-B01",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "An application hosted outside Azure read a storage account successfully until public network access was disabled. Why does it now fail?",
+    "prompt": "A storage account allows a partner's public IP in its firewall. The team sets public network access to Disabled, which blocks the partner, and later returns it to selected networks. What is needed for the partner to connect again?",
     "questionId": "az104-AZ104-N04-B01-012",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -879,9 +879,9 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Splitting a range does not make a private address acceptable, because the rule type is what is wrong.",
-        "errorCorrection": "Resource instance rules name Azure resources by resource ID, not address ranges. Private ranges are rejected at any size; VNet rules or private endpoints admit them. Routing preference decides which network carries public traffic; IP rules still reject private ranges.",
+        "errorCorrection": "Private Azure addresses are admitted through their subnet or a private endpoint, not through IP rules.",
         "mechanismOrProperty": "Storage IP rules are for public IPv4 addresses, not RFC1918 source ranges.",
-        "scenarioApplication": "The administrator removes the /16 entry and admits the clients' subnet with a VNet rule, or gives the clients a private endpoint.",
+        "scenarioApplication": "Remove the rejected entry, enable the service endpoint on the subnet and add a virtual network rule for it.",
         "transfer": "On-premises private ranges cannot be listed either; admit the site's public NAT address with an IP rule, or use a private endpoint reached over VPN or ExpressRoute.",
         "url": "https://learn.microsoft.com/en-us/azure/storage/common/storage-network-security"
       },
@@ -889,17 +889,17 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "Resource instance rules name Azure resources by resource ID, not address ranges."
+          "text": "Resource instance rules admit supported Azure service resources, not virtual networks or their servers."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "Private ranges are rejected at any size; VNet rules or private endpoints admit them."
+          "text": "Private address ranges are rejected in IP rules at any prefix size."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Routing preference decides which network carries public traffic; IP rules still reject private ranges."
+          "text": "Routing preference picks the network path, and IP rules still reject private ranges."
         }
       ],
       "reason": "IP network rules match public IPv4 sources only, so private ranges such as RFC 1918 are rejected; Azure-hosted clients are admitted by subnet or by private endpoint.",
@@ -909,19 +909,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Add the range as a resource instance rule on the account."
+          "text": "Add a resource instance rule that names the virtual network's resource ID."
         },
         {
           "optionId": "B",
-          "text": "Split the range into /24 blocks so the rule is accepted."
+          "text": "Replace the range with a list of /24 IP rules that cover it."
         },
         {
           "optionId": "C",
-          "text": "Choose Microsoft network routing on the account and then add the range again."
+          "text": "Select Microsoft network routing, then add the range as an IP rule again."
         },
         {
           "optionId": "D",
-          "text": "Use a VNet rule with a service endpoint, or a private endpoint, for those clients."
+          "text": "Enable a storage service endpoint on the subnet and add a virtual network rule."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -929,7 +929,7 @@
     },
     "mentalUnitId": "AZ104-N04-B01",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "An administrator adds `10.20.0.0/16` as an IP network rule on a storage account, and Azure rejects it. What should be used for clients in that private range?",
+    "prompt": "Azure rejects `10.20.0.0/16` as an IP network rule on a storage account. Servers in an Azure subnet that uses these addresses need access. What works?",
     "questionId": "az104-AZ104-N04-B01-014",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -1012,8 +1012,8 @@
     "difficulty": null,
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "Approval is a consent step on the account side; DNS, firewall rules and RBAC roles do not substitute for it.",
-        "errorCorrection": "The firewall rule governs the public endpoint; a Pending private endpoint connection waits for approval on the account. Authorization is separate; a Pending connection carries no traffic until it is approved. A new endpoint also waits for approval, so the connection has to be approved.",
+        "boundaryOrTradeoff": "Approval is a consent step on the account side; DNS, firewall rules and data roles do not substitute for it.",
+        "errorCorrection": "A private endpoint from someone without rights on the account waits for approval before it carries traffic.",
         "mechanismOrProperty": "A pending consent state does not establish an accepted Private Link connection.",
         "scenarioApplication": "The account owner approves the connection under the account's private endpoint connections, and the state changes to Approved.",
         "transfer": "An endpoint created by a user who has rights on the account can be approved automatically.",
@@ -1023,17 +1023,17 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "The firewall rule governs the public endpoint; a Pending private endpoint connection waits for approval on the account."
+          "text": "A recreated endpoint sends a new request that still waits for approval by someone with rights on the account."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "Authorization is separate; a Pending connection carries no traffic until it is approved."
+          "text": "A data role does not approve a private endpoint connection, which is done on the account resource."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A new endpoint also waits for approval, so the connection has to be approved."
+          "text": "Firewall rules govern the public endpoint and do not approve a private endpoint connection."
         }
       ],
       "reason": "A private endpoint connection in the Pending state carries no traffic until someone with rights on the storage account approves it.",
@@ -1043,19 +1043,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Add the client subnet to the account firewall so that the endpoint can complete."
+          "text": "Have the engineer recreate the endpoint so the request is sent again"
         },
         {
           "optionId": "B",
-          "text": "Approve the private endpoint connection on the account, then retest."
+          "text": "Have an owner of the account approve the endpoint connection"
         },
         {
           "optionId": "C",
-          "text": "Grant the client identity a Storage Blob Data Reader role on the account."
+          "text": "Ask the account owner to give the engineer a blob data role"
         },
         {
           "optionId": "D",
-          "text": "Recreate the private endpoint in another subnet of the same virtual network."
+          "text": "Let the account owner add the endpoint's subnet to the firewall rules"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1063,7 +1063,7 @@
     },
     "mentalUnitId": "AZ104-N04-B01",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "DNS is correct, but a newly created private endpoint connection shows Pending and data access fails. What is required?",
+    "prompt": "An engineer from another team, holding no role on a storage account, creates a private endpoint to it. DNS resolves to the endpoint's private IP, and the application has a data role on the account, yet data access fails. What is required?",
     "questionId": "az104-AZ104-N04-B01-016",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -1214,7 +1214,7 @@
     "feedback": {
       "details": {
         "boundaryOrTradeoff": "Enabling the endpoint is a subnet-side change and the allow list is an account-side change, each with its own command.",
-        "errorCorrection": "`az network private-endpoint create` makes a private endpoint and adds no subnet to the account's network rules. `az network vnet subnet update` enables the endpoint on the subnet but does not list it in the account's rules. Setting the default action to Deny closes the firewall but adds no subnet; the subnet still needs a network rule.",
+        "errorCorrection": "IP rules do not take private address ranges. The trusted services bypass does not cover your virtual machines. Enabling public network access leaves the selected-networks rules in force and adds no subnet.",
         "mechanismOrProperty": "The network-rule command updates the account's selected-network rules.",
         "scenarioApplication": "The administrator runs network-rule add with the subnet's identifiers, and the account then lists the subnet as an allowed network.",
         "transfer": "The network-rule list command shows the result, and the same group removes a rule.",
@@ -1224,39 +1224,39 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "`az network private-endpoint create` makes a private endpoint and adds no subnet to the account's network rules."
+          "text": "IP network rules do not take private address ranges, so a subnet must be added as a virtual network rule."
         },
         {
           "kind": "wrong_option",
           "targetId": "B",
-          "text": "`az network vnet subnet update` enables the endpoint on the subnet but does not list it in the account's rules."
+          "text": "The trusted services bypass applies to certain Azure services, not to virtual machines in your subnet."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "Setting the default action to Deny closes the firewall but adds no subnet; the subnet still needs a network rule."
+          "text": "Public network access being enabled leaves the selected-networks rules in force and adds no subnet to them."
         }
       ],
-      "reason": "Network rules live on the storage account, so the command that edits them belongs to az storage account, not to the subnet's networking commands.",
+      "reason": "The service endpoint only identifies the subnet; the storage account must also list it in a virtual network rule, which az storage account network-rule add creates.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "A",
-          "text": "Call az network private-endpoint create with the account ID, group ID, subnet and VNet."
+          "text": "Add an IP rule with az storage account network-rule add --ip-address for the subnet's range."
         },
         {
           "optionId": "B",
-          "text": "Run az network vnet subnet update to add the Microsoft.Storage endpoint."
+          "text": "Run az storage account update with --bypass set to AzureServices for the account."
         },
         {
           "optionId": "C",
-          "text": "Run az storage account network-rule add with the account, group, subnet and VNet IDs."
+          "text": "Run az storage account network-rule add with the --vnet-name and --subnet values."
         },
         {
           "optionId": "D",
-          "text": "Run az storage account update --default-action Deny for the storage account."
+          "text": "Set --public-network-access to Enabled with az storage account update."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1264,7 +1264,7 @@
     },
     "mentalUnitId": "AZ104-N04-B01",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "Which Azure CLI operation adds an existing subnet to the storage firewall allow list?",
+    "prompt": "A subnet already has the Microsoft.Storage service endpoint, yet its VMs get 403 from a storage account whose firewall allows selected networks. Which Azure CLI step fixes this?",
     "questionId": "az104-AZ104-N04-B01-019",
     "sourceRefs": [
       "microsoft-az-104-study-guide",
@@ -1291,17 +1291,17 @@
         {
           "kind": "wrong_option",
           "targetId": "A",
-          "text": "A public zone publishes the private address outside the network and is not the privatelink override."
+          "text": "The az network dns commands manage public zones, which do not give the VNet a private override."
         },
         {
           "kind": "wrong_option",
           "targetId": "C",
-          "text": "A Private Link service publishes your own service behind a load balancer; consuming Blob privately needs a private endpoint."
+          "text": "A Private Link service publishes your own service behind a load balancer and does not connect you to Blob storage."
         },
         {
           "kind": "wrong_option",
           "targetId": "D",
-          "text": "A service endpoint does not give the account a private address, so no private record would point to it."
+          "text": "A service endpoint gives the storage account no IP address in the VNet for a DNS record."
         }
       ],
       "reason": "A private endpoint, its private DNS zone, the VNet link and the DNS zone group are separate resources, each created by its own az network command.",
@@ -1311,19 +1311,19 @@
       "options": [
         {
           "optionId": "A",
-          "text": "Use az network private-endpoint create for blob, then a public DNS zone and A record."
+          "text": "az network private-endpoint create, then az network dns zone create and a record-set in that zone."
         },
         {
           "optionId": "B",
-          "text": "Run az network private-endpoint create for blob, then the DNS zone, link and zone group."
+          "text": "az network private-endpoint create, then az network private-dns zone and link, then dns-zone-group."
         },
         {
           "optionId": "C",
-          "text": "Run az network private-link-service create for blob, then create the DNS zone and link."
+          "text": "az network private-link-service create, then az network private-dns zone and link, then dns-zone-group."
         },
         {
           "optionId": "D",
-          "text": "Set service endpoints with az network vnet subnet update, then create the DNS zone."
+          "text": "az network vnet subnet update for service endpoints, then az network private-dns zone and link."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1331,7 +1331,7 @@
     },
     "mentalUnitId": "AZ104-N04-B01",
     "nodeId": "azure_storage_access_blob_files_and_data_protection",
-    "prompt": "Which command families automate a private Blob endpoint and its DNS mapping?",
+    "prompt": "A script must give a VNet its own IP address for reaching Blob storage, with DNS records maintained for it. Which command sequence does this?",
     "questionId": "az104-AZ104-N04-B01-020",
     "sourceRefs": [
       "microsoft-az-104-study-guide",

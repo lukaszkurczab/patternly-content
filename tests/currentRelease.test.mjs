@@ -20,7 +20,7 @@ test("current source generates a deterministic backend-readable release bound to
     assert.equal(first.release.manifest.status, "current_source");
     assert.equal(first.release.manifest.currentIdentity.sourceInputFingerprint, first.currentIdentity.sourceInputFingerprint);
     assert.equal(first.currentIdentity.tracks.length, 9);
-    assert.equal(first.currentIdentity.verificationCategories.find(({ id }) => id === "canonical-answer-scoring").scoredQuestionCount, 16759);
+    assert.equal(first.currentIdentity.verificationCategories.find(({ id }) => id === "canonical-answer-scoring").scoredQuestionCount, 16758);
     assert.deepEqual(first.currentIdentity.claims, {
       semanticReview: "not_claimed",
       publication: "not_performed",

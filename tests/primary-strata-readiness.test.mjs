@@ -12,7 +12,7 @@ test("readiness reports current nine-track structure without claiming semantic a
   const result = await verifyReadiness({ rootDirectory: root, manifest });
   assert.equal(result.status, "current_source_inventory");
   assert.equal(result.tracks.length, 9);
-  assert.equal(result.tracks.reduce((sum, track) => sum + track.questions, 0), 16759);
+  assert.equal(result.tracks.reduce((sum, track) => sum + track.questions, 0), 16758);
   assert.ok(result.tracks.every((track) => track.structuralValidity === "valid"));
   assert.ok(result.tracks.every((track) => track.semanticOwnerApproval === "not_established"));
   assert.ok(result.tracks.every((track) => track.efficacy === "not_evaluated"));

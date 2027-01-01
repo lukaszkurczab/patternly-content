@@ -29,19 +29,20 @@ test("nine real canonical banks are deterministic and structurally valid despite
   assert.equal(inventoryBytes(first), inventoryBytes(second));
   assert.equal(sha256(inventoryBytes(first)), sha256(inventoryBytes(second)));
   assert.equal(first.schemaVersion, "patternly-model-evaluation-inventory-v2");
-  assert.deepEqual(first.observed, { tracks: 9, nodes: 117, mentalUnits: 958, questions: 16759 });
+  assert.deepEqual(first.observed, { tracks: 9, nodes: 117, mentalUnits: 958, questions: 16758 });
   assert.equal(first.status, "structurally_valid");
   assert.deepEqual(first.structuralValidation, { status: "PASS", validator: "scripts/build.mjs:validateTrack", duplicateQuestions: 0, unassignedQuestions: 0, multiplyAssignedQuestions: 0 });
   assert.deepEqual(first.baseline, { tracks: 9, nodes: 117, mentalUnits: 932, questions: 16041 });
   assert.equal(first.baselineComparison.status, "differences");
   assert.deepEqual(first.differences, [
-    { key: "mentalUnits", expected: 932, observed: 958 }, { key: "questions", expected: 16041, observed: 16759 },
+    { key: "mentalUnits", expected: 932, observed: 958 }, { key: "questions", expected: 16041, observed: 16758 },
     { trackId: "aws-certified-solutions-architect-associate", key: "mentalUnits", expected: 134, observed: 145 },
     { trackId: "aws-certified-solutions-architect-associate", key: "questions", expected: 2568, observed: 2604 },
     { trackId: "claude-certified-architect-professional-certification", key: "mentalUnits", expected: 38, observed: 53 },
     { trackId: "claude-certified-architect-professional-certification", key: "questions", expected: 300, observed: 982 },
+    { trackId: "microsoft-azure-administrator-associate-az-104", key: "questions", expected: 1288, observed: 1287 },
   ]);
-  assert.equal(first.baselineComparison.explanations.length, 4);
+  assert.equal(first.baselineComparison.explanations.length, 5);
   for (const key of ["mentalUnits", "questions"]) {
     const total = first.differences.find((row) => !row.trackId && row.key === key);
     assert.equal(first.baselineComparison.explanations.filter((row) => row.key === key).reduce((sum, row) => sum + row.delta, 0), total.observed - total.expected);
@@ -81,7 +82,7 @@ test("nine real canonical banks are deterministic and structurally valid despite
     assert.equal(track.observed.questions, trackItems.length);
   }
   assert.equal(ids.size, first.observed.questions);
-  assert.deepEqual(first.interactionCounts, { choice_single: 15631, choice_multiple: 446, ordering: 326, complexity: 279, decision_matrix: 77 });
+  assert.deepEqual(first.interactionCounts, { choice_single: 15630, choice_multiple: 446, ordering: 326, complexity: 279, decision_matrix: 77 });
   assert.deepEqual(first.interactionCounts, countInteractions(allUnits(first).flatMap((unit) => unit.items)));
   assert.equal(first.sourceManifest.sha256, sha256(first.sourceManifest.files));
   assert.ok(!first.sourceManifest.files.some(({ file }) => [CURRENT_AUDIT_STATE_PATH, INVENTORY_REPORT_PATH].includes(file)));

@@ -556,9 +556,9 @@ test("real CLI write-read-reconcile preserves a matching synthetic review; actua
     await writeFile(emptyPath, JSON.stringify({ schemaVersion: contract.inputSchemaVersion, rubricVersion: contract.rubricVersion, reviews: [], unitCoverage: [] }));
     run(["--input", emptyPath, "--output", firstPath]);
     const first = JSON.parse(await readFile(firstPath, "utf8"));
-    assert.deepEqual(first.observed, { tracks: 9, nodes: 117, mentalUnits: 958, questions: 16759 });
+    assert.deepEqual(first.observed, { tracks: 9, nodes: 117, mentalUnits: 958, questions: 16758 });
     assert.equal(first.counts.currentReviewCount, 0);
-    assert.equal(first.counts.pendingCount, 16759);
+    assert.equal(first.counts.pendingCount, 16758);
     assert.equal(first.selection.trackId, contract.defaultTrack);
     assert.equal(first.nextBatch.nodeId, "solution_design_and_architecture");
     assert.equal(first.nextBatch.mentalUnitId, "CCARP-D01-O01");

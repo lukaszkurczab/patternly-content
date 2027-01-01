@@ -86,54 +86,54 @@
     "difficulty": "foundational",
     "feedback": {
       "details": {
-        "errorCorrection": "With equality on tenant_id first and occurred_at descending next, the database seeks to the tenant, reads its events newest first within the time range and stops after 100, so no sort is needed. The price is index storage and upkeep on appends and retention deletes."
+        "errorCorrection": "The replacement has a cost, since the wider index takes more storage and makes tenant-only lookups somewhat less lean, and it suits this case because equality on tenant_id comes before the time range and ordering."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "tenant_only",
-          "text": "An index on tenant_id alone does not hold time order, so the tenant's retained history still has to be filtered and sorted before 100 rows are returned."
+          "text": "More memory can keep the bitmap precise, but a busy tenant's millions of matches are still fetched and processed to return just 100 rows."
         },
         {
           "kind": "wrong_option",
           "targetId": "global_time",
-          "text": "Walking occurred_at alone visits the recent events of all tenants and discards most of them, because this tenant is a small share of the recent window."
+          "text": "No index then leads with tenant and follows time, so a quiet tenant's query may read its whole history through (tenant_id) or walk past other tenants' entries by time."
         },
         {
           "kind": "wrong_option",
           "targetId": "tenant_event",
-          "text": "The payload can supply timestamps but the key is ordered by event ID, so the time range and newest-first limit still need extra work."
+          "text": "The included timestamp is payload rather than a search key, so one tenant's entries follow event ID order and still need time filtering and sorting."
         },
         {
           "kind": "wrong_option",
           "targetId": "bitmap_tenant_time",
-          "text": "A bitmap combination loses index order, so all matching audit entries must still be sorted before the first 100 are returned."
+          "text": "A BRIN index returns no sorted output and narrows poorly when tenants are interleaved on disk, so matches are still rechecked and sorted."
         }
       ],
-      "reason": "The measured query filters by tenant, applies a time range, and sorts recent rows. A matching composite key can avoid broad scanning and an extra sort while leaving retention and attribution controls intact.",
+      "reason": "The composite B-tree seeks to the tenant, reads the time range newest first and stops after 100 rows. Its leading tenant_id column still serves the tenant-only lookups, so it replaces the old index and the index count per append stays the same.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "tenant_time_order",
-          "text": "Use (tenant_id, occurred_at DESC) for recent tenant events."
+          "text": "Replace the (tenant_id) index with a B-tree index on (tenant_id, occurred_at DESC)"
         },
         {
           "optionId": "tenant_only",
-          "text": "Use tenant_id alone and sort that tenant’s retained events before taking 100."
+          "text": "Keep both indexes and give this query more memory for its bitmap and sort"
         },
         {
           "optionId": "global_time",
-          "text": "Use occurred_at DESC alone and filter tenant_id while walking recent events."
+          "text": "Replace the (occurred_at) index with a B-tree on (occurred_at DESC, tenant_id)"
         },
         {
           "optionId": "tenant_event",
-          "text": "Use (tenant_id, event_id) and include occurred_at in the index payload."
+          "text": "Swap the (tenant_id) index for a B-tree on (tenant_id, event_id) INCLUDE (occurred_at)"
         },
         {
           "optionId": "bitmap_tenant_time",
-          "text": "Build separate tenant and time indexes, combine them as a bitmap, then sort."
+          "text": "Drop the (tenant_id) index and add a BRIN index on (tenant_id, occurred_at)"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -141,7 +141,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Audit-ledger data is stored in one authoritative database. A compliance reader must retrieve one tenant’s recent audit events. The query is: `SELECT event_id, occurred_at FROM audit_events WHERE tenant_id = ? AND occurred_at >= ? ORDER BY occurred_at DESC LIMIT 100`. EXPLAIN shows the matching rows being collected and then sorted, with the sort spilling to disk; tenant plus time narrows to under 0.1% of retained rows. Audit attribution and retention are enforced by the write and retention controls. The ledger appends tens of thousands of events per minute and rarely updates them; retention deletes still touch any matching index. Across all tenants, the recent time window contains mostly other tenants' events. The fix must fit within the append budget. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "An audit ledger in one database appends tens of thousands of events per minute and rarely updates them. A compliance reader runs:\n\nSELECT event_id, occurred_at FROM audit_events WHERE tenant_id = ? AND occurred_at >= ? ORDER BY occurred_at DESC LIMIT 100\n\nBesides the primary key there are two B-tree indexes: (tenant_id), also used by other tenant-only lookups, and (occurred_at), used by retention deletes. EXPLAIN shows both indexes combined, every match fetched and then sorted. Tenant plus time selects under 0.1% of retained rows.\n\nThe query must be fast both for a tenant with millions of events in the time range and for a quiet tenant amid heavy traffic from others. Other lookups and deletes must stay indexed, and an append may maintain no more indexes than today. Which change fits best?",
     "questionId": "besd-n03-b04-i020",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",
@@ -956,54 +956,54 @@
     "difficulty": "advanced_operations",
     "feedback": {
       "details": {
-        "errorCorrection": "The existing unique partial index already supplies this exact one-row path. A second index on the same columns adds storage and extra work at each activation. The system retains multiple historical versions. Global uniqueness across active and inactive rows rejects that required history."
+        "errorCorrection": "This reuse depends on the planner being able to prove the index predicate from the query; if active were compared with a bound parameter, a generic plan could not rely on the partial index, even though parameters on merchant_id and sku are fine."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "duplicate_active",
-          "text": "The existing unique partial index already supplies this exact one-row path. A second index on the same columns adds storage and extra work at each activation."
+          "text": "The parameter limitation concerns clauses that must imply the index predicate, and here active is compared with a literal, so the full index just adds storage and write work."
         },
         {
           "kind": "wrong_option",
           "targetId": "all_price_unique",
-          "text": "The system retains multiple historical versions. Global uniqueness across active and inactive rows rejects that required history."
+          "text": "The literal active = true already matches the existing index predicate, so the extra key column holds one constant value while the new index adds storage and write work."
         },
         {
           "kind": "wrong_option",
           "targetId": "boolean_unique",
-          "text": "A unique key with the active flag allows one inactive version per SKU, while several must be retained."
+          "text": "The unique partial index is an ordinary B-tree that this query can use, so a cache brings invalidation work and stale-price risk without a needed access path."
         },
         {
           "kind": "wrong_option",
           "targetId": "global_active_sku",
-          "text": "SKUs are merchant-local. This rejects valid active prices from different merchants rather than preserving their scoped identity."
+          "text": "Equality on both columns already narrows the existing (merchant_id, sku) index to the same entry, so the reversed copy adds maintenance without a needed access path."
         }
       ],
-      "reason": "The query targets one active merchant/SKU row; the partial unique index already serves the access path and active-row invariant. Version freshness stays with the write check.",
+      "reason": "The query's literal active = true matches the partial index predicate, and merchant_id and sku are equality conditions on its key columns. The index that enforces the rule can therefore serve the read, while another index would add storage and write work.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "retain_active_unique",
-          "text": "Keep the active-row unique key on (merchant_id, sku)."
+          "text": "Add no new index, as the literal active = true lets the planner use the existing unique one"
         },
         {
           "optionId": "duplicate_active",
-          "text": "Add another non-unique (merchant_id, sku) WHERE active = true index."
+          "text": "Create a full (merchant_id, sku) index, since bound parameters rule out using a partial one"
         },
         {
           "optionId": "all_price_unique",
-          "text": "Replace the partial key with UNIQUE (merchant_id, sku) across all price versions."
+          "text": "Add a partial (merchant_id, sku, active) index, so that each filtered column is a key"
         },
         {
           "optionId": "boolean_unique",
-          "text": "Replace it with UNIQUE (merchant_id, sku, active) over all rows."
+          "text": "Build no index and cache active prices in checkout, as a constraint's index just checks writes"
         },
         {
           "optionId": "global_active_sku",
-          "text": "Use UNIQUE (sku) WHERE active = true as the active-price lookup key."
+          "text": "Put a partial (sku, merchant_id) index on active rows, so the more selective column leads"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1011,7 +1011,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Merchant-prices data is stored in one authoritative database. A checkout service must read the active price for one merchant and SKU. The query is: `SELECT amount, version FROM prices WHERE merchant_id = ? AND sku = ? AND active = true`. Only one price per merchant and SKU may be active, which the schema enforces with a partial unique index. The query is in a frequent checkout path and its latency is within target. Price version checks prevent checkout from accepting an older update. Price changes are infrequent, but activating a new version changes membership in the active-row unique index. Multiple inactive historical versions per merchant/SKU are required, and SKU identifiers can repeat across merchants. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "A PostgreSQL table, prices, keeps every price version; older versions stay as inactive rows. One active price per merchant and SKU must always hold, and this was created to enforce that rule:\n\nCREATE UNIQUE INDEX prices_one_active ON prices (merchant_id, sku) WHERE active = true;\n\nCheckout runs this query very often:\n\nSELECT amount, version FROM prices WHERE merchant_id = ? AND sku = ? AND active = true;\n\nNo index was created specifically for this read. Price activations are infrequent.\n\nWhich access-path decision best fits the read, accounting for storage and write-maintenance cost?",
     "questionId": "besd-n03-b04-i031",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",

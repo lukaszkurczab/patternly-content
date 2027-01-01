@@ -7,8 +7,8 @@
     "difficulty": "foundational",
     "feedback": {
       "type": "choice_single",
-      "reason": "Admission decides who can consume finite capacity. Urgent commands need capacity that ordinary traffic cannot take, and a device can choose when to retry only if a refusal is explicit.",
-      "details": "Check per-device budget and command priority before admission. Keep the queue bounded, reserve capacity for urgent commands, and return a visible defer/reject outcome when capacity is unavailable. Use stable command identity at the device/effect owner so retries do not repeat actuation. Do not return success for an unpersisted command.",
+      "reason": "A safety command must pass two limits, the device's quota and the queue space. Giving it its own share of both, and serving it first, keeps ordinary traffic from blocking or delaying it, while refusals can be reported in the reply sent on arrival.",
+      "details": "Priority in serving order differs from priority in admission: a safety command needs allowance and queue room that ordinary traffic cannot use up, and it must also be served ahead of other devices' ordinary work. The safety share is still bounded, so a command that does not fit gets an immediate retry-later reply, and accepted commands are not removed to make room. errorCorrection: This protects safety commands from ordinary traffic, but does not promise capacity for an unlimited burst of safety commands.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -18,17 +18,17 @@
         {
           "kind": "wrong_option",
           "targetId": "quota_after_enqueue",
-          "text": "Late quota checks do not protect the bounded queue from overload."
+          "text": "The safety slot wins only inside its own device's queue, so a safety command waits for that device's turn while other devices' ordinary commands run."
         },
         {
           "kind": "wrong_option",
           "targetId": "quota_is_dedup",
-          "text": "A device that used its quota on ordinary traffic then has its urgent safety command rejected, despite that command's priority."
+          "text": "The quota check comes first, so a device that spent its quota on ordinary commands has its next safety command refused despite free room in the reserved queue."
         },
         {
           "kind": "wrong_option",
           "targetId": "silent_drop",
-          "text": "A success response acknowledges a command that may still be lost or refused when the queue is full, so the device never retries."
+          "text": "The evicted command's device was already told on arrival that it need not retry, so that accepted command is silently lost."
         }
       ]
     },
@@ -38,7 +38,7 @@
       "options": [
         {
           "optionId": "iot_scoped_priority_admission",
-          "text": "Apply per-device bounded admission with reserved safety-command capacity and explicit defer/reject results."
+          "text": "Use per-device bounded admission, with a separate safety quota and reserved queue room that is served first."
         },
         {
           "optionId": "global_rate_only",
@@ -46,21 +46,21 @@
         },
         {
           "optionId": "quota_after_enqueue",
-          "text": "Enqueue each command first, then check whether the device has exceeded its quota."
+          "text": "Give each device a bounded queue with a safety slot that is served first, and drain the device queues in turn."
         },
         {
           "optionId": "quota_is_dedup",
-          "text": "Count safety commands within each device's quota, and reject the excess with a retry time."
+          "text": "Check each command against its device's quota, then send safety ones to a reserved queue that is served first."
         },
         {
           "optionId": "silent_drop",
-          "text": "Return success to each device at once, and run the commands later from a bounded in-memory queue."
+          "text": "Cap ordinary commands per device, and when the shared queue is full, let an urgent safety command evict one."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B08",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A device control API receives bursts from many devices. Each device has a quota and urgent safety commands take priority; capacity is finite and the device must know whether to retry later. What admission contract should be enforced?",
+    "prompt": "Device bursts can fill a control API. Each device has a quota, and urgent safety commands take priority over all ordinary ones. Ordinary traffic from any device must never get one refused. Each reply, sent on arrival, says whether to retry. Which admission design fits?",
     "questionId": "besd-n02-b08-i017",
     "sourceRefs": [
       "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",
@@ -834,8 +834,8 @@
     "difficulty": "advanced_operations",
     "feedback": {
       "type": "choice_single",
-      "reason": "Quota admission should stop excess new work before a charge, while existing ambiguous intents retain their identity and reconciliation path.",
-      "details": "Check tenant budget before creating a new payment intent. When limited, return 429 with Retry-After or a deferred result. If a provider attempt is already in flight, keep the same intent and provider key, record unknown/pending, and reconcile before retrying. A throttle response must not invite the client to create a second charge.",
+      "reason": "The cap limits what is sent to the provider, so each call, including a retry, uses budget before it leaves, whatever its outcome. Reusing the intent's key keeps a throttled or retried payment from becoming a second charge.",
+      "details": "A per-tenant attempt cap is admission control: check and spend the budget before a provider call, and when it is used up, send nothing and return 429 with Retry-After. Counting outcomes instead leaves unanswered and rejected calls outside the limit. A throttle, timeout or 503 must not create a new payment identity: keep the same intent and provider key, record an unclear result as pending, and reconcile it before starting anything new. Boundary: the quota controls how much is sent, while the stable key and reconciliation protect against a double charge.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -845,17 +845,17 @@
         {
           "kind": "wrong_option",
           "targetId": "quota_after_provider",
-          "text": "Calls that time out are then never counted, so a tenant can send far more attempts per minute than the cap allows."
+          "text": "Timed-out, 429 and 503 calls would never be counted, so a struggling provider lets a tenant send far more attempts than the cap allows."
         },
         {
           "kind": "wrong_option",
           "targetId": "global_payments_limit",
-          "text": "Elapsed time says nothing about what the provider did. The first attempt may have charged, and reopening the intent charges the customer again."
+          "text": "A timeout does not show what the provider did, so closing the intent as failed invites a new attempt for a charge that may have succeeded."
         },
         {
           "kind": "wrong_option",
           "targetId": "retry_429_immediately",
-          "text": "The backup provider knows nothing about the first provider’s record for that ID, so if the original attempt succeeded the customer pays twice."
+          "text": "The backup provider has no record of that intent ID at the first provider, and a 503 does not by itself prove that no charge happened."
         }
       ]
     },
@@ -865,7 +865,7 @@
       "options": [
         {
           "optionId": "payment_quota_stable_intent",
-          "text": "Enforce tenant attempt limits while reusing one stable intent across provider 429/503 responses."
+          "text": "Spend tenant attempt limits on each send, retries too; over the cap, reply 429 with Retry-After and reuse the intent's key."
         },
         {
           "optionId": "new_intent_on_429",
@@ -873,21 +873,21 @@
         },
         {
           "optionId": "quota_after_provider",
-          "text": "Charge the tenant cap when the provider confirms an outcome, and keep one intent across retries."
+          "text": "Debit tenant attempt limits on each success or decline; over the cap, reply 429 with Retry-After and reuse the intent's key."
         },
         {
           "optionId": "global_payments_limit",
-          "text": "Keep one intent per order, but mark it failed and chargeable again once a timeout outlasts Retry-After."
+          "text": "Check tenant attempt limits before each send; over the cap, reply 429 with Retry-After, and close timed-out intents as failed."
         },
         {
           "optionId": "retry_429_immediately",
-          "text": "Honor the tenant cap, and on a timeout or 503 resend the same intent ID to a backup payment provider."
+          "text": "Apply the tenant cap to each send; over it, reply 429 with Retry-After; after a 503, resend that intent ID to a backup provider."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B08",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A tenant’s payment attempts are capped per minute. Provider responses may time out or return 429/503, and the customer must not be charged twice. What quota response and retry rule should the API use?",
+    "prompt": "Each tenant may send a limited number of payment attempts per minute. Calls to the payment provider can time out or return 429 or 503, and a customer must not be charged twice. What quota response and retry rule should the API use?",
     "questionId": "besd-n02-b08-i029",
     "sourceRefs": [
       "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",

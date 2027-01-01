@@ -283,8 +283,8 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "The device can be unavailable for hours, so caller wait and physical completion are separate. Durable async acceptance survives the offline period; deduplication belongs at the actuation effect owner.",
-      "details": "Persist the command and stable identity before acknowledging acceptance. Deliver it when the device reconnects, and have the device/effect owner record processed command IDs so duplicate delivery does not repeat the unsafe action. Expose accepted, delivered, executed, and uncertain states distinctly. A transport acknowledgment proves only a message-handling step, not the physical outcome.",
+      "reason": "The action can never start unless a durable record of its ID already exists, and a saved ID is never rerun. A failure before the save leaves the action unstarted; a failure after it may lose the action or its result, but cannot cause a second run.",
+      "details": "Tested fact: when a physical action must not repeat and the device can fail at any moment, the command ID has to be durably recorded before the actuator moves, not after.\nTrade-off: a command interrupted between saving the ID and recording the result is not rerun, even though the action may never have happened. The caller sees it as unknown.\nFailure window: recording after acting, whether in flash or at the service, leaves a gap in which the action has happened but nothing shows it, so redelivery can repeat it.\nProtocol boundary: MQTT QoS 2 covers the message exchange between sender and receiver. It does not make a physical action and its record atomic.\nerrorCorrection: This design prevents a rerun of a saved command, but it does not guarantee that each accepted command is physically performed.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -294,17 +294,17 @@
         {
           "kind": "wrong_option",
           "targetId": "iot_stream_ack",
-          "text": "The device is offline and even delivery would not prove physical execution."
+          "text": "Power can fail after the action but before the flash write, so the redelivered command finds no saved ID and acts a second time."
         },
         {
           "kind": "wrong_option",
           "targetId": "iot_new_id_replay",
-          "text": "Fresh identities make repeated delivery look like new physical commands and bypass replay protection."
+          "text": "The QoS 2 exchange governs message handling between MQTT peers and is not atomic with the physical action, so a power cut can bring the command back after the device has acted."
         },
         {
           "kind": "wrong_option",
           "targetId": "iot_queue_completed",
-          "text": "Receipt shows that the message arrived. The device can still fail before acting, while the caller is told the action happened."
+          "text": "The completion report can be lost if power or the connection fails after the action, so the service still shows the ID as not done and the device acts again."
         }
       ]
     },
@@ -314,7 +314,7 @@
       "options": [
         {
           "optionId": "iot_async_command",
-          "text": "Durably accept the command, have the device persist performed command IDs, and expose status by ID."
+          "text": "Durably accept it; the device saves the ID to flash, then acts, never reruns a saved ID, and calls a lost result unknown."
         },
         {
           "optionId": "iot_sync_wait",
@@ -322,21 +322,21 @@
         },
         {
           "optionId": "iot_stream_ack",
-          "text": "Send the command over a stream and treat a transport write as proof the device acted."
+          "text": "Accept it durably; the device acts, then saves the ID to flash, skips saved IDs and reports each result by command ID."
         },
         {
           "optionId": "iot_new_id_replay",
-          "text": "Issue a fresh command ID on each reconnection attempt so the device can retry the action independently."
+          "text": "Durably queue it and send it over MQTT QoS 2 for exactly-once delivery; the device publishes the result by command ID."
         },
         {
           "optionId": "iot_queue_completed",
-          "text": "Store the command durably and report it executed when the device confirms that it received it."
+          "text": "Durably store it; before acting, the device asks the service if that ID was reported done, and reports completion afterwards."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B04",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A command is accepted while an IoT device is offline and may not reconnect for six hours. The caller needs durable acceptance now and later execution status; replay must not repeat an unsafe physical action. Which boundary fits?",
+    "prompt": "A command is accepted while an IoT device is offline and may not reconnect for six hours. The caller needs its status later. Delivery can repeat, the device can fail at any step, and the action must never happen twice. Which design fits?",
     "questionId": "besd-n02-b04-i022",
     "sourceRefs": [
       "https://grpc.io/docs/guides/cancellation/",
@@ -423,8 +423,8 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "The update is bounded and the caller needs an immediate conflict result. A synchronous conditional write makes revision checking atomic with mutation; queuing, locking or numbering the writes cannot replace the precondition.",
-      "details": "The document owner compares expectedRevision with the stored value in the same transaction that writes the content and increments the revision. One update commits; a later write still carrying 12 receives conflict and can reload or merge. An earlier read leaves a race window, and asynchronous work only changes when the conflict becomes visible.",
+      "reason": "The conditional update makes the check of the editor's base revision part of the write itself. The first commit moves the row to 13, so the stale write matches no row and the caller gets a conflict within the request.",
+      "details": "The document store writes the content and sets revision 13 in one conditional update that requires the stored revision to be 12; if the writes overlap, the second updater waits and then re-checks the condition against the new row. A separate read under Read Committed leaves a race, a lock detects writers that overlap in time, and a fresh counter value ignores which revision the editor started from. After a conflict, the editor can reload the document and merge or retry.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -434,17 +434,17 @@
         {
           "kind": "wrong_option",
           "targetId": "document_pre_read",
-          "text": "The other editor can commit between this comparison and the new transaction, so a stale edit that passed the check still overwrites revision 13."
+          "text": "Both transactions can read 12 because a plain read takes no row lock, and the second update then overwrites revision 13 without returning a conflict."
         },
         {
           "kind": "wrong_option",
           "targetId": "document_last_write",
-          "text": "A row lock orders the two transactions but compares no revision, so the second edit is applied over revision 13 instead of receiving a conflict."
+          "text": "NOWAIT reports a conflict while another transaction holds the row, but a stale edit arriving after that commit gets the lock and is saved over revision 13."
         },
         {
           "kind": "wrong_option",
           "targetId": "document_stream_order",
-          "text": "An atomic counter numbers the writes but does not test which revision each editor started from, so the stale edit is stored as revision 14."
+          "text": "The counter hands the two writes different numbers, so the unique key accepts both and the stale edit is stored as revision 14."
         }
       ]
     },
@@ -454,7 +454,7 @@
       "options": [
         {
           "optionId": "document_sync_compare_swap",
-          "text": "Use compare-and-swap on expected revision so only one concurrent edit commits."
+          "text": "Save with a compare-and-swap that updates the row if its revision is still 12, and return conflict when no row changes."
         },
         {
           "optionId": "document_async_queue",
@@ -462,15 +462,15 @@
         },
         {
           "optionId": "document_pre_read",
-          "text": "Load the stored revision in the request handler, compare it with 12, then save in a new transaction."
+          "text": "In one Read Committed transaction, read the revision, return conflict unless it is 12, then update the row by its document ID."
         },
         {
           "optionId": "document_last_write",
-          "text": "Lock the document row in each write transaction so the two edits are applied one after the other."
+          "text": "Lock the row with FOR UPDATE NOWAIT, save the edit while holding the lock, and return conflict if the row is already locked."
         },
         {
           "optionId": "document_stream_order",
-          "text": "Assign each incoming write the next revision number from an atomic counter and store both edits."
+          "text": "Take the new revision from an atomic counter, insert it under a unique (document, revision) key, and return conflict if rejected."
         }
       ]
     },

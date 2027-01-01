@@ -216,8 +216,8 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "The index has independent scaling and rebuild needs, while its accepted lag means it is a derived projection. Separate it from source ownership and make replay/freshness observable.",
-      "details": "The source writer commits authoritative changes and places durable change data in a replayable stream/log. The index service can scale independently, rebuild from that history, and expose applied watermark/lag up to the 15-second target. A projection boundary is appropriate because the source remains authoritative.",
+      "reason": "A separate projection lets indexing CPU and storage scale apart from source writes. Capturing commits into a retained log avoids a second application write and keeps changes available for rebuilding the index after they have been consumed.",
+      "details": "The source database stays authoritative, while the search service owns a derived index that may trail it by up to 15 seconds. Change capture feeds the log from what was actually committed, so the application does not have to publish each change itself. For a full rebuild, the log must keep at least each record's latest change, including deletes long enough to be applied, or be paired with a snapshot; expiring records by age alone is not enough. Boundary: a retained log does not by itself keep lag under 15 seconds, so the indexer's lag still needs monitoring and enough capacity.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -227,17 +227,17 @@
         {
           "kind": "wrong_option",
           "targetId": "split_no_replay",
-          "text": "A failure between the commit and the index call loses that change silently, and there is no ordered history to replay when the index is rebuilt."
+          "text": "The commit and the log append are separate writes, so a failure between them leaves a change out of the log, and replaying the log cannot recover it."
         },
         {
           "kind": "wrong_option",
           "targetId": "lag_means_deleted",
-          "text": "Index upkeep still runs on the primary with each write, and each replica carries the whole database, so indexing does not scale apart from source writes."
+          "text": "Index upkeep stays on the primary's write path and each replica stores the whole database, so indexing CPU and storage do not scale apart from source writes."
         },
         {
           "kind": "wrong_option",
           "targetId": "share_capacity",
-          "text": "Acknowledged messages are gone, so a new or corrupted index has no past changes to replay."
+          "text": "Drained outbox rows and acknowledged queue messages are discarded, so a new or corrupted index has no past changes to replay."
         }
       ]
     },
@@ -247,7 +247,7 @@
       "options": [
         {
           "optionId": "search_projection_service",
-          "text": "Run indexing as a separate projection that reads a retained change log, with its own budgets and visible lag."
+          "text": "Run search as a separate projection, fed by a retained log captured from database commits."
         },
         {
           "optionId": "index_becomes_source",
@@ -255,15 +255,15 @@
         },
         {
           "optionId": "split_no_replay",
-          "text": "Run a separate index service that the source writer calls directly right after each database commit."
+          "text": "Make search its own projection, fed by a retained log the writer appends to after each commit."
         },
         {
           "optionId": "lag_means_deleted",
-          "text": "Build the search index inside the source database, and serve analysts from read replicas."
+          "text": "Keep the search index in the source database, and add read replicas as search load grows."
         },
         {
           "optionId": "share_capacity",
-          "text": "Feed a separate index service from a work queue that removes each change once it is acknowledged."
+          "text": "Build a standalone search indexer, fed by a durable work queue that drains a transactional outbox."
         }
       ]
     },
@@ -1048,8 +1048,8 @@
     "difficulty": "advanced_transfer",
     "feedback": {
       "type": "choice_single",
-      "reason": "Search load can be isolated, but tenant access must remain enforced by an authoritative owner and projection lag must be visible.",
-      "details": "Derive tenant scope from authenticated identity and apply it server-side before/within the search query. The index is a derived projection with replay and an applied watermark; expose staleness within the 10-second contract. For sensitive case access, revalidate current ownership at the source boundary when needed. A lagging index alone cannot authorize data.",
+      "reason": "The lost case must be gone by the very next search, so nothing held on the search side can grant access. The index proposes candidates, and the tenant-aware source owner, which holds current case and agent rights, decides before content is returned.",
+      "details": "The index is a derived projection that can be scaled and can lag on its own, because appearing in it does not authorize a case. Tenant scope should come from the authenticated identity and be applied server-side to the search query. The price is a batched access check on each search, and pages may need topping up when hits are filtered out. Access data that is copied, pushed or indexed can be behind the source, on the agent side or the case side. This conclusion depends on the requirement that a removal counts from the next search; if a bounded delay were acceptable, filtering on the search side could be a reasonable choice.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -1059,17 +1059,17 @@
         {
           "kind": "wrong_option",
           "targetId": "projection_authoritative_acl",
-          "text": "Titles and snippets are case content, so an agent without access has already read them before the check runs."
+          "text": "Ten seconds is just the usual lag, so when indexing stalls, an older removal is missing from both the index and that window."
         },
         {
           "kind": "wrong_option",
           "targetId": "split_no_watermark",
-          "text": "Tenant separation stops cross-tenant hits but says nothing about which of that tenant’s cases this agent may see."
+          "text": "The removal commits at the source before search applies the event, so the agent's next search can run first and return the lost case."
         },
         {
           "kind": "wrong_option",
           "targetId": "shared_query_source",
-          "text": "Access depends on which agent is asking. Filtering by the indexer's account decides what enters the index, not what each agent may see."
+          "text": "The list of teams is fresh, but which team holds each case comes from the lagging index, so a case just moved away can still match."
         }
       ]
     },
@@ -1079,7 +1079,7 @@
       "options": [
         {
           "optionId": "support_search_scoped_projection",
-          "text": "Keep case authorization at the tenant-aware source owner; scale search as a scoped projection."
+          "text": "Draw candidate cases from the search index, and let the tenant-aware source owner decide which of them this agent gets."
         },
         {
           "optionId": "index_bypasses_auth",
@@ -1087,21 +1087,21 @@
         },
         {
           "optionId": "projection_authoritative_acl",
-          "text": "Serve titles and snippets from the scoped index, and check case access when an agent opens a result."
+          "text": "Filter hits by their indexed access lists, then drop cases the source owner says this agent lost in the past 10 seconds."
         },
         {
           "optionId": "split_no_watermark",
-          "text": "Give each tenant its own search index and let membership in that tenant authorize the returned cases."
+          "text": "Have the source owner push each removal as a priority event to a deny list that the search service applies at query time."
         },
         {
           "optionId": "shared_query_source",
-          "text": "Apply the access rules while indexing, leaving out cases that the indexer's service account may not read."
+          "text": "For each search, ask the source owner which teams' cases this agent may read, and limit the index query to those teams."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B09",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Support search is tenant-scoped. An agent's access to a case can be revoked at any time, and the search index lags by 10 seconds. How should service boundaries protect privacy and freshness?",
+    "prompt": "Support search is tenant-scoped, and its index usually trails the case source owner by 10 seconds. Cases get reassigned and agents lose rights. After an agent loses a case, their next search must leave it out. Which design fits?",
     "questionId": "besd-n02-b09-i034",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/model/microservice-boundaries"
@@ -1116,8 +1116,8 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "type": "choice_single",
-      "reason": "The source owns metadata truth; projections may scale independently only if callers can see freshness and distinguish absence from failure.",
-      "details": "Persist asset metadata at one source authority. Cache/search services can serve bounded-stale reads and report as-of age. Return not-found only when source absence is known; report stale/not-yet-indexed or unavailable separately. Rebuildable projections must not claim source ownership or turn temporary lag into deletion.",
+      "reason": "A hit in the projection can be served with its age while staying off the source, but a miss does not prove absence. Checking misses with the source owner leaves \"missing\" to the component that knows, and the lookup reports unavailable if that owner cannot answer.",
+      "details": "The source owner keeps all writes, and the projection takes the read traffic for records it holds, labelled with their age. A miss goes to the source owner: a confirmed absence is returned as missing, while a failed check is returned as unavailable. The trade-off is that misses still load the source, so heavy traffic for unknown asset IDs needs its own protection.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -1127,17 +1127,17 @@
         {
           "kind": "wrong_option",
           "targetId": "stale_as_missing",
-          "text": "The two writes can fail independently, so the projection can silently diverge while callers treat it as current."
+          "text": "The two writes are not atomic, so the source commit can succeed while the projection update fails, making an existing asset look missing."
         },
         {
           "kind": "wrong_option",
           "targetId": "split_no_result_contract",
-          "text": "The first answer may come from the lagging side, and a common shape hides whether it means stale, missing or failed."
+          "text": "A replica may not yet have received a committed write, so an asset that exists at the source can be reported as missing."
         },
         {
           "kind": "wrong_option",
           "targetId": "copy_all_to_one",
-          "text": "A change event that has not arrived makes an existing asset look missing, because the search service cannot know what it has not received."
+          "text": "Consumer lag can read zero while a committed change is still waiting to be published, so an existing asset may be reported missing."
         }
       ]
     },
@@ -1147,7 +1147,7 @@
       "options": [
         {
           "optionId": "media_metadata_owner_projection",
-          "text": "Keep metadata writes with the source owner and serve scalable reads from a projection with explicit freshness."
+          "text": "Keep writes with the source owner, serve hits from a projection with their age, and check misses with that owner."
         },
         {
           "optionId": "cache_owns_metadata",
@@ -1155,21 +1155,21 @@
         },
         {
           "optionId": "stale_as_missing",
-          "text": "Dual-write each change to the source and the projection, and treat the projection as current for reads."
+          "text": "Have the source owner update its store and the projection before confirming a write, and treat a projection miss as missing."
         },
         {
           "optionId": "split_no_result_contract",
-          "text": "Put a gateway over source and projection that returns whichever answers first in one common response shape."
+          "text": "Serve lookups from asynchronous read replicas of the source owner, show their lag as age, and report a replica miss as missing."
         },
         {
           "optionId": "copy_all_to_one",
-          "text": "Give the search service ownership of metadata lookups, including existence, fed by source change events."
+          "text": "Let a search service fed by source owner events answer lookups, and report missing when its consumer lag reads zero."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B09",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Media metadata source writes are authoritative. A cache/search projection can scale separately but may be stale or unavailable; callers must distinguish confirmed missing, stale, and service failure. Where should the metadata boundary sit?",
+    "prompt": "Media metadata reads far outgrow writes and must scale separately. A lookup by asset ID must let callers tell a truly missing asset from stale or unavailable data. Where should the metadata boundary sit?",
     "questionId": "besd-n02-b09-i035",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/model/microservice-boundaries"

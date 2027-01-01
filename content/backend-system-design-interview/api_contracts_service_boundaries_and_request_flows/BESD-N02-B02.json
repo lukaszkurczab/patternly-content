@@ -421,8 +421,8 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "A timeout leaves the provider outcome uncertain, not failed. Stable identity and parameter binding make retries refer to the same intended charge; reconciliation must resolve that intent before a new one is created.",
-      "details": "Persist the payment intent before calling the provider and bind the key to immutable request parameters such as amount and currency. Reuse the same provider idempotency key when retrying or querying the result. If the response is lost, expose pending/unknown and reconcile against the provider before changing the state to succeeded or failed. Reject a retry that reuses the identity with different parameters. A new key after timeout is a new financial side effect, and a later refund is weaker than preventing the duplicate in the first place.",
+      "reason": "Resending under the original provider key is safe in both cases: if the first call ran, the provider treats this as a retry of it; if the call never arrived, this attempt completes the order.",
+      "details": "An empty status lookup after a timeout does not prove failure, because the request may still be executing or may never have reached the provider. Store the payment intent and its provider key before the first call, and resend with the same parameters such as amount and currency. This works while the provider still keeps the key; Stripe API v1, for example, may remove keys once they are at least 24 hours old. Webhooks and lookups help reconcile the result, but waiting on them does not deliver a request that was lost. Boundary: after the key retention window, reconcile the original outcome before sending anything again.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -432,17 +432,17 @@
         {
           "kind": "wrong_option",
           "targetId": "client_only_idempotency",
-          "text": "Gateway deduplication cannot prevent a duplicate side effect if each provider request has a new identity."
+          "text": "Gateway deduplication does not link provider calls that carry different keys, so a later attempt can charge the customer again."
         },
         {
           "kind": "wrong_option",
           "targetId": "timeout_final_failure",
-          "text": "A response timeout proves only that the result is unknown; reporting final failure invites a second payment while the first may have succeeded."
+          "text": "The first request may still execute after an empty lookup, so a resend under a new key can produce a second charge."
         },
         {
           "kind": "wrong_option",
           "targetId": "ledger_after_new_charge",
-          "text": "A late or lost webhook does not show that the first charge failed, so the customer can still be charged twice."
+          "text": "If the request never reached the provider, no webhook will arrive for it and the order can stay unfinished indefinitely."
         }
       ]
     },
@@ -452,7 +452,7 @@
       "options": [
         {
           "optionId": "stable_payment_intent_reconcile",
-          "text": "Keep one durable payment intent and reconcile its provider outcome before issuing another charge."
+          "text": "Keep one durable payment intent and resend the request under its original provider idempotency key."
         },
         {
           "optionId": "fresh_provider_key",
@@ -460,21 +460,21 @@
         },
         {
           "optionId": "client_only_idempotency",
-          "text": "Reuse a client request key at the gateway but send a new provider idempotency key on every provider retry."
+          "text": "Reuse the client's request key at the merchant gateway and give each provider attempt its own idempotency key."
         },
         {
           "optionId": "timeout_final_failure",
-          "text": "Mark the payment failed as soon as the response deadline expires and tell the customer to try again with a new intent."
+          "text": "Look up the charge again after a delay and, if it is still missing, resend the request under a new provider key."
         },
         {
           "optionId": "ledger_after_new_charge",
-          "text": "Wait a few minutes for a settlement webhook, and submit a second charge if none has arrived."
+          "text": "Hold the order open, send nothing more, and let the provider's webhook settle the payment."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B02",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A payment provider times out after receiving an authorization request, so the merchant cannot tell whether it charged the customer. What retry contract avoids a second charge while the first outcome is unknown?",
+    "prompt": "An authorization call sent with an idempotency key times out, so the merchant cannot tell whether it charged the customer. A status lookup shows no charge yet. How can the order still complete without a second charge?",
     "questionId": "besd-n02-b02-i023",
     "sourceRefs": [
       "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",
@@ -490,8 +490,8 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "The service has two explicit overload classes: accepted high-risk cases must persist, while low-value work may receive a visible defer/reject result. Durable admission before acknowledgment and bounded priority/fairness rules implement that contract.",
-      "details": "Persist the high-risk case and its stable identity before returning accepted. Queue priority and reserved capacity keep low-value volume from consuming all admission slots, while fair scheduling prevents starvation among accepted cases. When the durable queue is full, return an explicit overload/defer response for low-value submissions and do not claim high-risk acceptance unless its record is durable. A priority bit alone is insufficient because it does not create storage or capacity. Track accepted-but-unprocessed age and rejected/deferred counts as overload signals.",
+      "reason": "It covers the whole promise: a high-risk case is stored durably before acceptance is reported and stays until reviewed, while reserved queue space keeps low-value surges from blocking high-risk intake.",
+      "details": "{\"whyCorrect\":\"Acceptance is reported only after the high-risk case is durably stored, and the case is removed only after review. Queue space that low-value work cannot use keeps intake open during a surge, and reserved reviewers protect its share of limited capacity.\",\"keyDistinction\":\"Priority orders work that is already in the queue, whereas reservation decides whether high-risk work can get in. Durability must also hold across the whole chain, from confirmed storage to the acknowledgment after review.\",\"errorCorrection\":\"Reserved space is still finite, so when it is full the service must not report a new high-risk case as accepted.\"}",
       "messages": [
         {
           "kind": "wrong_option",
@@ -501,17 +501,17 @@
         {
           "kind": "wrong_option",
           "targetId": "single_fifo_queue",
-          "text": "Expiring queued entries removes cases that already received an acceptance response, including high-risk ones; overload must be handled at admission."
+          "text": "Priority changes delivery order but reserves no room, so low-value cases can fill the bounded queue and cause high-risk cases to be refused or evicted."
         },
         {
           "kind": "wrong_option",
           "targetId": "ack_then_drop",
-          "text": "With automatic acknowledgment the broker removes the message on delivery, so a consumer crash before review finishes loses the accepted case."
+          "text": "With automatic acknowledgment the broker discards the case on delivery, so a reviewer crash before finishing loses an accepted case."
         },
         {
           "kind": "wrong_option",
           "targetId": "priority_without_durable_accept",
-          "text": "Scheduling priority affects work already admitted; it cannot recover a high-risk case that was never durably recorded."
+          "text": "Acknowledging right after an asynchronous publish does not wait for the broker to confirm storage, so a case reported as accepted can be lost."
         }
       ]
     },
@@ -521,7 +521,7 @@
       "options": [
         {
           "optionId": "durable_risk_priority_admission",
-          "text": "Durably admit high-risk cases before acknowledgment and reserve review capacity for them."
+          "text": "Durably admit high-risk cases before acknowledgment, reserve space and reviewers for them, and remove each after review."
         },
         {
           "optionId": "best_effort_broker_ack",
@@ -529,21 +529,21 @@
         },
         {
           "optionId": "single_fifo_queue",
-          "text": "Durably admit cases of both classes before acknowledgment, then expire entries that exceed a maximum age."
+          "text": "Durably admit cases into a bounded priority queue that ranks high-risk first, and acknowledge each one once it is stored."
         },
         {
           "optionId": "ack_then_drop",
-          "text": "Durably admit high-risk cases before acknowledgment and have review consumers auto-ack them on delivery."
+          "text": "Durably admit high-risk cases into a reserved queue before acknowledgment, and have its reviewers auto-ack them on delivery."
         },
         {
           "optionId": "priority_without_durable_accept",
-          "text": "Give high-risk work the highest scheduling priority and acknowledge it once the scheduler has it in memory."
+          "text": "Publish high-risk cases asynchronously as persistent messages to a reserved durable queue, then acknowledge them right away."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B02",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A fraud service has limited review capacity. High-risk cases must never disappear after an acceptance response, while low-value cases may be deferred or rejected during overload. What queue admission policy meets both requirements?",
+    "prompt": "A fraud service has limited review capacity. High-risk cases must never disappear after an acceptance response. Low-value cases may be deferred or rejected in overload, but a flood of them must not block high-risk intake. What queue admission policy meets these requirements?",
     "questionId": "besd-n02-b02-i024",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/model/microservice-boundaries",

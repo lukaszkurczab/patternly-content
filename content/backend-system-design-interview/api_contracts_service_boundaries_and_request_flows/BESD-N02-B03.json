@@ -213,8 +213,8 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "The steady stream and burst rate require explicit backpressure at the ingestion boundary. Bounded acknowledgments/windows map producer rate to the finite two-second buffer while protecting the query path.",
-      "details": "The producer needs to know which measurements are durably accepted and how much more capacity the consumer can take. A bidirectional stream can carry batches continuously, but it must include bounded credits or acknowledgments and a resume position; stop granting credit when the buffer reaches its limit. Preserve a separate query-serving budget. A stream without flow control is only a faster way to overload the same system, and an acknowledgment before persistence loses its meaning.",
+      "reason": "Producers may send only as much as the receiver has granted, and grants follow free buffer space. A full buffer therefore stops new credits and makes producers wait until it drains.",
+      "details": "{\"decisive\":\"Producers must slow down when a buffer of at most two seconds fills, so their permission to send has to be replenished by room in that buffer.\",\"mechanism\":\"A long-lived bidirectional stream carries measurements one way and credits the other. The receiver grants credits for free buffer space, withholds them when it is full, and resumes as it drains.\",\"tradeoff\":\"The application has to track credits and choose a window size, and producers need a plan for the measurements they produce while waiting.\",\"errorCorrection\":\"Transport flow control or slower consumption slows producers for a full buffer only if it is tied to that buffer's free space.\"}",
       "messages": [
         {
           "kind": "wrong_option",
@@ -224,17 +224,17 @@
         {
           "kind": "wrong_option",
           "targetId": "telemetry_stream_no_window",
-          "text": "TCP slows a sender when the receiver stops reading. A handler that keeps draining the socket into memory lets producers continue at burst rate while the queue grows."
+          "text": "gRPC flow control frees send capacity as the handler reads, so producers keep their burst rate while the memory queue grows past the two-second limit."
         },
         {
           "kind": "wrong_option",
           "targetId": "telemetry_ack_before_buffer",
-          "text": "The acknowledgment would claim acceptance before the event is protected by the buffer, so a process failure could lose accepted measurements."
+          "text": "Credits come back when events reach the handler, even while the buffer is full, so the window limits events in transit without following buffer space."
         },
         {
           "kind": "wrong_option",
           "targetId": "telemetry_shared_query_pool",
-          "text": "The stream can still exhaust the query-serving pool; flow control and separate admission capacity are required."
+          "text": "Polling by free space protects ingestion, but producers keep publishing while the consumer lags, so the backlog grows in the topic instead of slowing them."
         }
       ]
     },
@@ -244,7 +244,7 @@
       "options": [
         {
           "optionId": "telemetry_stream_flow_control",
-          "text": "Use a bidirectional stream with explicit flow control for the continuous telemetry feed."
+          "text": "Use a bidirectional stream where the receiver grants send credits as space frees up in its buffer."
         },
         {
           "optionId": "telemetry_unary_per_event",
@@ -252,15 +252,15 @@
         },
         {
           "optionId": "telemetry_stream_no_window",
-          "text": "Open a stream, rely on TCP to slow producers, and have the handler read events into a memory queue."
+          "text": "Use a client stream with gRPC flow control, and have the handler read events on arrival into a memory queue."
         },
         {
           "optionId": "telemetry_ack_before_buffer",
-          "text": "Acknowledge each event when it reaches the stream handler, before it is put in the durable buffer."
+          "text": "Use a bidirectional stream where the receiver returns a send credit as each event reaches its handler."
         },
         {
           "optionId": "telemetry_shared_query_pool",
-          "text": "Send telemetry over a stream into the same unreserved workers and connections that serve analyst queries."
+          "text": "Publish events to a Kafka topic, and have ingestion poll batches as space frees up in its buffer."
         }
       ]
     },
@@ -282,8 +282,8 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "The caller’s 150 ms budget is shorter than the provider delay, while delivery is allowed later. Durable async handoff meets the response budget; bounded workers preserve the provider concurrency limit.",
-      "details": "Persist an operation record before returning accepted. The worker pool owns delivery, uses a maximum of 20 in-flight provider calls, and records pending/succeeded/failed state for later query. An in-process queue does not survive a restart, a background task per request does not limit concurrency, and a short client timeout does not tell you whether the provider acted. Keep one bounded retry owner.",
+      "reason": "Delivery may happen later, so a durable handoff answers within 150 ms without losing accepted work. One shared set of 20 workers keeps calls in flight at 20 or fewer while the excess waits in the backlog.",
+      "details": "Persist the work before returning the delivery ID, and let one shared pool own delivery, with each worker waiting for its provider call to end before taking more. Keep the work redeliverable until it has been sent, and record pending, succeeded or failed state for later queries. A start rate, a per-consumer prefetch or an acknowledgement on receipt does not by itself give both the fleet-wide cap and durability. Redelivery can repeat a send, so a durable handoff does not by itself promise exactly-once delivery.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -293,17 +293,17 @@
         {
           "kind": "wrong_option",
           "targetId": "notification_unbounded_stream",
-          "text": "Storage keeps the work, but starting a task per request puts no ceiling on concurrency: 10 new requests per second with 3-second calls means about 30 in flight."
+          "text": "A limit of 20 requests per second caps the start rate rather than open calls, so with 3-second calls and a backlog about 60 can be in flight."
         },
         {
           "kind": "wrong_option",
           "targetId": "notification_ack_before_queue",
-          "text": "The queue lives in process memory, so a restart or crash loses notifications the caller was told were accepted."
+          "text": "With automatic acknowledgement the broker treats a message as delivered once sent, so a worker crashing before the provider call finishes can lose accepted work."
         },
         {
           "kind": "wrong_option",
           "targetId": "notification_retry_all_layers",
-          "text": "20 senders on each of five instances allow 100 provider calls in flight, five times the limit, even though the work is stored durably."
+          "text": "Prefetch applies to each consumer separately, so several competing consumers can each hold 20 unacknowledged sends and push calls in flight past 20."
         }
       ]
     },
@@ -321,15 +321,15 @@
         },
         {
           "optionId": "notification_unbounded_stream",
-          "text": "Durably store the notification, return its delivery ID, and start its provider call at once in an async task."
+          "text": "Durably store the notification, return its delivery ID, and let shared workers send at up to 20 RPS."
         },
         {
           "optionId": "notification_ack_before_queue",
-          "text": "Queue the notification inside the gateway process, return its delivery ID, and drain it with 20 worker tasks."
+          "text": "Durably queue the notification, return its delivery ID, and let 20 shared workers consume it with auto-ack."
         },
         {
           "optionId": "notification_retry_all_layers",
-          "text": "Durably queue the notification, return its ID, and run 20 sender tasks in each of five instances."
+          "text": "Put the notification on a durable queue, return its delivery ID, and let competing consumers use prefetch 20."
         }
       ]
     },
@@ -419,8 +419,8 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "The workload is separate webhook deliveries plus on-demand reads, not a continuous consumer feed. Revision comparison at the receiver’s state write is the ordering guarantee; stream choice cannot supply it.",
-      "details": "For each update, compare its source-defined revision with the shipment’s current revision in the same conditional write that changes status. Accept a greater revision, no-op a duplicate event, and reject or quarantine a lower revision. The dashboard reads the current projection when requested. Transport ordering, delivery timestamps and buffering windows do not replace that check: the authoritative writer must still enforce revision monotonicity.",
+      "reason": "The revision comparison and the state change happen in the same write, so overlapping or late deliveries cannot move a shipment backward, while any higher full snapshot is accepted even if it skips numbers.",
+      "details": "Mechanism: the write succeeds if the incoming revision is higher than the stored one; because each webhook carries the full shipment, skipping a lower or repeated revision loses no state, and a gap in numbering need not block a newer one. Fit: agents read the stored shipment when they open it, so the stated workload calls for no live subscription or stream. Trade-off: ordering is enforced at the state write, so each path that updates the shipment from carrier data has to apply the same condition. Error correction: if webhooks carried partial changes, revision gaps would need separate handling.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -430,17 +430,17 @@
         {
           "kind": "wrong_option",
           "targetId": "parcel_unary_last_write",
-          "text": "Deduplication stops repeats, but a delayed lower revision has its own unseen event ID and would still replace the newer state."
+          "text": "If revision 7 arrives before 6 while 5 is stored, this write refuses 7, so agents miss the newest state received."
         },
         {
           "kind": "wrong_option",
           "targetId": "parcel_dashboard_subscription",
-          "text": "The delivery timestamp describes the send attempt, not the shipment revision; a retried older update carries a later time and moves state backward."
+          "text": "Send time dates the delivery attempt rather than the shipment revision, so a retried older update can carry a later time and overwrite newer state."
         },
         {
           "kind": "wrong_option",
           "targetId": "parcel_reject_all_revisions",
-          "text": "An update delayed by more than the window lands in a later batch, and sorting that batch does not compare it with revisions already applied."
+          "text": "Handlers for revisions 6 and 7 can both read 5 and pass the check, and if 7 saves first, 6 then overwrites it."
         }
       ]
     },
@@ -450,7 +450,7 @@
       "options": [
         {
           "optionId": "parcel_unary_revision_guard",
-          "text": "Accept each shipment update over authenticated HTTP and enforce event identity and revision at the owner."
+          "text": "Take each over authenticated HTTP and save it with one write conditional on a higher revision number."
         },
         {
           "optionId": "parcel_stream_order_assumed",
@@ -458,21 +458,21 @@
         },
         {
           "optionId": "parcel_unary_last_write",
-          "text": "Deduplicate authenticated webhooks by event ID and apply each previously unseen event as it arrives."
+          "text": "Accept each over authenticated HTTP and save it with one write conditional on the next revision number."
         },
         {
           "optionId": "parcel_dashboard_subscription",
-          "text": "Overwrite shipment state when a webhook’s signed delivery timestamp is later than the stored one."
+          "text": "Receive each over authenticated HTTP and save it with one write conditional on a later send time."
         },
         {
           "optionId": "parcel_reject_all_revisions",
-          "text": "Buffer authenticated updates for 30 seconds, sort them by revision, and apply each batch in that order."
+          "text": "Handle each over authenticated HTTP: read the stored revision, then save the update if it is newer."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B03",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A carrier sends one shipment update at a time by webhook. The operations dashboard fetches the current shipment only when an agent opens it; there is no live subscription. Carrier revisions may arrive out of order, and older state must never replace newer state. What receiver interaction should the API use?",
+    "prompt": "A carrier webhooks each shipment change with the full shipment and its revision number. Agents view shipments on demand and need the newest state received. Several servers handle them, and revisions may arrive out of order. Older state must never replace newer. How should the receiver take updates?",
     "questionId": "besd-n02-b03-i024",
     "sourceRefs": [
       "https://www.rfc-editor.org/rfc/rfc9110.html",
@@ -1042,8 +1042,8 @@
     "difficulty": "advanced_transfer",
     "feedback": {
       "type": "choice_single",
-      "reason": "The operation is one small state-setting command with immediate visibility. Tying the completion to the learner and module makes retries idempotent, and the unary response confirms the new state directly.",
-      "details": "Represent completion as desired state, not an unguarded increment. Bind the submission identity to the learner and module, then atomically set completed state and record the identity so a repeated request returns the same result. GET remains read-only. Counting requests or rows, even with a short deduplication window, ties progress to deliveries rather than to the learner/module pair, and a lost response must not inflate progress.",
+      "reason": "The unique learner/module key decides, even for overlapping calls, which call created the completion, and only that call adds to the count in the same transaction. Late or concurrent resends therefore add nothing.",
+      "details": "Idempotently writing the completion row does not by itself make a separate stored counter idempotent; the increment must depend on whether this write actually created the row. The unique learner/module key arbitrates concurrent inserts, which a read-then-insert check at Read Committed does not do. Keeping the insert and the increment in one transaction means they commit or roll back together, and the reply can return the stored count. A short request-ID window ties safety to timing, and writing a client-computed total can overwrite newer progress. Boundary: this design counts each learner/module pair once, so deliberately repeating a module would need a different completion identity.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -1053,17 +1053,17 @@
         {
           "kind": "wrong_option",
           "targetId": "progress_increment_retry",
-          "text": "A lost response followed by retry applies the increment twice unless the command has a stable deduplication identity."
+          "text": "A resend inserts no row but raises no error when the conflict is ignored, so the transaction continues and the unconditional step adds one again."
         },
         {
           "kind": "wrong_option",
           "targetId": "progress_async_no_id",
-          "text": "Each retry gets its own server-generated ID and adds another row, so the count rises although the learner completed the module once."
+          "text": "An overlapping resend cannot see the uncommitted row, and the new IDs do not conflict, so both calls insert and both add one."
         },
         {
           "kind": "wrong_option",
           "targetId": "progress_get_writes",
-          "text": "A refresh is a safe read and may be repeated or prefetched; it must not perform a completion side effect."
+          "text": "A late resend can overwrite a newer total after other modules were completed, and two devices starting from one old total lose a completion."
         }
       ]
     },
@@ -1073,7 +1073,7 @@
       "options": [
         {
           "optionId": "progress_idempotent_unary_set",
-          "text": "Set completion state idempotently for the learner/module pair in the unary command."
+          "text": "In one Read Committed transaction, idempotently insert a unique learner/module row, add 1 if new, and return the count."
         },
         {
           "optionId": "progress_stream_scalar",
@@ -1081,21 +1081,21 @@
         },
         {
           "optionId": "progress_increment_retry",
-          "text": "Expose an incrementProgress RPC and have clients repeat it until they receive a response."
+          "text": "Idempotently insert a unique learner/module row, add 1 to the stored count, and return it, in one Read Committed transaction."
         },
         {
           "optionId": "progress_async_no_id",
-          "text": "Insert a completion row with a server-generated ID per call and derive progress from the row count."
+          "text": "Check for the learner/module row in one Read Committed transaction; if absent, insert with a new ID, add 1, return the count."
         },
         {
           "optionId": "progress_get_writes",
-          "text": "Use GET on the module progress endpoint to mark completion whenever the client refreshes its progress view."
+          "text": "Have the app compute the new total and send it; the server idempotently sets the stored count to that value and returns it."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B03",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A learner marks a module complete. The update is a small scalar command that should be visible immediately, and retries of the same completion must not increment progress more than once. What RPC contract fits?",
+    "prompt": "A learner marks a module complete, and the reply must show the updated stored count of completed modules. The app may resend much later, or while the first call is still running. Retries of the same completion must not increment progress more than once. What RPC contract fits?",
     "questionId": "besd-n02-b03-i033",
     "sourceRefs": [
       "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",

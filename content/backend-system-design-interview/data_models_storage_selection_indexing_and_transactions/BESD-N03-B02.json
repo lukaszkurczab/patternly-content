@@ -436,54 +436,54 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "details": {
-        "errorCorrection": "The source owns existence, and the projection answers text queries as of the source position it has applied. Publishing that position shows the lag. A dual write, a serving-time stamp or a check of returned hits does not tell a caller what the index has yet to receive."
+        "errorCorrection": "The watermark tells a user which saved changes search is known to cover; it does not make the index catch up any faster. A save beyond it may or may not be searchable yet, and whether the record exists is still answered by the database."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i008_search_is_source",
-          "text": "Either write can fail or apply later than the other, so the index can miss records while nothing shows that it is behind."
+          "text": "Concurrent saves of one record can reach the database and index in opposite orders, leaving older text indexed although the newer save was reported as covered."
         },
         {
           "kind": "wrong_option",
           "targetId": "i008_scan_source_for_all_search",
-          "text": "A full source scan for every text query makes latency grow with all records and ignores the tenant and text search workload."
+          "text": "Durable acceptance can come before a refresh makes the change searchable, so the watermark may pass a save that queries still miss."
         },
         {
           "kind": "wrong_option",
           "targetId": "i008_silent_projection_lag",
-          "text": "The serving time says when the query ran, not which source changes the index had applied, so lag stays hidden."
+          "text": "A newer change can be searchable while an earlier one has failed or is still pending, so the newest changedAt does not prove coverage behind it."
         },
         {
           "kind": "wrong_option",
           "targetId": "i008_delete_on_no_hit",
-          "text": "Checking returned hits can drop stale ones, but a record the index has not received is not in the list to be checked."
+          "text": "If a record is edited while its old version is being indexed, the indexer can then flag the new version as covered and never index it."
         }
       ],
-      "reason": "Search absence is ambiguous until compared with the source and its projection watermark.",
+      "reason": "The watermark claims coverage only for the unbroken run of changes that queries can see. A save at or below it is covered, while a later save that is missing from results is simply not confirmed as indexed yet; the database still decides whether it exists.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "i008_choose_an_authoritative",
-          "text": "Keep the source authoritative; use a rebuildable tenant/text projection with freshness watermark"
+          "text": "Feed the index from the database change log; keep a watermark before the first change not yet visible to queries"
         },
         {
           "optionId": "i008_search_is_source",
-          "text": "Write each record to the source and the search index in one request, and treat both as equally current"
+          "text": "In each save, write the database and then the index; report the save as covered once its new text is visible to queries"
         },
         {
           "optionId": "i008_scan_source_for_all_search",
-          "text": "Run a full source scan for every text query to avoid maintaining a projection"
+          "text": "Index change-log batches in order; move a watermark past each one when the search cluster durably accepts it"
         },
         {
           "optionId": "i008_silent_projection_lag",
-          "text": "Report freshness as the time the query was served, attached to each response from the tenant text index"
+          "text": "Stream the change log into the index; publish as watermark the newest changedAt among documents that queries can see"
         },
         {
           "optionId": "i008_delete_on_no_hit",
-          "text": "Verify each returned hit against the source, and treat the index's hit list as the full set of matches"
+          "text": "Poll the database for unflagged rows; flag each as covered once its text is visible to queries, and clear the flag on edit"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -491,7 +491,7 @@
     },
     "mentalUnitId": "BESD-N03-B02",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "In a search system, source records are written by recordId and changedAt, and search serves queries by tenantId and text. Index lag must be visible, and a missing search hit must not be treated as deleted source data. Which storage design meets these needs?",
+    "prompt": "Records are saved to a database by recordId with a changedAt time, and searched by tenantId and text in a separate index that can lag. After a save, a user must be able to tell whether search covers it yet, and a missing hit must not count as deletion. Which design meets this?",
     "questionId": "besd-n03-b02-i008",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",
@@ -650,55 +650,55 @@
     "difficulty": "advanced_security",
     "feedback": {
       "details": {
-        "errorCorrection": "A logical run is reproducible when its manifest pins what can change: the source record versions at the cutoff, the correction rules and the output format. Attempts write run-specific output that is published once complete, so a retry neither picks up later data nor exposes a partial file.",
-        "scenarioApplication": "Upstream records, correction rules, and export format can change after a run; a retry must reconstruct the same logical artifact."
+        "errorCorrection": "Pinning inputs helps only if their content is retained, and a finished file stays safe only if later attempts write elsewhere.",
+        "scenarioApplication": "A crash retry rebuilds from the saved row values, rule revision and exporter build, while a retry after success gets the attached file. A fresh export after a rule fix is a separate run, and an unfinished file is never attached to one."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i012_now_each_retry",
-          "text": "The cutoff limits which source data is read, but changed correction rules or format versions make the retry produce different output."
+          "text": "A format version names the layout, so an exporter fix to rounding or ordering under that same version would change what an unfinished run produces on retry."
         },
         {
           "kind": "wrong_option",
           "targetId": "i012_overwrite_shared_file",
-          "text": "Rows written to the published path are visible before the run finishes, so a failed attempt leaves a partial file that looks like the export."
+          "text": "A retry after success rewrites the download file while the run still reads as complete, so readers can receive a truncated file, and a crash leaves it that way."
         },
         {
           "kind": "wrong_option",
           "targetId": "i012_client_claimed_actor",
-          "text": "Replacing the stored file removes the earlier run's output, so retrying that logical run can no longer reproduce it."
+          "text": "A fresh export after a rule fix can share tenant, period and cutoff, so it either gets the old file or takes over the earlier run's entry."
         },
         {
           "kind": "wrong_option",
           "targetId": "i012_dedup_by_period_only",
-          "text": "A creation-time filter selects rows but reads their present values, so rows edited after the cutoff change the output."
+          "text": "Row IDs fix which rows are read but leave their values free to change, so a row corrected after a crash alters the content the retry builds."
         }
       ],
-      "reason": "Reproduction requires pinning the input snapshot and rules/format version; run-specific output keeps partial retries separate from the completed artifact.",
+      "reason": "The run's own record freezes everything that shapes the file, and one finished file is attached once, so crash retries and later retries both yield that run's content.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "i012_versioned_export_manifest",
-          "text": "Use an export ledger with an immutable manifest pinning tenant/period, source cutoff/record versions, rule/schema and format versions; publish run-specific output only when complete"
+          "text": "At request, save with the run its period, row values, rule revision and exporter build; each attempt writes a new file, and the first finished one is attached and served later"
         },
         {
           "optionId": "i012_now_each_retry",
-          "text": "Store tenant, period, source cutoff and requester in the run record, and regenerate on retry with the correction rules and output format deployed at that moment"
+          "text": "At request, copy the chosen rows to a run table, noting rule revision and format version; each attempt writes a new file, and the first finished one is attached to the run"
         },
         {
           "optionId": "i012_overwrite_shared_file",
-          "text": "Pin source record, rule and format versions in a run manifest, and have each attempt write its rows straight into the run's published file path"
+          "text": "At request, fix on the run its period, row values, rule revision and exporter build; each attempt writes the run's download file, and the run is marked complete once it closes"
         },
         {
           "optionId": "i012_client_claimed_actor",
-          "text": "Use an export ledger keyed by tenant and period that keeps the latest run's file, replacing it when a corrected cutoff or rule set is requested"
+          "text": "Keep one entry per tenant, period and cutoff with row values, rule revision and exporter build; each attempt writes a new file, and the first finished one is attached and served"
         },
         {
           "optionId": "i012_dedup_by_period_only",
-          "text": "Re-run the source query for rows created before the cutoff, then render the result with the rule and format versions pinned in the run record"
+          "text": "At request, record on the run the chosen row IDs, rule revision and exporter build; each attempt reads those rows into a new file, and the first finished one is attached and served"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -706,7 +706,7 @@
     },
     "mentalUnitId": "BESD-N03-B02",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "In a payroll export system, a finance operator must produce a period export. Each run has tenantId, periodStart, periodEnd, and a source cutoff. Source rows, correction rules, and output format may change after a run; retrying that same logical run must reproduce its exact output. Partial output must not be presented as complete. Which storage model and enforcement boundary best fit these requirements?",
+    "prompt": "A payroll system exports a period to a file; a run names a tenant, period and source cutoff. Source rows, correction rules and exporter code can change at any time, and after a rule fix finance may request a fresh export. A run's content is fixed when requested: each retry, after a crash or a success, must yield that run's file. An unfinished file must not look complete. Which design fits?",
     "questionId": "besd-n03-b02-i012",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",
@@ -794,54 +794,54 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "details": {
-        "errorCorrection": "Why not “Use time-series storage partitioned by a random reading ID to spread bursts evenly over nodes”? Writes spread well, but a device/time query must then visit all partitions, which couples the query path to the ingest load."
+        "errorCorrection": "This design assumes dashboards can tolerate delayed readings during bursts and that the log has enough retention and capacity to hold the backlog. If average ingest stays above the load rate, the backlog keeps growing and the store needs more capacity."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i014_single_hot_table",
-          "text": "Writes spread well, but one device's time range is then scattered across all partitions, so each interactive query fans out and competes with the ingest burst."
+          "text": "Hashing device plus timestamp scatters one device's history across partitions, so each time-range query must fan out and filter."
         },
         {
           "kind": "wrong_option",
           "targetId": "i014_unbounded_buffer",
-          "text": "Each burst lands on the tables that serve queries, and extra indexes raise the cost of each insert, so producers directly slow or stall the read path."
+          "text": "The primary still takes the whole burst and replicas must apply the same writes, so dashboard reads can slow down."
         },
         {
           "kind": "wrong_option",
           "targetId": "i014_drop_silently",
-          "text": "A shared pool lets an ingest burst take all the slots or connections, so interactive device/time queries wait behind producers even though the pool is bounded."
+          "text": "Adding loaders as the backlog grows raises the write rate into the query store, which passes the burst on to the reads."
         },
         {
           "kind": "wrong_option",
           "targetId": "i014_cache_measurements",
-          "text": "A log is read sequentially by offset and has no index for a device's time range, so interactive queries would scan large amounts of unrelated data."
+          "text": "A log is read sequentially by offset, so one device's time range requires scanning past other devices' records in its partition."
         }
       ],
-      "reason": "Device/time range reads and burst writes justify partitioned time-series storage plus bounded ingest.",
+      "reason": "The log holds accepted readings through a burst, the limited load rate keeps that burst away from the query store, and partitioning by device and time matches the dashboard reads. The cost is that new readings appear later while the backlog drains.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "i014_choose_a_time",
-          "text": "Use partitioned time-series storage keyed by device/time with bounded durable ingest"
+          "text": "Append to a log, then load at a limited rate into time-series storage partitioned by device and time"
         },
         {
           "optionId": "i014_single_hot_table",
-          "text": "Use time-series storage partitioned by a random reading ID to spread bursts evenly over nodes"
+          "text": "Queue in a log, then load at a limited rate into time-series storage hashed on device plus timestamp"
         },
         {
           "optionId": "i014_unbounded_buffer",
-          "text": "Insert readings synchronously into the query tables and add indexes for device/time reads"
+          "text": "Commit to a primary time-series store partitioned by device and time, and read from its replicas"
         },
         {
           "optionId": "i014_drop_silently",
-          "text": "Use partitioned storage keyed by device/time and let ingest and queries share one bounded pool"
+          "text": "Buffer in a log, scaling loaders with the backlog, into time-series storage partitioned by device and time"
         },
         {
           "optionId": "i014_cache_measurements",
-          "text": "Buffer readings in a durable partitioned log and serve device/time queries by reading that log"
+          "text": "Keep data in a log partitioned by device, and answer dashboard queries by reading that log directly"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -849,7 +849,7 @@
     },
     "mentalUnitId": "BESD-N03-B02",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "A telemetry collector appends device measurements by deviceId and observedAt, and interactive queries filter by device and time range. Ingest bursts may exceed query capacity, so accepted data must be buffered without blocking reads. Which storage design meets these needs?",
+    "prompt": "A collector ingests device readings, and dashboards query one device over a time range. Ingest bursts can outrun the query store's write capacity. Dashboard reads must stay fast, and accepted readings must not be lost. Which design fits?",
     "questionId": "besd-n03-b02-i014",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",
@@ -937,54 +937,54 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "details": {
-        "errorCorrection": "Why not “Overwrite current status on every arrival”? Overwriting on every arrival lets a late event with a lower sourceSequence move the parcel back to an older state."
+        "errorCorrection": "The search view may briefly lag behind the parcel's current state, so the two reads are not promised to change at the same instant. Its sequence check must remember the last applied number per parcelId, even when a reroute moves the listing to another destination or date."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i017_arrival_order",
-          "text": "Overwriting on every arrival lets a late event with a lower sourceSequence move the parcel back to an older state."
+          "text": "The row-version check detects concurrent changes, but a late event that reads the current version passes it and writes older state."
         },
         {
           "kind": "wrong_option",
           "targetId": "i017_destination_projection_authority",
-          "text": "The destination and date projection is derived and can lag, so it may not show the latest shipment state."
+          "text": "After a reroute, a late event with the old destination or date is not compared with the newer row, so an outdated listing can advance or reappear."
         },
         {
           "kind": "wrong_option",
           "targetId": "i017_discard_old_events",
-          "text": "A carrier timestamp is not the source's ordering: clock differences between scanners can make a late, lower-sequence event look newer."
+          "text": "Scan clocks need not agree with the carrier's numbering, so a lower-sequence event with a later timestamp would replace newer state."
         },
         {
           "kind": "wrong_option",
           "targetId": "i017_client_sequence",
-          "text": "A late event receives the newest arrival number, so it replaces the state that a higher sourceSequence had set."
+          "text": "The log keeps the order in which events were appended, so a late event is consumed after newer ones, and dropping duplicates does not stop it."
         }
       ],
-      "reason": "A late event cannot replace newer state; destination search is only a projection.",
+      "reason": "Events are ordered by sourceSequence under a stable parcelId, so a late event fills an earlier position and does not displace a higher one. The search view is derived from that order and rejects lower-sequence writes, so a delayed update does not restore an old listing.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "i017_keep_an_appendable",
-          "text": "Append carrier events by parcelId/sequence; derive destination/date search separately"
+          "text": "Store events by parcelId and sourceSequence, treat the highest as current, and sequence-check writes to the search view"
         },
         {
           "optionId": "i017_arrival_order",
-          "text": "Overwrite current status on every arrival"
+          "text": "Keep a parcelId row holding sourceSequence, update it by row-version compare-and-swap, and copy changes to a search view"
         },
         {
           "optionId": "i017_destination_projection_authority",
-          "text": "Treat the destination/date search projection as the authoritative parcel state"
+          "text": "Key rows by destination, date and parcelId, apply higher sourceSequence values to each row, and index the rows by parcelId"
         },
         {
           "optionId": "i017_discard_old_events",
-          "text": "Update the parcel row when an event's carrier timestamp is newer than the timestamp stored on it"
+          "text": "Keep a parcelId row, let the latest scan time win with sourceSequence as tie-break, and copy changes to a search view"
         },
         {
           "optionId": "i017_client_sequence",
-          "text": "Number events by server arrival at ingest, and project parcel state from the highest number"
+          "text": "Log events by parcelId, drop duplicate sourceSequence values, let one consumer per partition fill a row, and copy it to search"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -992,7 +992,7 @@
     },
     "mentalUnitId": "BESD-N03-B02",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "A parcel tracking system reads the current parcel view by parcelId and updates it from carrier events that carry a sourceSequence. Search by destination and date is secondary, and late events must not move the parcel back to an older state. Which storage design meets these needs?",
+    "prompt": "A tracking system reads parcel state by parcelId and searches by destination and date. Carrier events carry a per-parcel sourceSequence and may arrive late, and parcels can be rerouted. Which storage design serves both reads and never moves a parcel back to an older state?",
     "questionId": "besd-n03-b02-i017",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",

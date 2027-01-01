@@ -145,8 +145,8 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "The feed needs deterministic immutable revision paging, but checkout freshness is a write/charge precondition. Keep cursor traversal and price authorization distinct.",
-      "details": "Use revision as the primary page boundary and a unique tie-breaker where needed; bind the cursor to the feed filters and snapshot/version. On checkout, validate the authoritative current revision or use a conditional price token before charging. A page can be consistently ordered and still be stale relative to a later publish.",
+      "reason": "Checkout tests the product's current-revision record and holds it locked until the order commits. A publish must update that same row, so it cannot slip in between the check and the order.",
+      "details": "Paging: revision IDs give a stable traversal of immutable entries, but a well-ordered page says nothing about which price is current now. Checkout: lock the current-revision row, compare it with the buyer's revision, and insert the order in the same transaction; on a mismatch, reject and show the new price. Trade-off: publishing a new price for that product waits while an order holds the lock, so the transaction should stay short. errorCorrection: This holds when every publish updates the locked current-revision row in the same database that checkout uses for the order.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -156,17 +156,17 @@
         {
           "kind": "wrong_option",
           "targetId": "timestamp_cursor",
-          "text": "Timestamps can tie or arrive out of order, and the latest row on a page may already have been replaced by a newer revision."
+          "text": "A new price can be published after the check commits and before the order is inserted, so the order takes an outdated price."
         },
         {
           "kind": "wrong_option",
           "targetId": "cursor_authorizes_checkout",
-          "text": "A signature proves which revision the page came from; it does not prove that the price is still current at charge time."
+          "text": "A page of older revisions stays unchanged when a newer one is published elsewhere in the feed, so If-Match can still succeed."
         },
         {
           "kind": "wrong_option",
           "targetId": "client_latest_merge",
-          "text": "A new revision can be published within that minute, so a recently read price can already be obsolete."
+          "text": "The event arrives after the publish commits, so during delivery lag checkout still accepts the old revision as unmarked."
         }
       ]
     },
@@ -176,7 +176,7 @@
       "options": [
         {
           "optionId": "price_revision_cursor",
-          "text": "Page immutable price revisions by revision ID, and have checkout validate the current revision before charging."
+          "text": "Page immutable price revisions by ID; in one transaction, lock and check the current-revision row, then insert the order."
         },
         {
           "optionId": "offset_live_prices",
@@ -184,21 +184,21 @@
         },
         {
           "optionId": "timestamp_cursor",
-          "text": "Page by publish timestamp, and have checkout charge the price with the latest timestamp on the page."
+          "text": "Cursor through immutable revisions by ID; confirm the buyer's revision is current, then insert the order in a new transaction."
         },
         {
           "optionId": "cursor_authorizes_checkout",
-          "text": "Sign each feed page with its revision, and have checkout charge its price after verifying the signature."
+          "text": "Use revision-ID cursors with an ETag per page; at checkout, insert the order if If-Match on the buyer's page succeeds."
         },
         {
           "optionId": "client_latest_merge",
-          "text": "Walk the feed by revision ID, and have checkout accept prices that were read within the last minute."
+          "text": "Walk revisions by ID; publish events that mark older ones superseded at checkout, and reject orders for marked ones."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B05",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A merchant’s price feed contains immutable revisions. Checkout may process a new revision while a client is still paging through older feed entries. What paging and write contract prevents a stale feed page from authorizing an obsolete price?",
+    "prompt": "A merchant’s price feed stores immutable revisions. Buyers page through it and order, while new prices can be published at any moment. Which paging and checkout contract ensures each order commits at the price then in force?",
     "questionId": "besd-n02-b05-i020",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/queries-limit.html",
@@ -283,8 +283,8 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "The operator needs deterministic status listing, not a worker lifecycle guarantee. A stable immutable creation key and job ID provide a repeatable cursor; recovering stalled jobs is handled in another part of the system.",
-      "details": "Order by immutable createdAt plus unique jobId and define whether pages scan a fixed snapshot or reflect current status. Keep status fields visible without using mutable status as the sort key. The presence of a job in the list does not guarantee a worker lease/recovery path; that must be verified separately.",
+      "reason": "Creation time and job ID are fixed when a job is created and are unique as a pair, so resuming after the last pair keeps each remaining job on one side of the page boundary.",
+      "details": "Sort key: creation time gives the natural order and job ID breaks ties, and neither changes while the job is listed. Resumption: compare the two as one ordered pair, (time, id) > (last time, last id), so the ID decides when times are equal; this works even if the boundary job has since left the list. Filter: bind the cursor to the operator's filter so it is not reused against a different result set. errorCorrection: This is not a frozen snapshot, so jobs that arrive or leave during paging may or may not be seen.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -294,17 +294,17 @@
         {
           "kind": "wrong_option",
           "targetId": "latest_status_cursor",
-          "text": "A job changes status while the operator pages, so it can jump across the continuation point and be skipped or shown twice."
+          "text": "Testing time and ID separately drops unseen jobs that share the last timestamp, as well as later jobs whose IDs sort lower."
         },
         {
           "kind": "wrong_option",
           "targetId": "page_proves_recovery",
-          "text": "Lease expiry moves each time a worker renews, so rows shift between pages, and recovery is tracked by a separate contract anyway."
+          "text": "A queued job has no start time yet and gains one later, so its place in the order changes and it can be missed or shown twice."
         },
         {
           "kind": "wrong_option",
           "targetId": "offset_live_status",
-          "text": "New jobs arrive at the top of a newest-first list and push rows down, so the next page repeats jobs the operator has already seen."
+          "text": "An offset counts current rows, so when an already shown job drops out, later rows shift up and one of them is skipped."
         }
       ]
     },
@@ -314,7 +314,7 @@
       "options": [
         {
           "optionId": "job_status_stable_page",
-          "text": "Order jobs by creation time and job ID, and bind the cursor to the operator’s filter scope."
+          "text": "Order jobs by creation time and job ID, and resume after the last pair shown, within the operator's filter scope."
         },
         {
           "optionId": "timestamp_only_jobs",
@@ -322,21 +322,21 @@
         },
         {
           "optionId": "latest_status_cursor",
-          "text": "Sort by current status and job ID, and resume each page from the last pair returned."
+          "text": "Order by creation time and job ID, and resume where both exceed the last job's values, within the operator's filter scope."
         },
         {
           "optionId": "page_proves_recovery",
-          "text": "Key the cursor on worker lease expiry and job ID, so that stalled jobs are listed first."
+          "text": "Order jobs by processing start time and job ID, and resume after the last pair shown, within the operator's filter scope."
         },
         {
           "optionId": "offset_live_status",
-          "text": "Page by offset and limit over jobs sorted newest first within the operator's filter scope."
+          "text": "Sort on creation time and job ID, and fetch each page by offset and limit, within the operator's filter scope."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B05",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A media service lists transcoding jobs for an operator. Jobs can share a creation timestamp, and the operator needs a stable page boundary while jobs continue to finish. Worker recovery is tracked elsewhere. What list query contract fits?",
+    "prompt": "An operator pages through a filtered list of a media service's transcoding jobs while new jobs queue and others finish and drop out. Jobs can share a creation timestamp. Each job that stays listed throughout must appear exactly once. What list query contract fits?",
     "questionId": "besd-n02-b05-i022",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/queries-limit.html",
@@ -490,8 +490,8 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "An opaque cursor is a continuation token for one exact query over one index view. Binding query, ordering, version/watermark, and expiry preserves meaning and makes lag observable.",
-      "details": "Include the normalized filters, sort definition, index version/watermark, last unique sort key, and expiration in the cursor. Reject or restart when its index view expires or changes. Return the applied watermark so a caller can distinguish a valid page from a stale projection. Not-found in a lagging index is not proof of source absence.",
+      "reason": "A watermark labels a point in indexing but does not recreate the results at that point. Continuing the same query against the view retained from the first page keeps order and membership stable, and rejecting the cursor once that view is gone makes the break visible.",
+      "details": "The cursor carries the filters, sort and last unique sort key so that each later page continues the same query from a well-defined position. The index view must be retained for the 10-minute paging window; if it expires or a rebuild removes it, the caller gets an explicit error and starts again. The watermark tells the caller how fresh the view is, not that the index holds everything in the source.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -501,17 +501,17 @@
         {
           "kind": "wrong_option",
           "targetId": "offset_watermark_only",
-          "text": "New or rebuilt entries move rows across the offset, so later pages skip or repeat results and come from a different index state."
+          "text": "Reading the newest index lets rows move across the last key between requests, so matches can be skipped or repeated despite both reported watermarks."
         },
         {
           "kind": "wrong_option",
           "targetId": "cursor_means_complete",
-          "text": "A cursor records continuation context, not completeness; indexing may still lag the source."
+          "text": "A match updated after the watermark loses its old version in the live index while its new version is filtered out, so it can silently vanish."
         },
         {
           "kind": "wrong_option",
           "targetId": "no_expiry_version",
-          "text": "An index rebuild can change order and membership; an expired/version-mismatched cursor must not silently continue."
+          "text": "A rebuilt index that has reached the watermark may include later changes or break ties differently, so the old last key can skip or repeat matches."
         }
       ]
     },
@@ -521,7 +521,7 @@
       "options": [
         {
           "optionId": "search_cursor_bound_context",
-          "text": "Bind the cursor to filters, sort, index watermark, and expiry; reject changed context."
+          "text": "Bind filters, sort, index watermark, last key and expiry; read the view retained at that watermark, or reject if it is gone."
         },
         {
           "optionId": "last_key_only",
@@ -529,21 +529,21 @@
         },
         {
           "optionId": "offset_watermark_only",
-          "text": "Bind filters, sort, offset and expiry, and query the newest index for each page."
+          "text": "Encode filters, sort, index watermark, last key and expiry; read the newest index and report both old and new watermarks."
         },
         {
           "optionId": "cursor_means_complete",
-          "text": "Treat a valid cursor as proof that the source and index contain all matching records."
+          "text": "Record filters, sort, index watermark, last key and expiry; read the live index, skipping rows indexed after that watermark."
         },
         {
           "optionId": "no_expiry_version",
-          "text": "Keep cursors valid forever across index rebuilds and continue against whatever index version is current."
+          "text": "Sign filters, sort, index watermark, last key and expiry; after a rebuild, move to the new index once it reaches that watermark."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B05",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A search request applies the caller's filters and sort order to an index that keeps ingesting and is sometimes rebuilt. A user may continue to later pages for up to 10 minutes, and callers need to know how fresh the results are. What must the opaque search-after cursor bind so later pages neither change query meaning nor hide indexing lag?",
+    "prompt": "A search API serves filtered, sorted results from an index that keeps ingesting and is sometimes rebuilt. Users may continue to later pages for up to 10 minutes, and every response shows how fresh it is. Later pages must never silently skip or repeat matches. Which cursor contract fits?",
     "questionId": "besd-n02-b05-i025",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/queries-limit.html",
@@ -628,8 +628,8 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "The history is a scoped deterministic read, while duplicate-charge prevention belongs to the stable payment intent and provider reconciliation path.",
-      "details": "Authorize the account and page by immutable creation time plus unique intent ID. A timeout does not mean the charge failed; keep the existing intent UNKNOWN/PENDING and reconcile it using the same provider identity before a new charge. A correct cursor helps find the attempt but is not the idempotency mechanism.",
+      "reason": "Creation time and intent ID stay fixed when an intent is resolved, so rows keep their place. Keeping the same intent UNKNOWN until reconciliation stops a second charge while the first may have succeeded.",
+      "details": "Paging: creation time gives the order and the unique intent ID breaks ties; neither value changes when reconciliation later updates the intent's status. Timeout: a lost response does not show whether the provider charged, so the existing intent stays UNKNOWN and is reconciled before a new charge. Separation: the history read and its cursor help find the intent but do not protect against duplicate charges. Error correction: a timeout means the outcome is unknown, not that the charge failed.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -639,17 +639,17 @@
         {
           "kind": "wrong_option",
           "targetId": "history_dedup",
-          "text": "A cursor controls which rows the next page returns; it never reaches the provider and cannot stop a second charge."
+          "text": "The provider recognizes a retry by its key, so a fresh key can start a second charge when the timed-out call had already succeeded."
         },
         {
           "kind": "wrong_option",
           "targetId": "provider_status_without_scope",
-          "text": "Status changes while the customer pages: an intent resolved from UNKNOWN moves in the order and can be repeated or skipped."
+          "text": "Reconciling the timed-out intent changes its last-update time, so it moves between pages and can be skipped or shown twice."
         },
         {
           "kind": "wrong_option",
           "targetId": "offset_live_intents",
-          "text": "Amount and minute do not identify an intent: two genuine purchases can match, and a retry a few minutes later slips through."
+          "text": "The lock ends once the timed-out call gives up, while the outcome is still unknown, so a later request can charge the customer again."
         }
       ]
     },
@@ -659,7 +659,7 @@
       "options": [
         {
           "optionId": "payment_history_and_intent",
-          "text": "Page by creation time plus intent ID; keep UNKNOWN intents and reconcile before a new charge."
+          "text": "Page by creation time plus intent ID; keep UNKNOWN intents and reconcile one before a new charge."
         },
         {
           "optionId": "timestamp_cursor_new_intent",
@@ -667,21 +667,21 @@
         },
         {
           "optionId": "history_dedup",
-          "text": "Page by creation time plus intent ID; rely on the signed history cursor to deduplicate retries."
+          "text": "Page by creation time plus intent ID; send each new attempt to the provider under a fresh idempotency key."
         },
         {
           "optionId": "provider_status_without_scope",
-          "text": "Sort by status plus intent ID for paging; reconcile UNKNOWN intents before a new charge."
+          "text": "Page by last-update time plus intent ID; keep UNKNOWN intents and reconcile one before a new charge."
         },
         {
           "optionId": "offset_live_intents",
-          "text": "Block a new charge when amount and minute match an earlier one; page by creation time and ID."
+          "text": "Lock the intent's row while its provider call is in flight; page by creation time and ID."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B05",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A customer views payment intents ordered by creation time. A provider response timed out for one intent, so its charge outcome is unknown. How should the history query page the intents, and what separate rule protects against a duplicate charge?",
+    "prompt": "A customer pages through their payment history. The provider call for one intent timed out, so its charge outcome is unknown. Which design pages without skipping or repeating intents and prevents a double charge?",
     "questionId": "besd-n02-b05-i027",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/queries-limit.html",
@@ -903,8 +903,8 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "type": "choice_single",
-      "reason": "A deterministic event key and explicit query budget make time-series reads repeatable and bounded. A separate read pool keeps ingestion bursts from taking the connections that queries need.",
-      "details": "Constrain the time window and response cost, and use eventId after eventTimestamp to establish a total order, comparing the two as one ordered pair when a page resumes. Keep query-serving connections separate from bursty ingest admission all the way to the database; LIMIT alone cannot protect a shared pool.",
+      "reason": "Event time plus event ID gives a total order, so resuming after that pair keeps tied events. Range and row caps bound each request, and a separate connection pool keeps ingestion bursts away from the connections queries use.",
+      "details": "The page boundary compares event time first and event ID only when times are equal, which matches the sort order. The row budget applies to the whole request, so parallel sub-queries with their own limits can multiply its cost. Query isolation must reach the database server connections: separate client pools behind PgBouncer still share a server pool when they use the same user and database. Boundary: this contract does not by itself handle late-arriving events that land before an already returned page.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -914,17 +914,17 @@
         {
           "kind": "wrong_option",
           "targetId": "unbounded_range",
-          "text": "Separate pods do not separate database connections; ingestion bursts can use up the shared pooler and leave queries waiting."
+          "text": "PgBouncer pools server connections per user and database, so ingestion bursts on the same login can use up the connections queries need."
         },
         {
           "kind": "wrong_option",
           "targetId": "shared_ingest_pool",
-          "text": "A wide request still reads its whole range at once and holds several connections, so the maximum range and row budget no longer bound its cost."
+          "text": "Each window can read up to the row cap on its own connection, so one request can cost several times its row budget."
         },
         {
           "kind": "wrong_option",
           "targetId": "page_as_complete",
-          "text": "A later event with a smaller ID fails the ID condition and is skipped; the cursor must compare (time, ID) as one ordered pair."
+          "text": "An event with a later time but a smaller ID fails the ID condition and is skipped, because time and ID must be compared as one ordered pair."
         }
       ]
     },
@@ -934,7 +934,7 @@
       "options": [
         {
           "optionId": "telemetry_bounded_time_cursor",
-          "text": "Order by event time and event ID, cap time range and rows, and read from a separate connection pool."
+          "text": "Order by event time and event ID, resume after that pair, cap time range and rows, and read from a separate connection pool."
         },
         {
           "optionId": "timestamp_only_cursor",
@@ -942,21 +942,21 @@
         },
         {
           "optionId": "unbounded_range",
-          "text": "Order by event time and event ID, cap range and rows, and query from separate API pods via the ingest pooler."
+          "text": "Order by event time and ID, resume after that pair, cap range and rows, and open a query pool to PgBouncer on the writers' login."
         },
         {
           "optionId": "shared_ingest_pool",
-          "text": "Split wider ranges into capped windows, run them in parallel on a separate pool, and merge by time and ID."
+          "text": "Cap the range, resume after the last time and ID, query windows in parallel on a separate pool, row-cap each, and merge."
         },
         {
           "optionId": "page_as_complete",
-          "text": "Resume where time and ID both exceed the last row's, with capped range and rows on a separate pool."
+          "text": "Order by time and ID, resume at time >= last and ID > last, cap range and rows, and read from a separate pool."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B05",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Analysts query telemetry by event time. Multiple events share timestamps, and ingestion bursts must not consume the query-serving connection pool. The query has a maximum time range and row budget. What read contract fits?",
+    "prompt": "Analysts page through telemetry by event time. Multiple events share timestamps. Each request has a maximum time range and row budget, and ingestion bursts must not use up the database connections that queries need. What read contract fits?",
     "questionId": "besd-n02-b05-i031",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/queries-limit.html",

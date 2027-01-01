@@ -7,8 +7,8 @@
     "difficulty": "foundational",
     "feedback": {
       "type": "choice_single",
-      "reason": "Old v1 clients coexist with the new index, so preserve their observable contract while introducing the cursor version. Retire offset only after measured adoption and a defined support boundary.",
-      "details": "Keep v1 behavior stable for existing readers, and add an explicit v2 cursor contract with query binding and index watermark. Run both during the migration window, observe client usage and correctness, and document the retirement condition. A server-side version adapter may be used, but it has to preserve what offset means and serve current data. Retire offsets on measured adoption and a stated support boundary rather than on a traffic majority.",
+      "reason": "Old clients keep sending offsets for a month, so v1 must keep that meaning on current data, while cursor paging arrives as a separate versioned contract that new clients adopt.",
+      "details": "An offset counts positions, whereas search-after continues from the sort values of the last hit, so switching changes what a request means and is more than an added field. Run both contracts during the migration and return the watermark with cursor results. A server-side adapter for v1 is possible if it preserves offset meaning and serves current data. Retire v1 when old clients are gone under a stated support boundary; a traffic majority alone does not show that.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -18,17 +18,17 @@
         {
           "kind": "wrong_option",
           "targetId": "cursor_field_v1",
-          "text": "The request shape survives, but old clients would see a month of frozen data: new and changed documents never reach them."
+          "text": "Once ingestion moves, the current engine stops receiving updates, so old clients would search increasingly stale results for the rest of the month."
         },
         {
           "kind": "wrong_option",
           "targetId": "two_endpoints_forever",
-          "text": "Old apps are the ones likely to send no recognized version, so they would be switched to a contract they cannot read."
+          "text": "Apps already shipped do not send the new header, so the old clients would receive cursor paging that they do not implement."
         },
         {
           "kind": "wrong_option",
           "targetId": "watermark_optional_guess",
-          "text": "A traffic majority still leaves active old clients that use offsets; removing support breaks them before the support window ends."
+          "text": "The remaining 5% of traffic can be old mobile apps still in use, and removing offset support would break their paging."
         }
       ]
     },
@@ -46,21 +46,21 @@
         },
         {
           "optionId": "cursor_field_v1",
-          "text": "Serve v1 offsets from a copy of the old index frozen at cutover, and launch v2 cursors on the new index."
+          "text": "Leave v1 on the current engine, serve v2 from the new one, and move ingestion over to the new one at launch."
         },
         {
           "optionId": "two_endpoints_forever",
-          "text": "Choose offset or cursor behavior by app version header and default unrecognized clients to cursors."
+          "text": "Serve both paging modes at one URL, selected by a new app-version header, using cursors when it is absent."
         },
         {
           "optionId": "watermark_optional_guess",
-          "text": "Add an optional cursor to v1 and remove offset support once most search traffic sends that cursor."
+          "text": "Add an optional cursor to v1, and remove offset support once 95% of search traffic sends that cursor."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B06",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Search API v1 accepts offset=100. A new index supports opaque search-after cursors and returns a source/index watermark. Old mobile clients remain active for a month. How should the API evolve without breaking those readers?",
+    "prompt": "Search API v1 accepts offset=100. A new index supports opaque search-after cursors and returns a source/index watermark. New documents arrive all day. Old mobile clients remain active for a month. How should the team roll out cursor paging?",
     "questionId": "besd-n02-b06-i017",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/queries-limit.html",
@@ -351,8 +351,8 @@
     "difficulty": "advanced",
     "feedback": {
       "type": "choice_single",
-      "reason": "A numeric value is not interpretable without its unit and currency. Version the changed representation and preserve v1 semantics until old readers are safely retired.",
-      "details": "Expose integer minor units with an explicit currency code in a versioned field or endpoint. During coexistence, keep the existing decimal field’s semantics unchanged and document any conversion rounding. Track reader adoption before removing v1. Renaming or changing the unit without a version makes syntactically valid values economically wrong.",
+      "reason": "V1 readers need `total` to stay filled with its old decimal meaning, while v2 needs an explicit new form. Deriving both from one amount at the currency's own scale keeps them describing the same money.",
+      "details": "{\"tested_fact\":\"While v1 readers remain, a unit change belongs in a new versioned representation, and the old field stays filled on every record with its old decimal meaning.\",\"mechanism\":\"Both forms are derived from one recorded amount, converted with the number of minor-unit digits of that amount's currency, and v2 states the currency explicitly.\",\"trade_off\":\"The API carries redundant representations until v1 readers have moved away, so reader adoption should be tracked before `total` is retired.\",\"errorCorrection\":\"Keeping a field's name and type does not preserve compatibility if its meaning changes or it stops being filled.\"}",
       "messages": [
         {
           "kind": "wrong_option",
@@ -362,17 +362,17 @@
         {
           "kind": "wrong_option",
           "targetId": "add_cents_required",
-          "text": "Old clients can reject the new required shape or still depend on the old field."
+          "text": "Once writes move away, the old column stops being updated, so v1 readers would find missing or stale totals for new or changed records."
         },
         {
           "kind": "wrong_option",
           "targetId": "currency_guess",
-          "text": "Currency is part of the value's meaning. The default can change or differ from the amount's currency, and readers would then misread stored totals."
+          "text": "Two separate calculations can disagree, because rounding each line before summing may give different money from the v1 total for the same record."
         },
         {
           "kind": "wrong_option",
           "targetId": "duplicate_indefinite",
-          "text": "Each reader would round and choose a currency on its own, so V2 would still lack an integer amount with an explicit currency."
+          "text": "Currencies differ in their number of minor-unit digits, so dividing by 100 would show a zero-decimal amount of 500 yen as 5."
         }
       ]
     },
@@ -382,7 +382,7 @@
       "options": [
         {
           "optionId": "finance_explicit_unit_version",
-          "text": "Add a versioned amount representation with explicit currency and minor-unit meaning."
+          "text": "Add a versioned amount representation, and derive it and `total` for each record from one amount, at that currency's scale."
         },
         {
           "optionId": "reuse_total_field",
@@ -390,21 +390,21 @@
         },
         {
           "optionId": "add_cents_required",
-          "text": "Add a required cents field to the current response and stop returning the old decimal field immediately."
+          "text": "Move writes over to a versioned amount representation, and let v1 keep reading `total` from its existing column as before."
         },
         {
           "optionId": "currency_guess",
-          "text": "Add integer minor units in a new field and document that they use the account's default currency."
+          "text": "Add a versioned amount representation summed from line items rounded to minor units, and keep the `total` calculation as is."
         },
         {
           "optionId": "duplicate_indefinite",
-          "text": "Keep the decimal field and publish a rounding rule, so that new readers derive minor units themselves."
+          "text": "Store a versioned amount representation as the source, and fill `total` for each currency by dividing minor units by 100."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B06",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A financial API v1 returns totals as decimal currency units. V2 needs integer minor units and explicit currency; some readers still parse the v1 decimal field. How should the schema evolve?",
+    "prompt": "A multi-currency financial API v1 returns `total` in decimal units. V2 must return integer minor units with explicit currency, while some readers still parse `total`. How should the schema evolve?",
     "questionId": "besd-n02-b06-i022",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/design/api-design"

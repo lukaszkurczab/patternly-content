@@ -7,55 +7,55 @@
     "difficulty": "foundational",
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "Replay from retained source events/records and compare projection versions; do not infer source loss from projection delay.",
-        "mechanismOrProperty": "Commit a canonical mutation and its outbox entry in one transaction. Consumers apply source versions idempotently to the search projection and retain a consumed watermark; replay rebuilds the projection without changing canonical ownership."
+        "boundaryOrTradeoff": "The design needs an outbox table, a relay and per-entry progress tracking, and delivery can repeat, so the indexer must reject older versions, including after deletes. A lagging or stale index entry says nothing about loss of source data.",
+        "mechanismOrProperty": "A transactional outbox captures each change atomically with the database commit. Applying by source version makes redelivery safe, and marking an entry done only after the index write turns unfinished work into a measurable backlog. Data flows from the database to search."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "sync_fanout",
-          "text": "The commit and the search write can fail separately, so a crash between them loses the update. Inline retries tie requests to search availability, and an error rate does not say how far the index is behind."
+          "text": "The commit and the publish are separate writes, so a crash between them drops the change while the queue shows no backlog and search stays stale."
         },
         {
           "kind": "wrong_option",
           "targetId": "search_owns_fields",
-          "text": "Search is a derived read model. Letting it own editable fields creates two writers with competing versions, so it is no longer clear which store holds the authoritative fact."
+          "text": "A freshly deleted record stays indexed until the delete is applied, so the reconciler can mistake that lag for data loss and recreate it in the database."
         },
         {
           "kind": "wrong_option",
           "targetId": "cache_on_miss",
-          "text": "Timestamp polling can skip rows that commit late with an earlier updated_at and does not see hard deletes, and the time since the last poll does not show which changes reached search."
+          "text": "A transaction can set an earlier updated_at but commit after a later row was indexed, so the poller skips its change while the lag count reads zero."
         },
         {
           "kind": "wrong_option",
           "targetId": "nightly_rebuild",
-          "text": "A periodic rebuild may repair drift, but documents stay stale between runs and there is no auditable position from which to replay changes."
+          "text": "A crash after the offset commit but before the index write skips those changes on restart, while offset lag reports them as already handled."
         }
       ],
-      "reason": "The outbox makes source change and projection work discoverable across crashes; versioned idempotent application and a watermark make lag measurable while preserving an authoritative source.",
+      "reason": "The outbox entry commits together with the source change and stays pending until the index has applied it, so unfinished work remains visible as lag and is resent after a crash, including late commits.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "outbox_versioned_projection",
-          "text": "Keep canonical records authoritative; record each change in the same transaction via an outbox, project idempotently by source version, and expose a consumed watermark for lag and replay."
+          "text": "Commit each change with an outbox entry. A relay resends pending entries to the indexer, which applies them by source version, then marks them done. Lag is the oldest pending age."
         },
         {
           "optionId": "sync_fanout",
-          "text": "Commit the canonical record, then write the search document synchronously in the request path, retry failed writes inline, and treat the indexing error rate as index lag."
+          "text": "After each commit, the API publishes the versioned edit or delete to a durable queue, retrying until it is accepted. The indexer applies it by version. Lag is the unconsumed backlog."
         },
         {
           "optionId": "search_owns_fields",
-          "text": "Let search own the fields that editors change on its documents, reconcile them back to the database on a timer, and track the oldest unreconciled edit as index lag."
+          "text": "An outbox feeds the indexer, which applies changes by version. A reconciler also copies indexed records missing from the database back into it. Lag is the outbox backlog."
         },
         {
           "optionId": "cache_on_miss",
-          "text": "Poll the database for rows whose updated_at is newer than the previous run, overwrite their search documents, and use the time since the last poll as the lag figure."
+          "text": "With soft deletes, a poller runs at 10-second intervals and upserts by version the rows with updated_at above the highest value indexed. Lag counts the rows still above it."
         },
         {
           "optionId": "nightly_rebuild",
-          "text": "Rebuild the search index from current database rows on a nightly schedule, swap the new index in when it is complete, and show the age of the last rebuild as the lag."
+          "text": "An outbox relay fills a durable log. The indexer commits its offset on reading a batch, then background workers apply the batch by source version. Lag is the offset lag."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -63,7 +63,7 @@
     },
     "mentalUnitId": "BESD-N03-B03",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "In a search system, canonical records keep changing while search reads need denormalized documents that follow a change within a minute. Index lag must be measurable and must not be mistaken for loss of source data. Which design keeps clear who owns the facts, serves the reads and can be recovered?",
+    "prompt": "A database holds canonical records that are created, edited and deleted all the time. Search serves denormalized copies that must follow each change within a minute, even after crashes. Lag must be measurable and never mistaken for lost source data. Which design fits?",
     "questionId": "besd-n03-b03-i001",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/rules-materializedviews.html",
@@ -153,57 +153,57 @@
     "difficulty": "intermediate",
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "Partition/retention policy must preserve enough raw history for the promised rebuild horizon.",
-        "errorCorrection": "Deltas applied to an authoritative rollup cannot be checked against the raw data. A lock release is not a source watermark, and synchronous window locks or query-time repairs exceed the stated dashboard budget.",
-        "mechanismOrProperty": "Retain the complete accepted raw measurement history for the stated correction window. Isolated projection workers apply source identities/event times and publish a consumed watermark for exact rollup completeness; reads do not acquire ingestion-window locks or run multi-second repair.",
-        "scenarioApplication": "Retain the accepted 30-day raw history with source identity, derive partitioned rollups on isolated workers, and publish the consumed watermark. A dashboard reads completed projection state rather than holding ingestion locks or recomputing history."
+        "boundaryOrTradeoff": "Rollups can lag behind ingestion, and the reported positions make that lag visible. Exact rebuilding depends on keeping the raw measurements for the whole 30-day correction period.",
+        "errorCorrection": "A watermark in event time estimates progress through timestamps; it does not list which source records a rollup includes.",
+        "mechanismOrProperty": "Rollups are rebuildable projections of the raw measurements. Workers recompute the windows a correction touches and save each result together with the source positions it covers.",
+        "scenarioApplication": "The burst concentrates on a few series and current windows, so rollup work stays out of the ingest transaction. Reads return stored rollups with their positions instead of scanning raw rows within the 200 ms limit."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "sampled_raw",
-          "text": "A lost or repeated delta leaves the rollup wrong, and nothing recomputes it from the raw measurements that could correct it."
+          "text": "Unless deltas are deduplicated, a retry counts one twice, and no step recomputes rollups from raw rows or records what they include."
         },
         {
           "kind": "wrong_option",
           "targetId": "lock_release_completeness",
-          "text": "Releasing a lock does not identify the consumed source prefix. Late or unconsumed events can still belong to the window; persist the source watermark and retain replayable raw measurements."
+          "text": "A watermark tracks event time rather than consumed records, so late data behind it can be left out, as Flink does by default."
         },
         {
           "kind": "wrong_option",
           "targetId": "shared_sync_window",
-          "text": "A window update can hold its lock for a second, so a read that waits for it misses the 200-ms budget. Separate watermarked projections from ingestion transactions."
+          "text": "The burst targets a few series in the same windows, so writers queue on the same rollup rows until each commit and ingestion falls behind."
         },
         {
           "kind": "wrong_option",
           "targetId": "query_repair_rollup",
-          "text": "Query-time repair couples read latency to backfill work and can race ingestion; a separately versioned rebuildable rollup has a clearer write boundary."
+          "text": "During bursts the current windows are usually behind, so reads scan a growing set of raw rows and can miss the 200 ms limit."
         }
       ],
-      "reason": "Retained raw measurements support exact correction, and a persisted consumed watermark states projection completeness. Separate projection work avoids putting ingestion locks or repair work on the 200-ms read path.",
+      "reason": "Raw rows stay the record, so corrected rollups can be recomputed exactly. Workers do that outside ingestion and dashboard reads, and the saved source positions state what each figure includes.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "raw_plus_watermarked_rollups",
-          "text": "Append raw measurements with event time and source identity, and build rebuildable rollups with a persisted watermark."
+          "text": "Keep raw rows as the record; workers rebuild corrected rollups from them and save the source positions that each one covers."
         },
         {
           "optionId": "sampled_raw",
-          "text": "Make the rollups authoritative, apply each late correction to them as a delta, and keep raw data as an archive."
+          "text": "Treat rollups as the record; workers add each new value or correction to them as a delta and store raw rows for audit."
         },
         {
           "optionId": "lock_release_completeness",
-          "text": "Update recent rollups in place and mark a window complete when its writer lock is released; backfill late data later."
+          "text": "Build event-time window rollups in a stream job, keep raw rows, and report its watermark as the data that the figures include."
         },
         {
           "optionId": "shared_sync_window",
-          "text": "Update the current rollup in the ingestion transaction, so that a dashboard read sees a complete window."
+          "text": "Save each raw row and update its rollup in one transaction, so that rollups include the data accepted up to that moment."
         },
         {
           "optionId": "query_repair_rollup",
-          "text": "Allow a dashboard query to repair stale rollup buckets from the raw measurement range it reads."
+          "text": "Let a read that finds a rollup behind recompute it from raw rows, save it, and return it with the source position reached."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -211,7 +211,7 @@
     },
     "mentalUnitId": "BESD-N03-B03",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Telemetry ingestion retains every accepted raw measurement for 30 days so late corrections can reproduce exact rollups. Dashboard reads must return within 200 ms during 100,000-event/second bursts and expose the exact consumed source prefix. Ingest and projection workers have isolated capacity. A shared-window update can hold a lock for a second, while on-demand repair takes several seconds. Which authoritative-data and derived-rollup model meets the read and correction contract?",
+    "prompt": "A telemetry service takes bursts of 100,000 events/second, mostly for the same few series and current time windows. It keeps every accepted raw measurement for 30 days so that late corrections can reproduce exact rollups. Dashboard reads must return within 200 ms and state exactly which source data they include. Which design meets these needs?",
     "questionId": "besd-n03-b03-i007",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/rules-materializedviews.html",
@@ -890,55 +890,55 @@
     "difficulty": "intermediate",
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "Corrections produce a new versioned export rather than silently mutating a prior artifact.",
-        "mechanismOrProperty": "An immutable export manifest pins a consistent source cutoff, exact record versions, retained transformation/rule/format version and output hash. Retain those inputs and executable transformation so retry reproduces bytes; corrections produce a new export identity."
+        "boundaryOrTradeoff": "The cost is keeping row history, rule revisions and runnable old builds, plus a manifest that may list many row versions. Looking inputs up again by effective date, export format or timestamp is smaller but can resolve differently later.",
+        "mechanismOrProperty": "A rerun reproduces the output when every reference in the manifest resolves to the same content the original run read. With a deterministic exporter, retained row versions, rule revision and build, each named directly, give the same bytes."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "retry_current_rows",
-          "text": "Rows dated before the cutoff may have been corrected since, and the rules or format code may have changed, so the bytes can differ."
+          "text": "A retroactive correction changes which tax rule is effective in that period, so the rerun can load a different revision and produce different bytes."
         },
         {
           "kind": "wrong_option",
           "targetId": "file_correction_owner",
-          "text": "The export is a derived artifact; making it the correction source breaks linkage to authoritative payroll facts and reproducible transformation inputs."
+          "text": "An export format fixes the layout rather than the implementation, so another build for it may round, order or encode differently and change the bytes."
         },
         {
           "kind": "wrong_option",
           "targetId": "snapshot_current_rules",
-          "text": "Frozen rows alone do not freeze transformation semantics. A changed rule or formatter can produce different bytes; pin its version and source lineage with the immutable export identity."
+          "text": "A version number shows that a row has changed, but without stored row history the old values are lost, so the rerun cannot rebuild the export."
         },
         {
           "kind": "wrong_option",
           "targetId": "replace_manifest",
-          "text": "Keeping only the latest cutoff removes the evidence needed to reproduce or compare an earlier payroll export."
+          "text": "An edit stamped before the cutoff may commit after the run has read the rows, so the rerun includes a change that the original export did not see."
         }
       ],
-      "reason": "The immutable manifest binds output to a cutoff, source versions, and transformation so a retry can reproduce the same period while the source ledger remains authoritative.",
+      "reason": "The manifest names the row versions, rule revision and build that the run actually used, and all are kept, so a later rerun gets the same inputs despite corrections.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "immutable_export_manifest",
-          "text": "Store an immutable export manifest with the cutoff, source record versions, transformation version and output hash."
+          "text": "Keep row, rule and build history; list the row versions, rule revision and build the export used; a rerun loads those."
         },
         {
           "optionId": "retry_current_rows",
-          "text": "Save the cutoff date with each export, and on a repeat select the payroll rows dated before that cutoff."
+          "text": "Retain row, rule and build history; list the row versions, build and pay period; a rerun selects rules effective in that period."
         },
         {
           "optionId": "file_correction_owner",
-          "text": "Apply payroll corrections by editing the exported file, then import the revised totals into payroll."
+          "text": "Save row, rule and build history; list row versions, rule revision and export format; a rerun picks a build for that format."
         },
         {
           "optionId": "snapshot_current_rules",
-          "text": "Freeze payroll rows per export, rerun them with the current rule/format code on retry, and retain the original file hash."
+          "text": "Keep rule and build history; bump a version number on each row edit; list those, rule and build; a rerun loads them."
         },
         {
           "optionId": "replace_manifest",
-          "text": "Replace the prior manifest when a corrected export is generated and retain only the latest approved output."
+          "text": "Preserve row, rule and build history; list the rule revision and build; a rerun takes each row's last edit stamped by the cutoff."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -946,7 +946,7 @@
     },
     "mentalUnitId": "BESD-N03-B03",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "A finance operator exports payroll for a period. A repeated export must reproduce the same bytes and trace its source cutoff, even after payroll rows, tax rules and output-format code have changed. Which design keeps clear who owns the facts and makes the export reproducible and auditable?",
+    "prompt": "Finance must rerun a payroll export byte for byte and audit it. Its manifest records the cutoff (run start) and output hash. Rows are edited during runs; rows, tax rules and exporter code may be corrected later. The exporter is deterministic. How should inputs be kept, listed and reloaded?",
     "questionId": "besd-n03-b03-i023",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/rules-materializedviews.html",
@@ -1184,55 +1184,55 @@
     "difficulty": "advanced_operations",
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "Projection lag can preserve an old ownership label; authorization must use the authoritative policy state.",
-        "mechanismOrProperty": "Canonical cases own tenant, ownership and access policy. Build tenant-scoped search documents from case versions, then enforce current server-side authorization before returning each result; stale projected permissions never grant access."
+        "boundaryOrTradeoff": "The check adds case-store reads to each search and can remove hits, leaving a short page. It does not correct facet counts, which may lag on ownership, and it does not add a newly assigned case that the index has yet to show under its new owner.",
+        "mechanismOrProperty": "The query filter limits what the index counts and returns, using the tenant, which never changes, and the indexed owner. A per-hit read of the case store then applies the current owner before a case is listed, and the index remains a derived view that can be rebuilt from that store."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "indexed_tenant_filter",
-          "text": "A stale document can retain an old tenant after ownership changes; re-authorize each candidate against current ownership before disclosure."
+          "text": "The facet counts are computed over everything the query matched, so checks applied afterwards can drop hits but leave other tenants' cases counted."
         },
         {
           "kind": "wrong_option",
           "targetId": "search_status_owner",
-          "text": "Splitting status and ownership across independent writable authorities can produce a result authorized under stale case state; derive the index from versioned case records."
+          "text": "The index and case store have no shared atomic commit, so a failure between the two writes can leave them naming different owners, which listing never detects."
         },
         {
           "kind": "wrong_option",
           "targetId": "postfilter_tenant",
-          "text": "The filter trusts the tenant label in the index, which can be stale after reassignment, and global facet counts can still reveal other tenants."
+          "text": "An asynchronously updated read replica can trail the case store, so just after a reassignment it may still name the former owner and let the case be listed."
         },
         {
           "kind": "wrong_option",
           "targetId": "cached_authz",
-          "text": "Ownership may change during that TTL; current authorization must be checked before revealing a case result."
+          "text": "Event-driven clearing is asynchronous, so until the reassignment event is handled the cached IDs still list the case for its former owner."
         }
       ],
-      "reason": "Tenant-scoped projection improves retrieval, but the authoritative policy and current ownership check control access to every returned case.",
+      "reason": "Filtering by tenant inside the query keeps other tenants' cases out of both hits and counts, and checking each hit's current owner keeps reassigned cases off the list while the index lags.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "tenant_scoped_search_projection",
-          "text": "Index tenant-scoped documents from case versions, and authorize each result against the current case record before disclosure."
+          "text": "Filter the index query by tenant and owner, then check each hit's current owner in the case store before listing it."
         },
         {
           "optionId": "indexed_tenant_filter",
-          "text": "Filter search results by the tenant_id embedded in each document before returning them."
+          "text": "Run the index query on the agent's terms, then apply tenant and owner checks from the case store before responding."
         },
         {
           "optionId": "search_status_owner",
-          "text": "Let the search index own mutable case status while the case service remains authoritative for tenant assignment."
+          "text": "Update the index before confirming a reassignment, then filter the index query by tenant and owner when listing cases."
         },
         {
           "optionId": "postfilter_tenant",
-          "text": "Search globally, then have the API remove results whose indexed tenant differs from the caller."
+          "text": "Filter the index query by tenant and owner, then check each hit's current owner in a read replica of the case store."
         },
         {
           "optionId": "cached_authz",
-          "text": "Reuse a cached ownership decision for the search TTL, then refresh ownership asynchronously."
+          "text": "Cache the agent's case IDs, clear them on reassignment events, and filter the index query by tenant and those IDs."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1240,7 +1240,7 @@
     },
     "mentalUnitId": "BESD-N03-B03",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "In customer support search, every result must respect tenant and ownership boundaries, and the ownership of a case can change at any time. Agents need denormalized searchable case text and facets. Which data-ownership and derived-projection design keeps the authoritative facts clear while meeting the read need and supporting recovery?",
+    "prompt": "One index query returns case hits and facet counts. A case never changes tenant, but its owner can change at any time. Listed cases must be ones the agent owns now. Counts may lag but must never include another tenant's cases. The index is derived from the case store. Which design fits?",
     "questionId": "besd-n03-b03-i031",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/rules-materializedviews.html",

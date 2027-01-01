@@ -7,55 +7,55 @@
     "difficulty": "foundational",
     "feedback": {
       "details": {
-        "errorCorrection": "A durable unique claim on (tenantId, documentId, extractionVersion) is taken before the provider call, so concurrent retries meet one operation. A lease or queue deduplication can end while the outcome is still unknown; that state has to stay recorded and be reconciled before another billable call.",
-        "scenarioApplication": "Document IDs are tenant-local; workers read by tenant/document and retries can follow an ambiguous provider response."
+        "errorCorrection": "Lease expiry, fencing tokens, rollback and redelivery change your own system's state, but they do not show or undo what an external provider has billed.",
+        "scenarioApplication": "The unique key includes tenantId and documentId, which keeps tenants apart and serves the workers' reads. The trade-off is that a job whose worker crashed before calling may also wait for reconciliation, which delays it but avoids a possible second charge."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i001_cache_retry",
-          "text": "An expired lease shows that the worker stopped holding it, not what the provider did, so the next worker can start a second billable call."
+          "text": "The provider does not check fencing tokens, so a successor calling after lease expiry can bill again; the token merely rejects the stale worker's save."
         },
         {
           "kind": "wrong_option",
           "targetId": "i001_read_then_insert",
-          "text": "Nothing is recorded before the call, so concurrent retries, or a retry after a lost response, find no record and call the provider again."
+          "text": "A crash before commit rolls back the row but not the provider's charge, so the retry finds no trace of the attempt and bills a second time."
         },
         {
           "kind": "wrong_option",
           "targetId": "i001_eventual_projection",
-          "text": "Document IDs repeat across tenants, so two tenants can share one key, and the prompt does not say that the provider deduplicates."
+          "text": "A crash after the call but before the save causes redelivery, and the next consumer finds no saved result and calls the provider a second time."
         },
         {
           "kind": "wrong_option",
           "targetId": "i001_one_global_partition",
-          "text": "Queue deduplication filters repeated enqueues for a limited window; a redelivered message still reaches a worker that calls the provider again."
+          "text": "The insert guards the stored result rather than the call, so two workers can both find nothing saved and both be billed before either writes."
         }
       ],
-      "reason": "Document IDs can repeat across tenants, so operation identity must include tenantId; an unknown provider outcome still needs reconciliation before another billable call.",
+      "reason": "The row is committed before the call and does not free itself, so a successor sees that a billable call may already have happened. With no provider idempotency, a missing result must be reconciled rather than treated as permission to call again.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "i001_tenant_document_version_claim",
-          "text": "Uniquely claim (tenantId, documentId, extractionVersion); index tenant/document reads and reconcile unknown outcomes before another billable call"
+          "text": "Commit a unique (tenantId, documentId, extractionVersion) row before the call; a successor seeing no result holds it for reconciliation"
         },
         {
           "optionId": "i001_cache_retry",
-          "text": "Claim (tenantId, documentId, extractionVersion) with a short lease, and let another worker call the provider once that lease expires"
+          "text": "Lease a unique (tenantId, documentId, extractionVersion) row to one worker at a time; each takeover raises a fencing token checked on save"
         },
         {
           "optionId": "i001_read_then_insert",
-          "text": "Look up an operation record by (tenantId, documentId, extractionVersion), call the provider when none exists, then save the outcome"
+          "text": "In one serializable transaction, insert a unique (tenantId, documentId, extractionVersion) row, make the call and store the result"
         },
         {
           "optionId": "i001_eventual_projection",
-          "text": "Send documentId with the extraction version as the provider idempotency key, and let it discard repeats"
+          "text": "Commit a unique (tenantId, documentId, extractionVersion) row with an outbox message; a consumer acknowledges it after saving the result"
         },
         {
           "optionId": "i001_one_global_partition",
-          "text": "Enqueue one message per (tenantId, documentId, extractionVersion) and rely on queue deduplication to stop a second provider call"
+          "text": "Make stored results unique on (tenantId, documentId, extractionVersion), and save each outcome with an insert-if-absent write"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -63,7 +63,7 @@
     },
     "mentalUnitId": "BESD-N03-B01",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "In a document processing system, a processing coordinator must submit an extraction job. Document IDs are unique only within a tenant, and workers read by (tenantId, documentId). The provider may delay or lose a response; a retry of the same extraction must not cause a second billable call. What data model and enforcement boundary best satisfy these access patterns and the stated invariant?",
+    "prompt": "A document processing coordinator submits billable extraction jobs. Document IDs are unique only within a tenant, and workers read by (tenantId, documentId). Workers can crash or stall and others take over. The provider may delay or lose a response and has no idempotency keys. No retry of an extraction may bill twice. Which data model and enforcement point fit?",
     "questionId": "besd-n03-b01-i001",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",
@@ -150,56 +150,56 @@
     "difficulty": "intermediate",
     "feedback": {
       "details": {
-        "errorCorrection": "Freshness age is not evidence of source absence. Verify a missing/stale entry at its canonical identity, and distinguish successful not-found from inability to reach the owner.",
-        "mechanismOrProperty": "Canonical assets own existence and revision under (tenantId, assetId). A bounded-fresh derived entry serves normal reads; on a miss or exceeded freshness bound, query that canonical identity/version. A failed verification returns UNKNOWN or unavailable, while an authoritative not-found result can establish absence.",
-        "scenarioApplication": "The 10,000-read/second fast path uses the bounded copy; fewer than 100 exceptional source checks remain below the 500-lookups/second owner budget. A missing projection row cannot become a false 404 during publication lag or a source outage."
+        "errorCorrection": "A missing or expired copy says nothing about whether the asset exists at the source.",
+        "mechanismOrProperty": "Freshness is measured against the source, not from when a cache was filled or how far a consumer trails its queue. Fewer than 100 source checks per second stay within the 500 lookups per second budget while confirmed copies serve the other reads.",
+        "scenarioApplication": "When the pipeline lags, an unconfirmed or missing asset is looked up at the source. During an outage, reads without a copy confirmed within five seconds return unavailable, which gives up some availability to keep answers truthful."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i004_cache_as_authority",
-          "text": "An expired entry means the copy is old; the source may still hold the asset, so existing assets are reported as missing."
+          "text": "A late or lost publish event, or an invalidation that overtakes the lookup reply, can leave \"not found\" cached well past five seconds."
         },
         {
           "kind": "wrong_option",
           "targetId": "i004_scan_all_assets",
-          "text": "A timeout or error also returns no asset, so a source outage gets stored as absence and reported as missing."
+          "text": "Consumer lag counts only changes that reached the consumer's queue, so a stall before the queue shows low lag while copies age past five seconds."
         },
         {
           "kind": "wrong_option",
           "targetId": "i004_projection_presence",
-          "text": "The filter is as old as its last rebuild, so a newly published asset is not in it and is reported as missing."
+          "text": "The five-second TTL starts at cache fill, so a row already lagging when read can be served far beyond the allowed staleness."
         },
         {
           "kind": "wrong_option",
           "targetId": "i004_replicate_every_write",
-          "text": "If the second write fails, the read store stays behind the source, and its miss is reported as a missing asset."
+          "text": "An asynchronous replica can lag without a bound and keep answering during a source outage, so an existing asset may be reported as not found."
         }
       ],
-      "reason": "A missing copy does not establish canonical absence. Keyed source/version verification on rare misses distinguishes projection lag and source unavailability while the normal read path stays within the source budget.",
+      "reason": "It trusts a copy only while it is known to be current within five seconds and otherwise asks the source. \"Not found\" comes from a successful source reply, and a failed call is reported as unavailable, not as absence.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "i004_source_verified_asset_read",
-          "text": "Key canonical existence/version by (tenantId, assetId); serve bounded-fresh copies, check the source on a miss, and report UNKNOWN if verification is unavailable"
+          "text": "Serve asset copies confirmed current within 5 s, otherwise ask the source; return its row or \"not found\", and report unavailable if that call fails"
         },
         {
           "optionId": "i004_cache_as_authority",
-          "text": "Key copies by (tenantId, assetId) with a five-second TTL, drop each expired entry, and answer not found until the next publication refills it"
+          "text": "Use asset copies confirmed within 5 s, otherwise query the source; cache its \"not found\" and invalidate it on publish; report unavailable if the query fails"
         },
         {
           "optionId": "i004_scan_all_assets",
-          "text": "Cache each source lookup by (tenantId, assetId), storing an empty negative entry when the lookup does not return an asset"
+          "text": "Trust asset copies while consumer lag is under 5 s; on higher lag or a miss, ask the source; return its row or \"not found\", or unavailable if that fails"
         },
         {
           "optionId": "i004_projection_presence",
-          "text": "Rebuild a Bloom filter of asset keys from the derived store, and answer not found for keys the filter does not contain"
+          "text": "Cache asset rows from the derived store for 5 s, asking the source when the store lacks a row; report unavailable if that call fails"
         },
         {
           "optionId": "i004_replicate_every_write",
-          "text": "Write each asset change to the source and then to the read store from one handler, and serve reads from that store"
+          "text": "Check missing or over-5-s-old asset copies on an asynchronous source replica; return its row or \"not found\", and report unavailable if it is unreachable"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -207,7 +207,7 @@
     },
     "mentalUnitId": "BESD-N03-B01",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "A media API reads assets by (tenantId, assetId) at 10,000 requests/second. Canonical owners allow 500 lookups/second; fewer than 100 reads/second concern a missing or stale derived entry. A derived copy may lag for several seconds while the source still contains the asset. Reads may be at most five seconds stale, and a source outage must not be reported as a missing asset. Which key/read model preserves these access and existence requirements?",
+    "prompt": "A media API reads assets by (tenantId, assetId) at 10,000 requests/second. The source of truth allows 500 lookups/second; under 100 reads/second find the derived copy missing or stale. The pipeline feeding that copy can lag several seconds. Every answer, including \"not found\", may be at most five seconds out of date. A source outage must not be reported as a missing asset. Which read design meets these needs?",
     "questionId": "besd-n03-b01-i004",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",
@@ -581,55 +581,55 @@
     "difficulty": "advanced_security",
     "feedback": {
       "details": {
-        "errorCorrection": "An enqueue acknowledgement follows a durable job record. A claim must not delete that record, and it needs a bounded lease so that another worker can resume from the last checkpoint after a replacement.",
-        "scenarioApplication": "Workers claim jobs by (queue, jobId), update durable progress/checkpoints, and acknowledge completion. Interactive requests should only enqueue and read job status; worker replacement must not erase accepted work."
+        "errorCorrection": "Durable storage of a job is not enough by itself: the claim must also be released when its holder dies, and checkpoints must be committed while the render is still running.",
+        "scenarioApplication": "With spot VMs rendering for hours, commit the job where workers claim it before replying, renew a short lease while rendering, and commit each checkpoint so that a replacement worker can read it."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i012_memory_only_queue",
-          "text": "Once the record is deleted at claim time, a replaced worker takes the job's last copy with it."
+          "text": "Once the message is acked the queue drops it, so a reclaimed VM leaves a saved checkpoint that no other worker is ever handed."
         },
         {
           "kind": "wrong_option",
           "targetId": "i012_request_thread_work",
-          "text": "A broker restart drops queued jobs that were already acknowledged, and checkpoints cannot bring back a job that had not started."
+          "text": "If the API process dies after replying but before queueing the ID, the accepted job has a row that no worker ever picks up."
         },
         {
           "kind": "wrong_option",
           "targetId": "i012_status_projection_authority",
-          "text": "A status projection is updated later, so after a restart an accepted job can be missing from it and never resumed."
+          "text": "When the worker dies, its open transaction rolls back the checkpoint updates along with the lock, so the next worker starts the render over."
         },
         {
           "kind": "wrong_option",
           "targetId": "i012_unbounded_retry",
-          "text": "A replaced worker never reports done and the claim does not return to the queue, so the accepted job is stuck."
+          "text": "A VM reclaimed for good never reloads its rows and a replacement has a different ID, so the job stays claimed until someone repairs it by hand."
         }
       ],
-      "reason": "An enqueue acknowledgement is safe only after accepted work and its resume state are durable.",
+      "reason": "The job is on record before the API replies and stays there until it is done. A dead worker stops renewing its lease, so another worker claims the row and continues from the committed checkpoint.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "i012_persist_each_accepted",
-          "text": "Persist jobId and checkpoint before enqueue acknowledgement; bounded workers can resume the job"
+          "text": "Commit a job row, then reply; a worker holds a short, renewed lease on it, commits checkpoints, and marks it done at the end"
         },
         {
           "optionId": "i012_memory_only_queue",
-          "text": "Persist the jobId before acknowledging, and delete the job record when a worker claims it for rendering"
+          "text": "Put the job on a durable queue, then reply; a worker acks the message on receipt and commits checkpoints to a jobs database"
         },
         {
           "optionId": "i012_request_thread_work",
-          "text": "Acknowledge after publishing the job to an in-memory broker queue, and have workers checkpoint to the database"
+          "text": "Commit a job row, reply, then queue its ID durably; a worker leases the message, commits checkpoints, and acks at the end"
         },
         {
           "optionId": "i012_status_projection_authority",
-          "text": "Treat an eventually updated status projection as the job ledger"
+          "text": "Save the job as a row, then reply; a worker locks it in one transaction for the whole render and updates checkpoints inside it"
         },
         {
           "optionId": "i012_unbounded_retry",
-          "text": "Keep the job in a durable store, and leave each claim with its worker ID until that same worker reports done"
+          "text": "Store a job row, then reply; a worker writes its VM ID on the row, commits checkpoints, and on restart reloads rows with that ID"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -637,7 +637,7 @@
     },
     "mentalUnitId": "BESD-N03-B01",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "In a video transcoding system, a media workflow must start a rendition job. Workers claim jobs by (queue, jobId), and interactive requests enqueue work or read status. A process may be replaced during a rendition; accepted jobs must remain resumable. What data model and enforcement boundary best satisfy these access patterns and the stated invariant?",
+    "prompt": "In a video transcoding service, workers on spot VMs, which may be reclaimed for good, claim jobs by (queue, jobId) and render for hours, saving checkpoints. Any process can die at any moment. Every job the API accepts must still finish without manual repair, continuing from its last checkpoint. Which design does this?",
     "questionId": "besd-n03-b01-i012",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",
@@ -653,55 +653,55 @@
     "difficulty": "advanced_operations",
     "feedback": {
       "details": {
-        "errorCorrection": "Why not “Persist the rollout choice in every customer record, so that one read returns both the flag and the data”? It fails because rollback would then depend on a risky data migration.",
-        "scenarioApplication": "The rollout service reads capability by (tenantId, cohortId) and writes rollout versions separately from customer records. Disabling a rollout must not require rewriting persisted user data."
+        "errorCorrection": "Turning a flag off changes the code path, not the data already written.",
+        "scenarioApplication": "For a (tenantId, cohortId) rollout, keep the switch in one place that the server consults on each request, and keep the old representation current while the new path is on. The extra write cost buys an immediate switch-off after which the previous version sees the latest edits."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i013_rewrite_customer_rows",
-          "text": "Disabling the rollout would then need a bulk rewrite of customer records, which is slow and risky."
+          "text": "Disabling a cohort means updating each of its rows, so some customers stay on the new path until that bulk write finishes."
         },
         {
           "kind": "wrong_option",
           "targetId": "i013_client_only_flag",
-          "text": "Running clients keep the enabled path after the server disables it, so rollback waits for restarts and new-path writes continue."
+          "text": "Tokens issued before the disable still carry the enabled flag, so those sessions stay on the new path until the tokens are replaced."
         },
         {
           "kind": "wrong_option",
           "targetId": "i013_one_way_schema",
-          "text": "Removing the old fields ends the rollback window: after disabling, the previous version no longer finds the data it reads."
+          "text": "Edits made while the flag was on land in the added columns alone, so after the disable the previous version reads stale values from the existing ones."
         },
         {
           "kind": "wrong_option",
           "targetId": "i013_global_unscoped_flag",
-          "text": "A deployed build serves the tenants routed to it regardless of cohort, so redeploying cannot disable one tenant cohort."
+          "text": "The old format is updated asynchronously, so changes still waiting in the stream at disable time are missing when the previous version reads."
         }
       ],
-      "reason": "Keeping rollout state separate from customer rows lets one tenant cohort be disabled without rewriting customer data. While the new capability only adds fields, the previous version can still read those rows.",
+      "reason": "The server reads the cohort's single rollout entry on each request, so a disable applies to the next request. Writing both formats in one transaction keeps the data the previous version reads current at the moment of switch-off.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "i013_store_rollout_configuration",
-          "text": "Keep versioned rollout state by tenant and cohort apart from customer rows, and have the server check it"
+          "text": "Server checks a rollout table on each request; while on, it saves both the old and new formats in one transaction"
         },
         {
           "optionId": "i013_rewrite_customer_rows",
-          "text": "Persist the rollout choice in every customer record, so that one read returns both the flag and the data"
+          "text": "Server reads a flag copied onto each row; while on, it saves both the old and new formats in one transaction"
         },
         {
           "optionId": "i013_client_only_flag",
-          "text": "Keep the cohort's flag in each client's local storage, and refresh it from the server at the next app restart"
+          "text": "A session token carries the flag from a rollout table; while on, the server saves both old and new formats in one transaction"
         },
         {
           "optionId": "i013_one_way_schema",
-          "text": "Store rollout state by tenant and cohort, and drop the old fields from that cohort's rows once it is enabled"
+          "text": "A rollout table is checked on each request; while on, the server saves to added columns, keeping the existing ones intact"
         },
         {
           "optionId": "i013_global_unscoped_flag",
-          "text": "Select the code path by application version, and roll a cohort back by redeploying the previous build"
+          "text": "Per request, the server consults a rollout table; while on, it saves the new format and streams each change into the old one"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -709,7 +709,7 @@
     },
     "mentalUnitId": "BESD-N03-B01",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "A release operator enables a capability for a customer cohort and reads rollout state by (tenantId, cohortId). When a rollout is disabled, the previous application version must still be able to read customer data. Which data model and enforcement point fit?",
+    "prompt": "A capability enabled per (tenantId, cohortId) saves customer edits in a new format that the previous app version can't read. Disabling a cohort must take effect at once, and the previous version must then read current customer data. Which data model and enforcement point fit?",
     "questionId": "besd-n03-b01-i013",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",
@@ -796,54 +796,54 @@
     "difficulty": "advanced_transfer",
     "feedback": {
       "details": {
-        "errorCorrection": "Why not “Persist route jobs by jobId; serve urgent ones first from a queue shared by all workers”? Priority picks the next job but cannot free a busy worker, so long bulk recalculations can occupy the pool while urgent routes wait."
+        "errorCorrection": "Priority only orders the jobs still waiting, while reserved capacity keeps long bulk jobs from occupying the workers urgent jobs need; the price is that reserved workers may sit idle when little urgent work arrives."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i016_single_global_fifo",
-          "text": "Priority picks the next job but cannot free a busy worker, so long bulk recalculations can occupy the pool while urgent routes wait."
+          "text": "Priority picks which waiting job goes next but cannot free a busy worker, so urgent routes wait once long bulk jobs fill the pool."
         },
         {
           "kind": "wrong_option",
           "targetId": "i016_memory_only_routes",
-          "text": "A job held only in the dispatch process queue disappears on restart, although the request was already acknowledged."
+          "text": "A job still waiting for a worker has not been saved yet, so a process restart loses work that had already been accepted."
         },
         {
           "kind": "wrong_option",
           "targetId": "i016_retry_hot_loop",
-          "text": "A start rate does not limit how many long jobs run at once, so bulk work can still pile up until no worker is free."
+          "text": "A start-rate cap limits running jobs indirectly, and with no upper bound on job duration, long bulk jobs can still fill the pool and delay urgent routes."
         },
         {
           "kind": "wrong_option",
           "targetId": "i016_cache_route_state",
-          "text": "A cache can evict job progress, and the current request does not hold enough to rebuild the accepted state."
+          "text": "A lent worker stays busy for many minutes, so during a bulk run the whole reserve can be occupied when an urgent request arrives."
         }
       ],
-      "reason": "Bulk recalculation must not consume the reserved capacity needed to dispatch urgent routes.",
+      "reason": "The index serves reads by urgency and requestedAt, saving on acceptance lets waiting jobs survive a restart, and workers that take no bulk jobs can start urgent routes within seconds if the reserve is sized for urgent load.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "i016_persist_route_jobs",
-          "text": "Persist route jobs by jobId; reserve worker capacity for urgent work and bound recalculation"
+          "text": "Key route jobs by jobId, index (urgency, requestedAt), save on acceptance, and reserve some workers that take no bulk jobs"
         },
         {
           "optionId": "i016_single_global_fifo",
-          "text": "Persist route jobs by jobId; serve urgent ones first from a queue shared by all workers"
+          "text": "Save route jobs on acceptance by jobId, index (urgency, requestedAt), and let a shared pool run urgent jobs first"
         },
         {
           "optionId": "i016_memory_only_routes",
-          "text": "Acknowledge route requests when they enter the dispatch process queue"
+          "text": "Reserve some workers that take no bulk jobs, key route jobs by jobId, index (urgency, requestedAt), and save each as it starts"
         },
         {
           "optionId": "i016_retry_hot_loop",
-          "text": "Cap bulk job starts per minute, persist jobs by jobId, and let free workers run them"
+          "text": "Cap bulk starts per minute, serve urgent jobs first, key by jobId, index (urgency, requestedAt), and save on acceptance"
         },
         {
           "optionId": "i016_cache_route_state",
-          "text": "Keep job progress in a cache and reconstruct missing state from the current route request"
+          "text": "Hold workers for urgent jobs, lend them to bulk while idle, key by jobId, index (urgency, requestedAt), and save on acceptance"
         }
       ],
       "scoringMethod": "exact_selected_set",

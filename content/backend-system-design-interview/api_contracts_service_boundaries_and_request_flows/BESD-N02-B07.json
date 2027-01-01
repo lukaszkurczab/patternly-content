@@ -7,8 +7,8 @@
     "difficulty": "foundational",
     "feedback": {
       "type": "choice_single",
-      "reason": "The provider exceeds the request SLA, so the contract needs a bounded call deadline, one attempt owner, and local isolation. Jitter spreads eligible retries without multiplying them across layers.",
-      "details": "Release the caller at its 700 ms limit and finish the delivery in the background. Give each provider attempt its own deadline above the usual 1.5 seconds, and let one layer own at most three attempts, with jittered backoff for transient failures only. Bound the in-flight requests for this provider and report terminal or deferred outcomes. Do not retry validation or authentication failures, and do not couple other providers to its breaker. This contains both waiting and retry amplification.",
+      "reason": "It separates the caller's 700 ms wait from the send's own longer deadline, keeps retries in one layer, and stops the slow provider from using the capacity meant for healthy ones.",
+      "details": "Caller deadline: answer 'pending' by 700 ms and let the provider attempt continue in the background. Attempt deadline: size it from the provider's slow-tail latency, not from the usual 1.5 seconds or the caller's limit. Retries: one layer owns a bounded number of retries with jittered backoff, so the layers do not multiply load. Isolation: limit in-flight calls per called provider, so a slow one fills only its own share. Error correction: a timeout does not prove that nothing was sent, so this contract by itself does not rule out duplicate notifications.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -18,17 +18,17 @@
         {
           "kind": "wrong_option",
           "targetId": "no_deadline",
-          "text": "Three attempts of 700 ms can hold the caller and its slot for over two seconds, far past the point where the caller gave up."
+          "text": "Cancelling does not undo a send the provider is already making, so the queued resend can deliver the notification twice and spends extra attempts."
         },
         {
           "kind": "wrong_option",
           "targetId": "retry_permanent",
-          "text": "Permanent errors will not recover through retry and waste the bounded provider capacity."
+          "text": "Each worker also calls healthy providers, so the slow one can fill that worker's cap and trip its breaker, which blocks those calls too."
         },
         {
           "kind": "wrong_option",
           "targetId": "global_failure_domain",
-          "text": "The slow provider fills the shared pool and trips the shared breaker, so calls to healthy providers are delayed or stopped."
+          "text": "A limit set at the usual reply time abandons many slower sends that would succeed, and retrying them can send duplicate notifications."
         }
       ]
     },
@@ -38,7 +38,7 @@
       "options": [
         {
           "optionId": "notification_bounded_retry",
-          "text": "Use one retry owner with a bounded attempt budget and provider deadline; release the caller slot at its SLA."
+          "text": "Return 'pending' by 700 ms; one retry owner gives each try a limit well above 1.5 s, and caps in-flight calls per provider."
         },
         {
           "optionId": "retry_every_layer",
@@ -46,21 +46,21 @@
         },
         {
           "optionId": "no_deadline",
-          "text": "Give each attempt a 700 ms timeout and let the delivery worker make three attempts while the caller waits."
+          "text": "Reply 'pending' at 700 ms and cancel the call; one retry owner resends it from a queue, with an in-flight cap per provider."
         },
         {
           "optionId": "retry_permanent",
-          "text": "Retry timeouts, validation errors, and authentication failures identically, up to three times with jitter."
+          "text": "At 700 ms, answer 'pending' and let the send run long; one retry owner, and each worker gets its own in-flight cap and breaker."
         },
         {
           "optionId": "global_failure_domain",
-          "text": "Let the delivery worker own bounded retries, and share one concurrency pool and breaker across providers."
+          "text": "Answer 'pending' within 700 ms; one retry owner ends each try at 1.5 s, with an in-flight cap for each provider."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B07",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A notification provider usually answers in 1.5 seconds, but the caller gives up after 700 ms. The SDK, the gateway and the delivery worker can each retry, and the same service also calls other, healthy providers. A delivery may get at most three attempts, with jittered backoff. What timeout and retry contract fits?",
+    "prompt": "A notification provider usually answers in 1.5 s, but callers give up after 700 ms; a send may finish later. The SDK, gateway and delivery worker can each add at most three attempts after the first, with jittered backoff. Each worker also calls other, healthy providers. What timeout and retry contract fits?",
     "questionId": "besd-n02-b07-i018",
     "sourceRefs": [
       "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",
@@ -355,8 +355,8 @@
     "difficulty": "advanced",
     "feedback": {
       "type": "choice_single",
-      "reason": "Deadline and cancellation control work lifetime, while tenant authorization is a non-negotiable query boundary. Propagate cancellation without changing the scope predicate.",
-      "details": "Derive the tenant from authenticated identity and authorize the case before starting the query. Carry the deadline/cancel signal into database operations and stop work when canceled; ignore late results. If the deadline is exceeded, return a timeout/unavailable outcome scoped to that request. A gateway timeout, a statement timeout or checks before and after the query do not by themselves stop work when the caller cancels, and an authorization decision must not be reused across tenants to save time.",
+      "reason": "Each new keystroke makes the previous search useless, often before its time limit, so its cancel signal must reach the database call; the driver can then tell the server to abort that statement and free capacity.",
+      "details": "{\"explanation\":\"Pass the request's context, carrying both the cancel signal and the 300 ms deadline, into the database call, and keep the tenant predicate in the query. A replaced search can then be stopped while it is still running, instead of when its time limit expires.\",\"trap\":\"A statement timeout bounds how long a query runs but does not react when the caller gives up early. A gateway timeout bounds how long the caller waits. Checks in application code cannot interrupt a statement that has yet to return rows.\",\"rule\":\"Give each piece of running work a lifetime tied to the callers who still need it. A query shared between callers must not be tied to one caller's cancel.\",\"errorCorrection\":\"A server-side cancel is best-effort, so keep a time limit as a backstop.\"}",
       "messages": [
         {
           "kind": "wrong_option",
@@ -366,17 +366,17 @@
         {
           "kind": "wrong_option",
           "targetId": "ignore_cancel",
-          "text": "A caller who cancels at 50 ms leaves the query running for up to the full statement limit, spending capacity on a result nobody will read."
+          "text": "A statement timeout fires when its time is up, so a search replaced early keeps using scarce database capacity until then."
         },
         {
           "kind": "wrong_option",
           "targetId": "client_filter",
-          "text": "Checks around the query cannot interrupt it: a cancel that arrives mid-execution leaves the expensive work running to the end."
+          "text": "A ranked search sorts before returning its first row, so checks between rows cannot interrupt the expensive work while it runs."
         },
         {
           "kind": "wrong_option",
           "targetId": "retry_cancelled_new_query",
-          "text": "A decision taken once per session misses a grant revoked since and a later search for another tenant, and a caller's cancel before 300 ms still does not reach the query."
+          "text": "If the first caller abandons the search, the shared query is canceled and fails for others still waiting on its result."
         }
       ]
     },
@@ -386,7 +386,7 @@
       "options": [
         {
           "optionId": "support_cancel_authorized",
-          "text": "Propagate cancellation to the tenant-authorized query and stop work at its 300 ms deadline."
+          "text": "Propagate cancellation and the 300 ms deadline into the database call to abort the running query."
         },
         {
           "optionId": "skip_auth_on_deadline",
@@ -394,21 +394,21 @@
         },
         {
           "optionId": "ignore_cancel",
-          "text": "Set a 300 ms statement timeout and let a canceled caller’s query run until that limit fires."
+          "text": "Give each database statement a timeout equal to what remains of the 300 ms, so the server stops it then."
         },
         {
           "optionId": "client_filter",
-          "text": "Check the cancel signal before the tenant-authorized query and again before serializing its rows."
+          "text": "Check the request's cancel signal before the query and between result rows, and stop reading once it is set."
         },
         {
           "optionId": "retry_cancelled_new_query",
-          "text": "Check tenant access once per support session, reuse the result, and cancel the query at 300 ms."
+          "text": "Share one running query for identical tenant searches, tied to the first caller's cancel signal."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B07",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A tenant-scoped support search has a 300 ms deadline and supports cancellation. Cancellation must stop expensive query work, but it must never skip tenant authorization or return another tenant’s results. What deadline/cancellation contract fits?",
+    "prompt": "A tenant-scoped, ranked case search has a 300 ms deadline. It runs as agents type, each keystroke replacing the last search, and the database is near capacity. How should the service run these queries?",
     "questionId": "besd-n02-b07-i023",
     "sourceRefs": [
       "https://grpc.io/docs/guides/cancellation/",
@@ -424,8 +424,8 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "Retry depends on outcome class: temporary dependency errors may retry within budget, while not-found and stale states are semantically distinct. A deadline bounds the read even during source outage.",
-      "details": "Use a finite request deadline. Return metadata with its age when within the 20-second policy; return stale/not-yet-indexed if the projection exceeds it, confirmed 404 only when source absence is known, and 503 when the source cannot answer. Retry only transient failures with a bounded attempt policy owned by one layer. Never turn a dependency outage into absence or present an over-age value as current.",
+      "reason": "One 1-second deadline covers all attempts and backoff, while a small retry cap limits the calls and only failures that a retry can fix are repeated.",
+      "details": "Deadline: it bounds the user's total wait across every attempt and pause, whereas a per-attempt timeout restarts the clock on each try. Retry policy: one layer retries explicitly transient source failures a capped number of times with backoff; a confirmed 404 or a stale result is returned as it is. Outcomes: an over-age value is reported as stale, known absence as 404, and a source that cannot answer as unavailable. Error correction: a deadline alone does not limit how many calls a read makes.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -435,17 +435,17 @@
         {
           "kind": "wrong_option",
           "targetId": "stale_as_current",
-          "text": "An unreachable source gives no evidence about the asset; a 404 states it is absent, and clients may drop or cache that false answer."
+          "text": "The deadline limits time but not the call count, so fast failures become a tight retry loop against the struggling source."
         },
         {
           "kind": "wrong_option",
           "targetId": "outage_as_missing",
-          "text": "A deadline longer than the outage ties up callers and connections for minutes per read, which defeats bounding a metadata lookup."
+          "text": "Three tries of up to 800 ms each, plus backoff, can keep the user waiting well over 2 seconds, past the page's 1-second budget."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_source_wait",
-          "text": "Presenting the cached value as current hides that it may be past the 20-second bound; it has to be reported as stale or unavailable."
+          "text": "An over-age result is a successful read of a lagging projection, so retrying it spends the time budget and adds load instead of reporting it as stale."
         }
       ]
     },
@@ -455,7 +455,7 @@
       "options": [
         {
           "optionId": "metadata_bounded_semantic_retry",
-          "text": "Retry only explicitly transient source failures within a short deadline; report stale, missing and unavailable separately."
+          "text": "The service retries explicitly transient source failures at most twice, with backoff, within one 1-second deadline."
         },
         {
           "optionId": "retry_404_forever",
@@ -463,21 +463,21 @@
         },
         {
           "optionId": "stale_as_current",
-          "text": "Retry transient source failures briefly, then answer 404 so callers stop adding load during the outage."
+          "text": "In the service, retry explicitly transient source failures back-to-back while one 1-second deadline lasts."
         },
         {
           "optionId": "outage_as_missing",
-          "text": "Allow a 150-second deadline to outlast the outage, then report stale, missing or unavailable separately."
+          "text": "Let the service retry explicitly transient source failures at most twice, with backoff, timing out each try at 800 ms."
         },
         {
           "optionId": "unbounded_source_wait",
-          "text": "Once bounded retries of a transient failure are spent, serve the last cached value as a current result."
+          "text": "Have the service retry explicitly transient source failures and data over 20 s old at most twice, with backoff, within 1 s."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B07",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A file page reads metadata while the user waits. The metadata projection can return data up to 20 seconds stale. A source outage may last 2 minutes, and retrying a 404 cannot repair it. What deadline and retry policy should a metadata read use?",
+    "prompt": "A file page allows 1 s for a metadata read from a source and its projection. Data over 20 s old is stale. A source outage may last 2 min. Stale, missing and unavailable are reported apart. Missing means 404; retrying a 404 cannot repair it. What retry design fits?",
     "questionId": "besd-n02-b07-i024",
     "sourceRefs": [
       "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",
@@ -493,8 +493,8 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "A timeout creates an unknown physical outcome. Preserve the same command identity and let the actuation owner deduplicate; stopping the caller wait is not cancellation of the accepted command.",
-      "details": "Use one operation identity from acceptance through every delivery and device retry. The device records the identity at the physical effect boundary and returns the prior result for a replay. If actuation may have occurred without a recorded response, report unknown and reconcile rather than issuing a fresh command. Bound delivery attempts and distinguish cancel-wait from an explicit command-cancel operation.",
+      "reason": "After the timeout the physical outcome is unknown. Keeping the same ID and letting the device that moves the actuator deduplicate it durably makes a retry safe whether or not the first attempt arrived.",
+      "details": "Use one operation identity from the first request through every delivery and retry, and have the device that causes the physical effect remember it across restarts. A replay should return the earlier result instead of moving the actuator again. Stopping the caller's wait does not cancel an accepted command. Bound the delivery attempts. Boundary: if the device may have acted but has no recorded result, report the outcome as unknown and reconcile rather than issue a fresh command.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -504,17 +504,17 @@
         {
           "kind": "wrong_option",
           "targetId": "cancel_means_not_run",
-          "text": "The cancellation only ends the caller’s wait; delivery or actuation may already have occurred."
+          "text": "QoS 2 tracks one protocol exchange by Packet Identifier, not your sequence ID in the payload, so a republished command is delivered and executed again."
         },
         {
           "kind": "wrong_option",
           "targetId": "gateway_only_dedup",
-          "text": "A device restart clears working memory, so a later retry of an already performed command looks new and actuates again."
+          "text": "The gateway's own redelivery passes its duplicate check, so if the device moves and the acknowledgement is lost, the actuator can move again."
         },
         {
           "kind": "wrong_option",
           "targetId": "retry_until_ack",
-          "text": "Repeated delivery can actuate multiple times, because nothing here lets the device recognise a command that it has already performed."
+          "text": "An unmoved position shows only that the command has not run yet; the original can still execute later, followed by the replacement with its new ID."
         }
       ]
     },
@@ -524,7 +524,7 @@
       "options": [
         {
           "optionId": "iot_cancel_wait_dedup",
-          "text": "Cancel the caller’s wait but not the command; retry with the same device sequence ID, which the device records durably."
+          "text": "Retry with the same device sequence ID; the device durably records it and skips an ID it has already handled."
         },
         {
           "optionId": "fresh_id_on_timeout",
@@ -532,15 +532,15 @@
         },
         {
           "optionId": "cancel_means_not_run",
-          "text": "Treat client cancellation as proof that the device did not receive or execute the command."
+          "text": "Resend over MQTT QoS 2 with the same device sequence ID, relying on the exactly-once handshake to drop repeats."
         },
         {
           "optionId": "gateway_only_dedup",
-          "text": "Retry with the same device sequence ID, and have the device keep performed IDs in working memory."
+          "text": "Let the gateway reject repeat requests and redeliver under the same device sequence ID until acknowledged."
         },
         {
           "optionId": "retry_until_ack",
-          "text": "Have the gateway redeliver the command with growing delays until the device responds."
+          "text": "Read back the position after the timeout and, if nothing moved, issue the command again under a new ID."
         }
       ]
     },

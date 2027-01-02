@@ -563,8 +563,8 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "The report cutoff must be shared even if read projections scale independently. One snapshot identity anchors the calculation; watermarks make tolerated lag visible.",
-      "details": "The report owner selects an immutable cutoff/snapshot and binds all aggregate reads to it. Projections may be separated for load if they can serve that version and report their applied watermark within the 10-second freshness contract. Do not combine independently latest values as one report. If a projection cannot prove the cutoff, use the authoritative source or report unavailable/stale.",
+      "reason": "Row history lets the projection read the value that was current at the cutoff, even after later updates. Waiting until every feed has passed the cutoff shows that no earlier commit is still missing, and the separate read store lets report reads scale apart from the source services.",
+      "details": "Mechanism: source services keep write ownership, while the report projection stores row versions by source commit time. Each feed delivers in source commit order with progress markers that show how far it is complete.\nTrade-off: history adds storage and retention work, and a stalled feed makes the report wait or be unavailable even when the other feeds are current.\nFailure mode: elapsed time or the time a row was applied does not show that the projection holds every change committed up to the cutoff.\nerrorCorrection: The 10-second figure is a freshness target, not proof that a feed is complete through a cutoff.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -574,17 +574,17 @@
         {
           "kind": "wrong_option",
           "targetId": "latest_projection_no_version",
-          "text": "The caller cannot tell whether the report uses a coherent cutoff or exceeds the freshness allowance."
+          "text": "A row updated again after the cutoff loses its earlier value, so the commit-time filter drops that row from the total."
         },
         {
           "kind": "wrong_option",
           "targetId": "duplicate_snapshot_owners",
-          "text": "Independent cutoffs can drift and cannot guarantee one internally consistent report."
+          "text": "The 10 seconds is a lag target, so a delayed feed can deliver an earlier commit after the report has already run without it."
         },
         {
           "kind": "wrong_option",
           "targetId": "all_reads_source_only",
-          "text": "Each projection is refreshed at its own moment, and a request timestamp does not make those different states one cutoff."
+          "text": "The totals can match the cutoff, but every report then runs on the source services, so report reads do not scale apart from them."
         }
       ]
     },
@@ -594,7 +594,7 @@
       "options": [
         {
           "optionId": "finance_snapshot_projection",
-          "text": "Build reports as a bounded read projection over source-owned aggregates at one declared cutoff."
+          "text": "In a bounded read projection, keep row history by commit time; total values current at the cutoff once all feeds pass it."
         },
         {
           "optionId": "independent_service_cutoffs",
@@ -602,21 +602,21 @@
         },
         {
           "optionId": "latest_projection_no_version",
-          "text": "Scale projections separately and keep the API simple by returning the computed totals alone."
+          "text": "Hold latest row values in a report projection; once each feed passes the cutoff, total the rows committed up to it."
         },
         {
           "optionId": "duplicate_snapshot_owners",
-          "text": "Let each aggregate's read service choose the cutoff for its own part and label it in the report."
+          "text": "Keep row history by commit time in a report projection; 10 seconds after the cutoff, total the values current at that cutoff."
         },
         {
           "optionId": "all_reads_source_only",
-          "text": "Refresh the projections every 10 seconds and stamp each report with the time of its request."
+          "text": "Have each source service total its aggregates from change history as of the cutoff, then combine the results at report time."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B09",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Financial reports join several source aggregates. Reads can scale independently and tolerate a declared 10-second projection lag, but each report must use one immutable cutoff. Where should data and read ownership be placed?",
+    "prompt": "Financial reports join aggregates owned by several source services. Report reads must scale apart from them and have a 10-second projection lag target. Each report must contain exactly the changes committed up to one immutable cutoff. Which design fits?",
     "questionId": "besd-n02-b09-i027",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/queries-limit.html",
@@ -701,8 +701,8 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "type": "choice_single",
-      "reason": "Providers fail and scale independently, so worker/adapters can be isolated. Durable intent and bounded calls preserve the accepted-delivery and request-budget contracts.",
-      "details": "Persist delivery ID and status before the gateway acknowledges. Run provider-specific workers with deadlines, in-flight caps, and bounded retry ownership; keep each provider’s breaker scoped. The gateway need not wait for provider completion. A split service without durable state or limits merely relocates the same failure.",
+      "reason": "The saved row answers status queries immediately and remains the source of work after a restart, replying before the send protects the 500 ms budget, and separate workers per provider keep a stall contained.",
+      "details": "{\"decisive\":\"The gateway commits a queryable pending record and replies without waiting for the provider. Workers recover work from that record: an expired lease lets another worker pick up the row after a restart. Each provider's workers form separate capacity, so a stalled one occupies only its own.\",\"tradeoff\":\"This adds per-provider worker capacity to size and monitor, and idle capacity for one provider does not help another. A send may be repeated if a worker fails after calling the provider but before recording the result, so retries need a bound and duplicate handling.\",\"errorCorrection\":\"A call deadline limits how long one send holds a worker, not how much shared capacity a stalled provider can take.\"}",
       "messages": [
         {
           "kind": "wrong_option",
@@ -712,17 +712,17 @@
         {
           "kind": "wrong_option",
           "targetId": "split_no_delivery_state",
-          "text": "A separate service alone does not decouple: the gateway still waits on the slow provider, and no durable handoff protects the delivery while that call runs."
+          "text": "The log keeps the work and separates providers, but workers record status after sending, so a delivery waiting behind a slow provider has no record to query by ID."
         },
         {
           "kind": "wrong_option",
           "targetId": "one_global_breaker",
-          "text": "Redis Pub/Sub keeps nothing: a message published while a worker is restarting is lost and cannot be retried."
+          "text": "Redis Pub/Sub delivers at most once, so a message published while its workers are restarting is lost, and the saved row stays pending because this design does not reread it."
         },
         {
           "kind": "wrong_option",
           "targetId": "worker_unbounded",
-          "text": "A slow provider’s messages sit at the head and occupy the shared workers, so healthy providers wait behind them."
+          "text": "The workers serve every provider's rows, so calls to a stalled provider occupy them until each deadline expires and healthy providers' deliveries wait, even with autoscaling."
         }
       ]
     },
@@ -732,7 +732,7 @@
       "options": [
         {
           "optionId": "notification_worker_boundary",
-          "text": "Isolate slow provider calls in delivery workers behind a durable notification gateway handoff."
+          "text": "Save each delivery as pending and reply; delivery workers for its provider lease the pending row and send it."
         },
         {
           "optionId": "provider_in_gateway",
@@ -740,21 +740,21 @@
         },
         {
           "optionId": "split_no_delivery_state",
-          "text": "Move provider calls to a separate delivery service that the gateway calls over synchronous RPC."
+          "text": "Append each delivery to its provider's durable log and reply; that provider's delivery workers send it and record its status."
         },
         {
           "optionId": "one_global_breaker",
-          "text": "Publish each delivery to a Redis Pub/Sub channel per provider, consumed by separate delivery workers."
+          "text": "Save each delivery as pending, publish it on its provider's Redis Pub/Sub channel and reply; that provider's workers send it."
         },
         {
           "optionId": "worker_unbounded",
-          "text": "Persist deliveries to one shared queue that a single worker pool drains for all providers in order."
+          "text": "Write a pending row per delivery and reply; autoscaled delivery workers lease those rows, with a deadline on each provider call."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B09",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Notification providers fail independently and can take seconds to answer. The gateway must keep its 500 ms request budget, while accepted deliveries survive process restarts and remain queryable. What service boundary should be used?",
+    "prompt": "Notification providers fail independently and are sometimes slow. The gateway must keep its 500 ms request budget. Accepted deliveries must be queryable by ID at once and still be sent despite process restarts, and one slow provider must not delay the others. Which design fits?",
     "questionId": "besd-n02-b09-i029",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/model/microservice-boundaries",
@@ -839,8 +839,8 @@
     "difficulty": "advanced_operations",
     "feedback": {
       "type": "choice_single",
-      "reason": "Ingestion and projection have distinct replay/read roles, but monotonic state needs one writer. A service split is safe only with stable event identity and source revision.",
-      "details": "Persist authenticated carrier events with stable IDs in a replayable log. A single projection writer consumes them and atomically compares each revision with current state before applying. The read model can scale independently; lower revisions are ignored or quarantined. Splitting services without a monotonic owner or replay path creates stale/regressing views.",
+      "reason": "Live delivery and replay both pass through the projection's write, so comparing revisions there, against the retained row, stops a shipment from going backward on either path.",
+      "details": "Ingestion records what arrives in the replayable log, while the projection compares each event's revision with the stored row as part of the same atomic write. A late revision 41 and replayed revisions up to 42 then leave a row at 42 unchanged, even with several workers writing. Filtering or ordering earlier in the pipeline does not protect that row when old log entries are applied again. The guard depends on the stored revision being kept during replay.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -850,17 +850,17 @@
         {
           "kind": "wrong_option",
           "targetId": "best_effort_handoff",
-          "text": "A late revision 41 has its own event ID, so deduplication lets it through and the projection drops back from 42."
+          "text": "Replayed events are skipped, but a late revision 41 arriving for the first time has an unseen ID, so it is applied and the shipment drops back from 42."
         },
         {
           "kind": "wrong_option",
           "targetId": "one_database_no_revision",
-          "text": "Sorting fixes order inside one batch. An older revision that arrives in a later batch still overwrites the newer state."
+          "text": "A replay applies the logged revisions before 42 again, and with no check at the projection they overwrite the row until the replay catches up."
         },
         {
           "kind": "wrong_option",
           "targetId": "separate_authorities",
-          "text": "With two owners of the current record, one can store revision 42 while the other still writes a late 41, and nothing decides which of them the customer should see."
+          "text": "Emptying the projection removes the stored revision to compare against, so early replayed revisions are accepted and customers can see a shipment go backward."
         }
       ]
     },
@@ -870,7 +870,7 @@
       "options": [
         {
           "optionId": "parcel_ingest_projection",
-          "text": "Keep carrier event ordering at ingestion and expose a revision-guarded shipment projection for customer reads."
+          "text": "Enforce carrier event ordering in the projection's write: a live or replayed event updates a row when its revision is higher."
         },
         {
           "optionId": "projection_owns_sequence",
@@ -878,21 +878,21 @@
         },
         {
           "optionId": "best_effort_handoff",
-          "text": "Separate ingestion from reads, deduplicate by event ID, and apply each unseen event to the projection."
+          "text": "Store applied event IDs with the projection and skip those already seen, so that a replay leaves newer rows as they stand."
         },
         {
           "optionId": "one_database_no_revision",
-          "text": "Buffer updates in ingestion, sort each batch by revision, and write the batch to the projection in order."
+          "text": "Have ingestion reject revisions older than the newest it has logged, and let the projection apply the log in the order read."
         },
         {
           "optionId": "separate_authorities",
-          "text": "Let ingestion and projection services both own the authoritative current shipment record."
+          "text": "Empty the projection before each replay, then reapply the log, updating a row when an event's revision exceeds the stored one."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B09",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Carrier ingestion receives out-of-order updates, while customers query the current shipment state. The event log must support replay; the projection must never regress below revision 42. What boundaries should be separated?",
+    "prompt": "Carriers send out-of-order updates. Ingestion feeds a replayable log, and parallel workers use it to build the projection customers read. Operators may replay the whole log into that live projection. A shipment shown at revision 42 must never show an older one. Which design does that?",
     "questionId": "besd-n02-b09-i031",
     "sourceRefs": [
       "https://www.rfc-editor.org/rfc/rfc9110.html",
@@ -978,8 +978,8 @@
     "difficulty": "advanced_evolution",
     "feedback": {
       "type": "choice_single",
-      "reason": "Inventory correctness belongs to one atomic owner; presentation can scale separately if it reflects durable state and does not allocate itself.",
-      "details": "The inventory owner performs an atomic claim and records a stable allocation ID. A status service/projection may present accepted, pending, confirmed, or failed as the operation progresses; it never becomes a second allocator. Confirm only after the authoritative claim. If allocation is still uncertain, status remains pending/unknown rather than triggering a new attempt.",
+      "reason": "The service that owns the seats makes the atomic claim and records what happened to each buyer's request, so the slower presentation service can report that fact later without deciding or guessing it.",
+      "details": "Inventory claims the seat atomically for online and box-office buyers and records the outcome against each online request. Presentation may lag by several seconds, showing the request as pending until it reads that recorded outcome. It does not allocate seats, and it does not infer success from a seat appearing taken or from the answer to a second claim. The boundary: a delayed status is acceptable here, while a status that has not been established for that request is not.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -994,12 +994,12 @@
         {
           "kind": "wrong_option",
           "targetId": "acceptance_as_confirmed",
-          "text": "A queued request has claimed nothing yet and can still lose to another buyer, so the reported status may be untrue."
+          "text": "A seat listed as taken does not say who claimed it, so a buyer who lost the race for it can be shown success."
         },
         {
           "kind": "wrong_option",
           "targetId": "status_retries_allocation",
-          "text": "A hold can expire and go to another buyer while presentation is confirming it, so the final decision has to stay with inventory."
+          "text": "The first claim may already have taken the seat, so the fresh one is refused and the buyer who holds it is told they failed."
         }
       ]
     },
@@ -1009,7 +1009,7 @@
       "options": [
         {
           "optionId": "ticket_inventory_status_boundary",
-          "text": "Keep seat reservation atomicity in inventory; let ticket presentation own only the async client-facing status."
+          "text": "Keep seat reservation atomicity in inventory; presentation later shows the outcome recorded there for that buyer's request."
         },
         {
           "optionId": "presentation_allocates",
@@ -1017,21 +1017,21 @@
         },
         {
           "optionId": "split_check_and_commit",
-          "text": "Have presentation ask inventory whether a seat is free, then record the reservation with the status it shows."
+          "text": "Have presentation ask inventory whether a seat is free, then record the reservation together with the status it shows."
         },
         {
           "optionId": "acceptance_as_confirmed",
-          "text": "Let presentation report a seat as reserved once inventory has accepted the claim request onto its queue."
+          "text": "Have inventory claim seats and publish those taken; presentation shows success once the buyer's chosen seat appears among them."
         },
         {
           "optionId": "status_retries_allocation",
-          "text": "Have inventory place expiring seat holds, and let presentation decide which holds become confirmed."
+          "text": "Have inventory decide each claim; if a reply goes missing, presentation submits a fresh claim and shows the buyer that answer."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B09",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Ticket sales have one authoritative seat inventory. Reservation must be atomic, but the presentation layer may take several seconds to show a user the final result. What service boundary preserves the seat invariant and a truthful status?",
+    "prompt": "Ticket sales have one authoritative seat inventory, also booked directly by box offices. On-sales load it heavily, and showing an online buyer the final result can take several seconds. No seat may go to two buyers, and no buyer may be shown a wrong result. Which service boundary fits?",
     "questionId": "besd-n02-b09-i033",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/ddl-constraints.html",

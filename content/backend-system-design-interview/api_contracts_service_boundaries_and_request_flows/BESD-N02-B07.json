@@ -770,8 +770,8 @@
     "difficulty": "advanced_security",
     "feedback": {
       "type": "choice_single",
-      "reason": "The same learner intent can be delivered more than once. Stable identity and set-state semantics make retries converge, while retrying in one place, with a limit, keeps layers from multiplying the attempts.",
-      "details": "Persist the submission ID and learner/module binding with the completion result. Retry only transient failures under the progress service’s budget of two retries, reusing that identity; a duplicate returns the recorded state. Do not increment on each attempt or allow another layer to create extra retries. A lost response is not evidence that no completion was stored.",
+      "reason": "With the progress service as the single retry owner and no SDK retries, the write is repeated at most twice. The same write checks that the module is unfinished, marks it done and adds progress, so a late or already committed attempt is not counted again.",
+      "details": "Retry limits at stacked layers multiply, so a limit for the whole call chain is easiest to hold when one layer owns it. The done check belongs inside the write that sets the mark and adds progress, because a separate read can miss an attempt that has not committed yet. A transaction keeps the mark and total consistent but does not by itself stop a second increment. This rule bounds repeats and protects the total; it does not ensure that the write eventually succeeds.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -781,17 +781,17 @@
         {
           "kind": "wrong_option",
           "targetId": "retry_each_layer",
-          "text": "A restart or another instance has no memory of the submission ID, so the retry adds the progress a second time."
+          "text": "Retries at stacked layers multiply: two SDK calls with two database writes each give four writes, or three repeats, which breaks the limit even though the total stays correct."
         },
         {
           "kind": "wrong_option",
           "targetId": "new_submission_id",
-          "text": "Each identity appears to be a new completion and defeats deduplication of the original intent."
+          "text": "A transaction makes each attempt all-or-nothing, but if the first one committed and its reply was lost, the retry commits a second increment."
         },
         {
           "kind": "wrong_option",
           "targetId": "no_status_record",
-          "text": "A retry can read the flag as unset between the two writes, or a crash can leave them apart, so progress is added twice."
+          "text": "A late first write may not have committed when the mark is read, so the retry is sent and both writes can add progress."
         }
       ]
     },
@@ -801,7 +801,7 @@
       "options": [
         {
           "optionId": "progress_idempotent_retry_owner",
-          "text": "Let one service own at most two retries of the idempotent completion set operation."
+          "text": "Let one service own both retries of one write that, if the module is unfinished, marks it done and adds progress."
         },
         {
           "optionId": "increment_each_attempt",
@@ -809,21 +809,21 @@
         },
         {
           "optionId": "retry_each_layer",
-          "text": "Let the progress service retry twice and skip repeats using IDs held in its process memory."
+          "text": "Let SDK and service retry once each, resending one write that, if the module is unfinished, marks it done and adds progress."
         },
         {
           "optionId": "new_submission_id",
-          "text": "Use a new submission ID on retry so each attempt can be audited independently."
+          "text": "Let the service retry twice, committing the total increment and the done mark together in one transaction."
         },
         {
           "optionId": "no_status_record",
-          "text": "Check the completion flag before each of two retries, then write flag and progress separately."
+          "text": "Have the service retry twice, reading the done mark before each try and writing the increment and mark if it is unset."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B07",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A learner submission marks a module complete and raises a progress total. The response can be lost, the system may retry at most twice, and both the client SDK and the progress service are able to retry. Repeating the same completion must not add progress twice. What retry rule should apply?",
+    "prompt": "A client SDK calls a progress service, which marks a module done and adds to a total in a database. A database reply can be late or lost. SDK and service can each retry, but the write may be repeated at most twice in all. The total must count each module once. What retry rule fits?",
     "questionId": "besd-n02-b07-i029",
     "sourceRefs": [
       "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",
@@ -1116,8 +1116,8 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "type": "choice_single",
-      "reason": "Retries need stable identity, while the overlap rule spans distinct intents. A timeout remains pending/unknown until reconciled; atomic reservation guards each commit.",
-      "details": "Keep the same operation ID through each caller retry and resolve it to the recorded attempt. A timeout does not cancel or fail the reservation. At the resource owner, enforce non-overlap at commit with an exclusion constraint or equivalent serialization; a plain check inside a Read Committed transaction is not enough. Return conflict to the losing intent and confirm only after commit. The retry budget controls attempts, not the invariant.",
+      "reason": "The constraint stops the two keys from booking overlapping ranges, whatever the timing. A rejection can also come from the caller's own earlier attempt, so looking up the key separates that booking from a real conflict and keeps the reply true.",
+      "details": "An overlap guard also fires against the caller's own earlier booking, so a constraint error alone does not show that someone else holds the range. With a PostgreSQL exclusion constraint, a retry that collides with a still-uncommitted attempt waits for it to commit or abort; after rolling back the failed insert, the service looks up the key. If the earlier attempt aborted and no other booking overlaps, the retry can book. The retry limit bounds attempts, while the constraint protects the no-overlap rule. Boundary: a caller whose attempts all time out still does not know the outcome and needs a later lookup by key.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -1127,17 +1127,17 @@
         {
           "kind": "wrong_option",
           "targetId": "retry_new_intent",
-          "text": "Overlapping ranges can start at different times, so both requests obtain separate locks and both confirm."
+          "text": "Overlapping ranges can start at different times, so the two requests take separate locks, both pass the check and both insert."
         },
         {
           "kind": "wrong_option",
           "targetId": "timeout_is_cancel",
-          "text": "The first attempt may already have committed, so a fresh record can book the slot twice or report failure for a booking that exists."
+          "text": "A retry after a committed but unanswered attempt is rejected by the caller's own booking, so the caller is told conflict while holding the range."
         },
         {
           "kind": "wrong_option",
           "targetId": "read_check_retry",
-          "text": "Under Read Committed two transactions can each see no overlap before either commits, so both insert and confirm."
+          "text": "Under Read Committed, two transactions can each find no overlap before either commits, so both insert overlapping bookings."
         }
       ]
     },
@@ -1147,7 +1147,7 @@
       "options": [
         {
           "optionId": "booking_unknown_atomic_retry",
-          "text": "Resolve timeout through the same booking intent and atomic overlap guard; do not confirm an unknown result."
+          "text": "Keep keys on bookings under an overlap constraint; on rejection, return the same booking intent found by key, else conflict."
         },
         {
           "optionId": "idempotency_is_exclusion",
@@ -1155,21 +1155,21 @@
         },
         {
           "optionId": "retry_new_intent",
-          "text": "Lock the resource and requested start time for each attempt, then confirm the request holding it."
+          "text": "Lock resource plus start time; return the booking intent stored under the key, else check overlap and insert it."
         },
         {
           "optionId": "timeout_is_cancel",
-          "text": "Mark a timed-out attempt failed and let the caller's next retry create a fresh reservation record."
+          "text": "Keep keys on bookings under an overlap constraint; confirm the new booking intent if it inserts, and answer conflict on rejection."
         },
         {
           "optionId": "read_check_retry",
-          "text": "Check for overlap and insert inside a Read Committed transaction on the first try and each retry."
+          "text": "In one Read Committed transaction, return the booking intent stored under the key, else check overlap and insert it."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B07",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Two booking requests for overlapping ranges on the same resource have distinct idempotency keys. One response times out, and each caller may retry twice. What deadline/retry contract preserves no-overlap and avoids duplicate confirmation?",
+    "prompt": "Two requests for overlapping ranges on one resource carry distinct idempotency keys. One times out and may have committed or still be running. Each caller may retry twice. Bookings must not overlap, and each reply must be true for its caller. Which design fits?",
     "questionId": "besd-n02-b07-i034",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/ddl-constraints.html",

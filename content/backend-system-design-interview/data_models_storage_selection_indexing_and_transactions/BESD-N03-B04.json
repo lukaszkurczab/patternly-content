@@ -798,54 +798,54 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "details": {
-        "errorCorrection": "The existing key already returns one row within target, so a second identical path adds maintenance without benefit. Including the frequently changed quantity adds index writes to each reservation."
+        "errorCorrection": "A covering index can pay off when the table changes slowly enough for index-only scans to skip most table visits. In PostgreSQL, an INCLUDE column counts as indexed when deciding whether an update can be heap-only, so covering a frequently updated quantity adds write work even if the number of indexes stays the same."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "duplicate_inventory",
-          "text": "The existing key already returns one row within target. A second identical path adds maintenance without reducing the measured work."
+          "text": "Putting available_qty in the index stops these quantity updates from being heap-only, so each reservation adds index entries, while recently changed pages still require table visits."
         },
         {
           "kind": "wrong_option",
           "targetId": "cover_quantity",
-          "text": "The lookup is already within target, and including the frequently changed quantity adds index upkeep to each reservation."
+          "text": "The query has no condition on available_qty, so the planner cannot use this partial index, which still adds storage and write work."
         },
         {
           "kind": "wrong_option",
           "targetId": "warehouse_only",
-          "text": "Leading with the warehouse turns a one-row lookup into a warehouse inventory scan and drops the unique pair."
+          "text": "Uniqueness would apply to all three columns together, so the same warehouse and product could appear twice with different quantities."
         },
         {
           "kind": "wrong_option",
           "targetId": "product_only",
-          "text": "Products exist in many warehouses. This adds a less selective path where the existing exact pair is already sufficient."
+          "text": "CLUSTER reorders the table once under a lock that blocks reads and writes, later updates do not maintain that order, and single-row lookups gain little from it."
         }
       ],
-      "reason": "The primary/unique key already serves the selective lookup. Additional duplicate indexing adds write work and does not strengthen the separate reservation invariant.",
+      "reason": "The existing unique index already finds the one matching row within target. Leaving available_qty out of all indexes lets quantity updates stay heap-only when the page has free space, which is worth one table-row fetch per read.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "retain_inventory_key",
-          "text": "Keep the existing unique lookup index and monitor the plan under reservation load."
+          "text": "Keep the unique index as defined, and let each read fetch available_qty from the one matching table row"
         },
         {
           "optionId": "duplicate_inventory",
-          "text": "Add another (warehouse_id, product_id) lookup index beside the unique key."
+          "text": "Swap it for a unique index on (warehouse_id, product_id) with INCLUDE (available_qty) to serve these reads"
         },
         {
           "optionId": "cover_quantity",
-          "text": "Add (warehouse_id, product_id) INCLUDE (available_qty) for an index-only stock read."
+          "text": "Keep the unique index, and add a partial one with INCLUDE (available_qty) for rows WHERE available_qty > 0"
         },
         {
           "optionId": "warehouse_only",
-          "text": "Replace the lookup path with warehouse_id and filter product_id afterward."
+          "text": "Rebuild the unique index as (warehouse_id, product_id, available_qty), so the quantity sits in its key"
         },
         {
           "optionId": "product_only",
-          "text": "Add product_id as the primary lookup index and filter warehouse_id after fetching stock rows."
+          "text": "Run CLUSTER on the table using the unique index, so that rows are stored in the order of the lookup pair"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -853,7 +853,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Inventory-reservations data is stored in one authoritative database. An inventory API must show remaining stock for a product. The query is: `SELECT available_qty FROM inventory WHERE warehouse_id = ? AND product_id = ?`. EXPLAIN shows an index scan on the unique key (warehouse_id, product_id) returning one row. Reservation commits atomically against the authoritative quantity and rejects oversell. Reservation writes are frequent, and the existing unique key is already maintained on each inventory-row insert. The read is well within its latency target, and quantity is updated on every reservation. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "A PostgreSQL inventory table holds one row per warehouse and product, enforced by a unique B-tree index on (warehouse_id, product_id). Reservations update a row's available_qty many times a second. The API often runs:\n\nSELECT available_qty FROM inventory WHERE warehouse_id = ? AND product_id = ?\n\nEXPLAIN shows an index scan returning one row, within the latency target. A teammate still wants each read to cost less as traffic grows. Counting reads, reservation writes and index storage, which choice is best?",
     "questionId": "besd-n03-b04-i029",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",
@@ -1035,54 +1035,54 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "details": {
-        "errorCorrection": "Large service accounts have many live sessions, so an index on the user alone still reads all of them to find the few that pass the issue-time cutoff. An index led by issue time walks other users' sessions, so the query needs the user as the leading column."
+        "errorCorrection": "Revocation is a write that can remove a row from a partial index, while expiry by passing time changes no row, so it is handled as a key bound evaluated when the query runs. The few matching rows are then sorted by issued_at, and the index adds one entry per sign-in with no write at expiry."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "live_user_only",
-          "text": "Large service accounts have many live sessions, so an index on the user alone still reads all of them to find the few that pass the issue-time cutoff."
+          "text": "PostgreSQL rejects this index because functions in an index predicate must be immutable, and the result of now() changes over time."
         },
         {
           "kind": "wrong_option",
           "targetId": "live_global_time",
-          "text": "An index led by issue time walks other users' sessions, so the query needs the user as the leading column."
+          "text": "A rebuild puts expired, unrevoked rows back into the index because they still satisfy its predicate, so the lookup keeps reading them."
         },
         {
           "kind": "wrong_option",
           "targetId": "all_user_time",
-          "text": "An index over all sessions also walks the revoked ones in the requested time range, which was measured to dominate the read."
+          "text": "This can supply the newest-first order, but with no bound on issue time the scan walks all of the user's unrevoked entries, including expired ones."
         },
         {
           "kind": "wrong_option",
           "targetId": "user_live_session_id",
-          "text": "Session IDs do not support the issued_at range. The stated large live set would still be filtered after retrieval."
+          "text": "With the expiry inequality as the leading column, the user match does not narrow the scanned range, so the lookup walks other users' unexpired sessions."
         }
       ],
-      "reason": "The query is user-scoped and needs live sessions only; the partial index may reduce scanned history. Authentication must still check separately whether a session was revoked.",
+      "reason": "Equality on user_id followed by the expires_at bound limits the scan to that user's unexpired, unrevoked entries, so neither expired history nor other users add work.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "live_session_partial",
-          "text": "Use a partial index on (user_id, issued_at) WHERE revoked_at IS NULL."
+          "text": "(user_id, expires_at) WHERE revoked_at IS NULL"
         },
         {
           "optionId": "live_user_only",
-          "text": "Use user_id WHERE revoked_at IS NULL and filter issued_at after retrieval."
+          "text": "(user_id, expires_at) WHERE revoked_at IS NULL AND expires_at > now()"
         },
         {
           "optionId": "live_global_time",
-          "text": "Use issued_at WHERE revoked_at IS NULL and filter user_id afterward."
+          "text": "(user_id) WHERE revoked_at IS NULL, rebuilt nightly with REINDEX CONCURRENTLY"
         },
         {
           "optionId": "all_user_time",
-          "text": "Use (user_id, issued_at) over live and revoked session history."
+          "text": "(user_id, issued_at) WHERE revoked_at IS NULL"
         },
         {
           "optionId": "user_live_session_id",
-          "text": "Use (user_id, session_id) as a partial index WHERE revoked_at IS NULL."
+          "text": "(expires_at, user_id) WHERE revoked_at IS NULL"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1090,7 +1090,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Identity-sessions data is stored in one authoritative database. An account service must look up sessions issued after a user credential change. The query is: `SELECT session_id FROM sessions WHERE user_id = ? AND issued_at >= ? AND revoked_at IS NULL`. EXPLAIN shows many expired/revoked rows scanned; live sessions are a small subset for each user. Revocation is checked at authentication and credential-version boundaries. Revocation is less frequent than session reads; index upkeep on revocation matters. Some service accounts retain over 100,000 live sessions; the issue-time cutoff selects under 0.5% of them. An index on user and issue time across all sessions was tested and still reads mostly revoked rows. The fix must stay within the revocation-write budget. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "A PostgreSQL database holds the authoritative sessions table. After a credential change, an account service lists the user's still-valid sessions for review and revocation:\n\nSELECT session_id FROM sessions WHERE user_id = ? AND revoked_at IS NULL AND expires_at > now() ORDER BY issued_at DESC\n\nEXPLAIN shows a sequential scan. Each session gets its own expires_at at sign-in. Only an explicit revocation sets revoked_at, and no job touches a row when it expires. Rows are kept for a year for audit.\n\nA user has a handful of valid sessions, but some service accounts have hundreds of thousands of expired, never-revoked ones. Millions of other users' sessions are valid.\n\nThe lookup's work must not grow with a user's expired history or with other users' sessions. The write budget allows one new index. Which B-tree index fits?",
     "questionId": "besd-n03-b04-i032",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",

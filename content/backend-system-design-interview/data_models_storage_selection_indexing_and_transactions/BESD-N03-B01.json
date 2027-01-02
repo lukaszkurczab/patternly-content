@@ -366,54 +366,54 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "details": {
-        "errorCorrection": "Claiming (learnerId, eventId) and updating the (learnerId, unitId) aggregate in one transaction turns a repeated or concurrent delivery into a no-op. A short list of recent IDs forgets older ones, and deduplicating by unit would discard real new progress."
+        "errorCorrection": "Deduplicating by eventId stops the same report from being applied twice, but counting different exercises also needs a unique key on the completion itself, committed in one transaction with the increment."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i009_increment_every_request",
-          "text": "A retry that arrives after newer events have pushed its ID out of the list is applied again and inflates the count."
+          "text": "A redone exercise arrives as a new report with a new eventId, so its row is inserted and the same exercise is counted twice."
         },
         {
           "kind": "wrong_option",
           "targetId": "i009_latest_client_total",
-          "text": "The client's total can be stale or arrive out of order, so replacing the server value can move progress backward."
+          "text": "At Read Committed, two simultaneous first reports with different eventIds can both find no past report, insert without conflict and each add 1."
         },
         {
           "kind": "wrong_option",
           "targetId": "i009_cache_dedup_window",
-          "text": "A later submission with a new eventId is real progress for that unit, and keying on the pair throws it away."
+          "text": "If two clients each finish a different exercise unseen by the other, both send n+1 and the server stores n+1 instead of n+2."
         },
         {
           "kind": "wrong_option",
           "targetId": "i009_global_event_scan",
-          "text": "Scanning all events on each profile read makes the main read grow without bound, although it is keyed by learnerId and unitId."
+          "text": "A crash between the two commits saves the completion without counting it, and the resend inserts nothing, so the count stays one short."
         }
       ],
-      "reason": "A stable event identity distinguishes a retry from new learner progress.",
+      "reason": "The unique key names the fact being counted, so resends, redos and simultaneous reports of one exercise collide on it. The insert and the increment commit together, so a crash leaves both done or both undone, and a resend is safe in either case.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "i009_record_each_progress",
-          "text": "Deduplicate (learnerId, eventId) before updating the learner/unit aggregate"
+          "text": "In one transaction, insert a completion row unique on (learnerId, exerciseId); add 1 to the count if a row was inserted"
         },
         {
           "optionId": "i009_increment_every_request",
-          "text": "Keep the last few eventIds on the learner/unit row, and skip a submission whose eventId is among them"
+          "text": "In one transaction, insert a report row unique on (learnerId, eventId); add 1 to the count if a row was inserted"
         },
         {
           "optionId": "i009_latest_client_total",
-          "text": "Replace server progress with the client’s total on arrival"
+          "text": "Within a transaction, if no past report has the exercise and a row unique on (learnerId, eventId) inserts, add 1 to the count"
         },
         {
           "optionId": "i009_cache_dedup_window",
-          "text": "Deduplicate by (learnerId, unitId), and discard later submissions once that pair has a progress row"
+          "text": "In one UPDATE, set the count to the larger of the stored value and the total of exercises the client has recorded itself"
         },
         {
           "optionId": "i009_global_event_scan",
-          "text": "Recompute every learner’s progress by scanning all events on each profile read"
+          "text": "Commit a completion row unique on (learnerId, exerciseId); then, if a row was inserted, add 1 in a second transaction"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -421,7 +421,7 @@
     },
     "mentalUnitId": "BESD-N03-B01",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "A learner profile service reads and updates progress by (learnerId, unitId), and each client submission carries a stable eventId. A submission can arrive more than once, and repeats must not inflate the count of completed items. Which data model and enforcement point fit?",
+    "prompt": "Per (learnerId, unitId), a service stores how many different exercises a learner finished (PostgreSQL, Read Committed). Reports carry an eventId and may be resent. Learners redo exercises and use two devices at once. The service can crash anytime. Which write design keeps the count exact?",
     "questionId": "besd-n03-b01-i009",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",
@@ -508,55 +508,55 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "details": {
-        "errorCorrection": "Why not “Key revocation epochs by userId; compare the session epoch whenever the access token is refreshed”? An access token issued before the revocation keeps passing protected requests until its next refresh, so the old session still authorizes.",
-        "scenarioApplication": "Authentication looks up a user’s current credential and revocation epoch by userId; each request also checks whether the session’s issued epoch is still valid. Old sessions must stop working after revocation."
+        "errorCorrection": "A per-request epoch check stops old sessions only if renewal does not move them to the new epoch.",
+        "scenarioApplication": "After the password change, the userId epoch is higher than the one held by earlier sessions. Their existing access tokens fail on the next request, and tokens they renew carry the same old epoch, so those fail too."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i011_long_lived_session_cache",
-          "text": "An access token issued before the revocation keeps working until its next refresh, so the old session can still authorize protected requests in between."
+          "text": "An access token issued before the password change is not compared again, so it keeps authorizing requests until it expires, up to 15 minutes later."
         },
         {
           "kind": "wrong_option",
           "targetId": "i011_random_user_key",
-          "text": "A valid signature proves the token was issued and unaltered; the epoch inside it is the old one, and nothing compares it with the server's current epoch."
+          "text": "An old session can still use its refresh token to get an access token with the raised epoch, which then passes the per-request check."
         },
         {
           "kind": "wrong_option",
           "targetId": "i011_client_revocation_flag",
-          "text": "Replacing the credential affects later sign-ins, but tokens already issued stay accepted until they expire, so the old session still authorizes."
+          "text": "A server that cached the old epoch before the change keeps accepting old access tokens until that entry expires, up to 60 seconds later."
         },
         {
           "kind": "wrong_option",
           "targetId": "i011_replicate_without_epoch",
-          "text": "Just the session that made the change is listed. The user's other sessions, including a stolen one, are not on the list and keep authorizing."
+          "text": "Sessions on other devices, including a stolen one, hold token IDs that were never listed, so they keep authorizing and renewing."
         }
       ],
-      "reason": "Revocation only takes effect when protected requests compare against current server-owned state.",
+      "reason": "Every request is compared with the stored epoch, and renewal preserves the sign-in epoch, so each session opened before the change is refused, even after it renews its token.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "i011_keep_the_authoritative",
-          "text": "Key credentials and revocation epochs by userId; check session epoch at the protected server boundary"
+          "text": "Bump a per-userId epoch on change; match it on each request; renewed tokens keep their sign-in epoch"
         },
         {
           "optionId": "i011_long_lived_session_cache",
-          "text": "Key revocation epochs by userId; compare the session epoch whenever the access token is refreshed"
+          "text": "On change, bump a per-userId epoch; match it at each token renewal; requests verify the signature"
         },
         {
           "optionId": "i011_random_user_key",
-          "text": "Embed the epoch in a signed session token and verify that signature at the protected server boundary"
+          "text": "Raise a per-userId epoch on change; match it on each request; renewed tokens get the latest epoch"
         },
         {
           "optionId": "i011_client_revocation_flag",
-          "text": "Replace the credential row keyed by userId; let issued session tokens run until they expire"
+          "text": "Keep a per-userId epoch, bumped on change; match it per request via a 60 s cache; renewals copy sign-in epoch"
         },
         {
           "optionId": "i011_replicate_without_epoch",
-          "text": "Add the calling session's token ID to a denylist; check that list on each protected request"
+          "text": "Denylist the token IDs sent with the password change; check that list on each request and renewal"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -564,7 +564,7 @@
     },
     "mentalUnitId": "BESD-N03-B01",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "An account service looks up credentials by userId and lets users change them. After a credential is revoked, an old session must no longer authorize a protected request. Which data model and enforcement point fit?",
+    "prompt": "Clients get a 15-minute signed access token and a refresh token at sign-in. Credentials are stored by userId. After a password change, no session opened before it may authorize another protected request. Which design does this?",
     "questionId": "besd-n03-b01-i011",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",

@@ -834,8 +834,8 @@
     "difficulty": "advanced_operations",
     "feedback": {
       "type": "choice_single",
-      "reason": "The report total and every page must share one source cutoff. A snapshot-bound cursor gives page continuity and auditability while making freshness explicit.",
-      "details": "Create a report snapshot or cutoff before page 1 and embed its identity plus filters and continuation key in each cursor. Include the as-of watermark in responses. If the snapshot expires, return an explicit restart/expired result or create a new report ID; do not mix current page data into the old report. A new transaction per page request sees a new snapshot, so the isolation level alone does not carry the cutoff between pages.",
+      "reason": "The total and all pages must come from one fixed row set. Saving that set when the total is computed keeps backdated or late-committed entries out, and keyset paging walks it in a stable order.",
+      "details": "A business-date cutoff does not freeze a report's contents, because entries dated before it can still appear after page 1, whether backdated or committed late. Materialize the qualifying rows into a report run, compute the total from that set, and page it with a deterministic keyset such as entry date and entry ID. The cost is extra storage and an expiry policy for old runs; an expired run should lead to an explicit new report, not a mix with newer data. Boundary: if pages may reflect the latest ledger and need not reconcile to one total, live keyset paging is enough.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -845,17 +845,17 @@
         {
           "kind": "wrong_option",
           "targetId": "cursor_only_key",
-          "text": "The total stays at the cutoff while later rows include newer entries, so the pages no longer add up to it."
+          "text": "A late-posted entry dated inside the period passes the filter and can sort after the page 1 cursor, so it gets listed although the total excluded it."
         },
         {
           "kind": "wrong_option",
           "targetId": "separate_table_cutoffs",
-          "text": "Page 1 was already delivered against the original total; revising it on page 2 leaves two different totals for one report."
+          "text": "A transaction holding a lower ID can commit after page 1, so its row passes the ID limit on page 2 although the total excluded it."
         },
         {
           "kind": "wrong_option",
           "targetId": "restart_silently",
-          "text": "Removing repeated IDs does not remove newly arrived entries or restore changed values, so the pages still mix two states."
+          "text": "A scheduled refresh between the two requests replaces the view's rows, so page 2 can include late entries that the total from page 1 excluded."
         }
       ]
     },
@@ -865,7 +865,7 @@
       "options": [
         {
           "optionId": "report_snapshot_cursor",
-          "text": "Pin all pages to the same accounting cutoff and continue with a deterministic keyset."
+          "text": "At page 1, save the rows within the same accounting cutoff as a report run, and page that set by keyset."
         },
         {
           "optionId": "live_page_reads",
@@ -873,21 +873,21 @@
         },
         {
           "optionId": "cursor_only_key",
-          "text": "Freeze the total at the cutoff, then serve the detail rows of later pages from the live ledger."
+          "text": "Apply the report cutoff in each page query, and continue with a keyset on entry date and entry ID."
         },
         {
           "optionId": "separate_table_cutoffs",
-          "text": "Mark entries posted after page 1 as adjustments on page 2 and return a revised report total there."
+          "text": "Note the highest auto-increment entry ID at page 1, and limit later pages to that ID and the accounting cutoff."
         },
         {
           "optionId": "restart_silently",
-          "text": "Continue by keyset over the current ledger and have the client drop entry IDs it has already seen."
+          "text": "Build a materialized view of the period up to the cutoff, refresh it on a schedule, and page it by keyset."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B05",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A financial report returns page 1 from an accounting snapshot at cutoff 2026-09-30T23:59Z. New entries arrive before page 2 is requested. Both pages must reconcile to one report total. What pagination contract should the API use?",
+    "prompt": "A ledger report shows page 1 and its total for entries dated up to 30 September. Services post concurrently, some of them days after the entry date. New entries arrive before page 2 is requested. Both pages must reconcile to that total. Which pagination contract fits?",
     "questionId": "besd-n02-b05-i030",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/queries-limit.html",

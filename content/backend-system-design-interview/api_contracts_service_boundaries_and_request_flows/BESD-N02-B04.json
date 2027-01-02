@@ -76,8 +76,8 @@
     "difficulty": "foundational",
     "feedback": {
       "type": "choice_single",
-      "reason": "The remote claim outlives the client deadline, so acceptance and confirmation must be distinct. A durable intent plus status lets retries resolve the same allocation without asserting success early.",
-      "details": "Persist a stable allocation operation before returning pending. The inventory authority owns the atomic seat claim; only its committed result changes the operation to confirmed. A timeout or lost response leaves the same operation pending/unknown until a status read or reconciliation resolves it. Streaming progress may be added for convenience, but it does not replace a durable intent or safe retry identity.",
+      "reason": "The intent is stored before the pending reply and before the claim, so every request the API has accepted can be looked up by the client's ID and stays pending until the authority's result is recorded.",
+      "details": "Accepting a request and reserving a seat are separate events: the stored intent proves acceptance, and only the authority's answer decides whether the seat was granted or refused. Because the client chose the ID, it can check the status of a stored request even if the reply was lost. If it finds no record, the request may not have arrived or been saved yet, which is not a refusal; resending under the same ID is safe if the API deduplicates on it. If the worker loses the authority's response, the request stays pending or unknown until reconciliation settles it, since elapsed time is not a refusal either. Error correction: streaming can deliver updates sooner, but it does not replace a stored record that the client can query.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -87,17 +87,17 @@
         {
           "kind": "wrong_option",
           "targetId": "ticket_queue_success",
-          "text": "A broker acknowledgement means the message is stored, not that the seat authority granted the claim; a later rejection would contradict the reservation shown."
+          "text": "The authority may have granted the seat, or may still grant it, after 30 s, so a client told 'failed' could buy a second one."
         },
         {
           "kind": "wrong_option",
           "targetId": "ticket_new_intent_retry",
-          "text": "Cancelling the earlier intent cannot be relied on to stop a claim already sent to the remote authority, and the client loses track of whether its original request succeeded."
+          "text": "If the process dies after replying but before the task saves the intent, no claim is made and a later status check finds no trace of the request."
         },
         {
           "kind": "wrong_option",
           "targetId": "ticket_stream_only",
-          "text": "If the claim finishes while the client is disconnected, that event has already been emitted, so the reconnecting client receives nothing that states the outcome."
+          "text": "A process restart or a reconnect to another instance loses the in-memory buffer, so the client may never receive the outcome of its claim."
         }
       ]
     },
@@ -107,7 +107,7 @@
       "options": [
         {
           "optionId": "ticket_async_intent",
-          "text": "Create one durable allocation intent and return its ID; resolve the seat asynchronously without resubmitting."
+          "text": "Save a durable allocation intent under that ID, reply pending, then have a worker claim from it and record the result."
         },
         {
           "optionId": "ticket_long_sync",
@@ -115,21 +115,21 @@
         },
         {
           "optionId": "ticket_queue_success",
-          "text": "Queue the claim durably and report the seat as reserved once the broker acknowledges the message."
+          "text": "Save a durable allocation intent under that ID, reply pending, claim the seat, and mark it failed if 30 s pass unanswered."
         },
         {
           "optionId": "ticket_new_intent_retry",
-          "text": "Let each retry open a new durable intent and cancel the previous intent before claiming a seat."
+          "text": "Reply pending at once, then have a background task save a durable allocation intent under that ID and claim the seat."
         },
         {
           "optionId": "ticket_stream_only",
-          "text": "Stream progress over server-sent events, and let a reconnecting client receive the events emitted from then on."
+          "text": "Claim the seat in a background task and send the result as server-sent events, replaying from an in-memory buffer on reconnect."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B04",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Ticket inventory allocation may take several seconds because seats are claimed from a remote authority. The client times out after 300 ms, but it must be able to learn whether its original seat request eventually succeeded. Which boundary is safest?",
+    "prompt": "Claiming a seat at a remote authority can take several seconds. Each request carries a client-chosen ID. The client times out after 300 ms and must later learn whether it got the seat. How should the API handle the request?",
     "questionId": "besd-n02-b04-i019",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/ddl-constraints.html",
@@ -492,8 +492,8 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "Checkout needs a definitive answer and the last unit is contested. Synchronous response is appropriate because the bounded authoritative transaction can return its result; the atomic claim prevents double confirmation.",
-      "details": "At the inventory owner, atomically require quantity greater than zero and decrement/claim it in the same transaction. Only the winning transaction returns confirmed; the other receives conflict or unavailable. A read before write is advisory, and queue acceptance is not reservation. If the system instead returns pending, it must delay confirmation until that same invariant commits.",
+      "reason": "Both claims are decided atomically against the same record in one region, so once the first commits, the second finds no unit left and is rejected before anyone tells that buyer yes.",
+      "details": "{\"decisionRule\":\"When competing requests contend for limited stock, decide every claim atomically against one authoritative record, and confirm a buyer after that claim commits.\",\"mechanism\":\"Requests from both regions go to the item's home region. The check for remaining stock and the decrement happen as one atomic step, so one claim wins and the other is rejected.\",\"tradeoff\":\"A buyer far from the home region pays a cross-region round trip, and reservations for the item wait or fail if that region is unreachable.\",\"commonMistake\":\"Treating an atomic conditional write on a regional copy as protection across regions. With asynchronous replication it is checked against the local copy.\",\"errorCorrection\":\"A transaction or a unique constraint protects the last unit when it makes competing claims conflict on the stock limit.\"}",
       "messages": [
         {
           "kind": "wrong_option",
@@ -503,17 +503,17 @@
         {
           "kind": "wrong_option",
           "targetId": "inventory_availability_read",
-          "text": "Both buyers can read one remaining unit before either insert, then both write successfully."
+          "text": "Under Read Committed a plain read takes no row lock, so both transactions can see 1, write 0, commit and confirm."
         },
         {
           "kind": "wrong_option",
           "targetId": "inventory_rpc_lock",
-          "text": "Unary RPC does not serialize application state transitions or enforce the stock invariant."
+          "text": "Each conditional write checks its own region's copy, so both can succeed before replication reveals the conflict, after both buyers heard yes."
         },
         {
           "kind": "wrong_option",
           "targetId": "inventory_instance_lock",
-          "text": "Locks and caches are not shared across instances and do not guard the single authoritative stock record."
+          "text": "The two buyers produce different item-and-buyer keys, so both inserts succeed; the constraint stops repeat reservations, not overselling."
         }
       ]
     },
@@ -523,7 +523,7 @@
       "options": [
         {
           "optionId": "inventory_sync_atomic_claim",
-          "text": "Claim stock atomically at the inventory owner before confirming either buyer."
+          "text": "Claim stock atomically in the item's one home region, whichever buyer asks, and confirm the claim that commits there."
         },
         {
           "optionId": "inventory_async_confirm",
@@ -531,21 +531,21 @@
         },
         {
           "optionId": "inventory_availability_read",
-          "text": "Check the available quantity in a read, then create the reservation if that read showed a unit."
+          "text": "In the item's home region, run one Read Committed transaction: read the count, if 1 set 0 and reserve; confirm on commit."
         },
         {
           "optionId": "inventory_rpc_lock",
-          "text": "Use unary RPC and assume the transport serializes concurrent requests to the inventory service."
+          "text": "Claim the unit with a conditional write in the buyer's own region, confirm on success, then replicate to the other region."
         },
         {
           "optionId": "inventory_instance_lock",
-          "text": "Use an in-process lock around each API instance’s local quantity cache, then write reservations independently."
+          "text": "In the item's home region, insert a reservation under a unique item-and-buyer key, and confirm when the insert succeeds."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B04",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "One stock unit remains and two buyers submit reserve requests concurrently. Each needs a definitive answer before checkout may show confirmation. Which request boundary preserves the inventory invariant?",
+    "prompt": "One stock unit remains. Two buyers in different regions ask to reserve it at the same moment, and each region holds a writable copy of the stock data. Each buyer needs a yes or no. Which design never says yes to both?",
     "questionId": "besd-n02-b04-i025",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/ddl-constraints.html",
@@ -561,8 +561,8 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "This is a small state-setting operation with immediate visibility. A synchronous idempotent set-state request returns the result at once and makes retries converge on the same state.",
-      "details": "Bind the submission ID to the learner/module and set completion state rather than adding one on every request. A retry with the same identity returns the existing result; a genuinely new completion identity follows the domain’s separate rule. Keep that identity in durable storage shared by all instances, and either derive progress from completion state or change both in one atomic write.",
+      "reason": "The stable learner/module pair identifies the same completion on every retry, and progress derived from done rows has no separate addition to repeat. The synchronous response shows the result at once.",
+      "details": "A retry-safe write needs the progress effect itself to converge, not just a guard somewhere near it. Keep the completion in durable storage shared by all API instances, with one row per learner and module, and derive progress from those rows. A guard breaks when it lives in one process, is checked in a step separate from the addition, is keyed to each send, or protects the row but leaves a later increment unguarded. A stored total can also work if it changes atomically with the first insert of the row, and only when that insert actually creates it.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -572,17 +572,17 @@
         {
           "kind": "wrong_option",
           "targetId": "progress_increment",
-          "text": "A retry that arrives between the two writes still sees the flag unset and raises progress a second time."
+          "text": "A crash before the row is inserted, or a retry overlapping the first call, finds no done row and adds to the total again."
         },
         {
           "kind": "wrong_option",
           "targetId": "progress_stream",
-          "text": "A retry carries a key the server has not seen, so it is treated as a new completion and increments progress again."
+          "text": "A retry is a new HTTP send with a new UUID, so it creates a second done row and counts the same module twice."
         },
         {
           "kind": "wrong_option",
           "targetId": "progress_get_mutation",
-          "text": "The upsert leaves one row on retry, but the counter update runs again, so progress rises a second time."
+          "text": "The retry leaves the done row unchanged but runs the addition again, so the total rises twice for one module."
         }
       ]
     },
@@ -592,7 +592,7 @@
       "options": [
         {
           "optionId": "progress_sync_idempotent_set",
-          "text": "Set the learner/module completion idempotently in the synchronous response."
+          "text": "Set this learner/module idempotently to done, then return progress derived from the done rows."
         },
         {
           "optionId": "progress_async_job",
@@ -600,15 +600,15 @@
         },
         {
           "optionId": "progress_increment",
-          "text": "Check a completed flag, then raise progress and set the flag in two separate writes."
+          "text": "Look for a done row; if missing, add one to the progress total, then insert the row and return it."
         },
         {
           "optionId": "progress_stream",
-          "text": "Generate a new idempotency key per attempt and store it with the progress increment."
+          "text": "Set done idempotently on a row keyed by a UUID made per HTTP send; return progress from done rows."
         },
         {
           "optionId": "progress_get_mutation",
-          "text": "Upsert the completion row, then add one to the learner's progress counter and return it."
+          "text": "Set this learner/module idempotently to done, then add one to the progress total and return it."
         }
       ]
     },
@@ -1043,28 +1043,28 @@
     "difficulty": "advanced_transfer",
     "feedback": {
       "type": "choice_single",
-      "reason": "The two workloads have different time horizons. Batch work should have durable but bounded async execution, while urgent requests retain an independent capacity budget.",
-      "details": "Return a job identity for accepted batch work, apply CPU/cost limits and fair admission, and defer or reject new batches when the bounded budget is reached. Keep urgent dispatch on a protected short path with reserved workers/capacity. An async queue by itself does not provide isolation if both classes drain through the same pool; priority must be enforced before saturation.",
+      "reason": "Capacity that batch work can never occupy is held back before a burst arrives, so a dispatch request has somewhere to run even while minutes-long jobs fill the rest. The batch jobs may wait, so queuing them costs nothing the requirement forbids.",
+      "details": "Concept: a short deadline next to long CPU-bound work needs capacity isolation, set up before saturation. Trade-off: reserved capacity may sit idle while batch jobs wait in the queue, which is the price of keeping room for dispatch. Near misses: priority, submission limits and latency-triggered pauses do not free a worker already busy, and separate thread pools still compete for the same cores. Error correction: a queue provides isolation only if the workers draining it leave the reserved capacity untouched.",
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "route_all_sync",
-          "text": "A worker that picks up a minutes-long job while idle stays busy with it, so a dispatch request arriving next waits far beyond 100 ms."
+          "text": "A worker that picks up a minutes-long job while idle stays busy with it, so a dispatch request arriving next waits far beyond 100 ms. That happens once a burst has filled all the shared workers this way, leaving none free."
         },
         {
           "kind": "wrong_option",
           "targetId": "route_all_async_same_pool",
-          "text": "Each plan runs for minutes, so even a few per minute pile up and can occupy every shared worker; a submission rate does not bound how many run at once."
+          "text": "A per-planner limit does not bound how many jobs run at once, so many planners can still fill every routing worker with minutes-long work."
         },
         {
           "kind": "wrong_option",
           "targetId": "route_priority_label",
-          "text": "Adding workers takes far longer than 100 ms, and existing workers remain free to pick up batch jobs ahead of the next urgent request."
+          "text": "Separate threads still share the same cores, so a batch thread on each core takes CPU time from dispatch solves and can push them past 100 ms."
         },
         {
           "kind": "wrong_option",
           "targetId": "route_unbounded_retry",
-          "text": "The breaker reacts after the 100 ms budget is already missed, and jobs already running keep their workers for minutes."
+          "text": "Latency lags behind load: idle workers can all start jobs from a burst while it is still low, and pausing new starts later frees none of them."
         }
       ]
     },
@@ -1074,7 +1074,7 @@
       "options": [
         {
           "optionId": "route_durable_priority_job",
-          "text": "Reserve urgent routing capacity and admit batch recomputation as durable lower-priority work."
+          "text": "Reserve urgent routing capacity that batch may not use, and queue batch jobs durably for the remaining workers."
         },
         {
           "optionId": "route_all_sync",
@@ -1082,21 +1082,21 @@
         },
         {
           "optionId": "route_all_async_same_pool",
-          "text": "Rate-limit batch submissions to a few per minute and run the accepted plans on the shared workers."
+          "text": "Limit each planner to one batch submission a minute and queue accepted jobs durably at low priority for free routing workers."
         },
         {
           "optionId": "route_priority_label",
-          "text": "Autoscale one shared worker pool on queue depth, adding capacity as durable batch jobs pile up."
+          "text": "Run batch jobs inside the dispatch service on their own thread pool, sized at one thread per core, apart from dispatch threads."
         },
         {
           "optionId": "route_unbounded_retry",
-          "text": "Pause batch intake with a circuit breaker once dispatch latency passes 100 ms, keeping a single worker pool."
+          "text": "Let routing workers take queued batch jobs, but start no new ones while dispatch p99 latency is above 80 ms."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B04",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Urgent dispatch route choices must return within 100 ms. Batch route recomputation takes minutes and is allowed to wait, but must not consume urgent workers. How should the request boundary handle batch work?",
+    "prompt": "Many planners submit batch route recomputations in bursts. Each is CPU-bound, runs for minutes and may wait. Dispatch route requests, also CPU-bound, must return within 100 ms. How should the service handle the batch work?",
     "questionId": "besd-n02-b04-i033",
     "sourceRefs": [
       "https://grpc.io/docs/guides/cancellation/",

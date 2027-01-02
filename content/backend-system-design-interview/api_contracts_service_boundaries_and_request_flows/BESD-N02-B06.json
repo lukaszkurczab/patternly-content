@@ -282,8 +282,8 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "Historical downloads are immutable artifacts with established units and grouping. Version the new representation and keep old export IDs bound to their original bytes and provenance.",
-      "details": "Retain each v1 artifact with its snapshot, rules revision, and schema version. New v2 exports receive an explicit version and new identity; any conversion must state how decimal dollars map to integer minor units and how rows regroup. A retry of an old export returns its original artifact. Updating the serializer in place breaks audit reproducibility.",
+      "reason": "An issued export is a record of what was delivered. Keeping the v1 file bound to its ID preserves its units and grouping, while the new representation gets its own versioned contract.",
+      "details": "Apply the new format to new exports, with an explicit version that states the amount units and row grouping. Old export IDs keep resolving to the stored v1 files, even if a conversion could reproduce the same totals. The cost is storing and reading two formats for as long as old exports must stay available. A converted view can be offered as a separate, labelled derivative, but it does not replace the issued export.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -293,17 +293,17 @@
         {
           "kind": "wrong_option",
           "targetId": "recompute_on_retry",
-          "text": "Regeneration applies the current serializer and grouping, so the same historical ID no longer returns what the user originally received."
+          "text": "The down-converted file is a reconstruction by new code, and after regrouping it may differ from the delivered export in row boundaries, order or values."
         },
         {
           "kind": "wrong_option",
           "targetId": "silent_dual_format",
-          "text": "The same export ID would then stand for two row shapes and amount units, so an auditor cannot tell which one was originally delivered."
+          "text": "The same export ID would name two row shapes and amount units, so a caller on v2 would receive a document that was never delivered under that ID."
         },
         {
           "kind": "wrong_option",
           "targetId": "migrate_without_lineage",
-          "text": "A log of the conversion is not the artifact that was delivered: the original grouping and bytes are gone once v1 files are overwritten."
+          "text": "A hash can check a file you still hold but cannot rebuild a replaced one, and matching totals do not show that the delivered rows are preserved."
         }
       ]
     },
@@ -321,7 +321,7 @@
         },
         {
           "optionId": "recompute_on_retry",
-          "text": "Regenerate old export IDs on request from stored source data with the current v2 serializer."
+          "text": "Store old exports as v2 rows, and build v1-format files for their IDs with a tested down-converter."
         },
         {
           "optionId": "silent_dual_format",
@@ -329,13 +329,13 @@
         },
         {
           "optionId": "migrate_without_lineage",
-          "text": "Convert stored v1 exports to v2 in place and keep a conversion log for the audit trail."
+          "text": "Move stored history to v2 after totals reconcile, recording file hashes in a log for auditors."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B06",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Payroll export v1 stores amount as decimal dollars. V2 stores integer minor units and changes row grouping. A user may download an old v1 export years later by its export ID. How should the migration preserve audit meaning?",
+    "prompt": "A payroll export is moving from v1 (decimal dollars) to v2 (integer minor units, different row grouping). Payroll history is audited, and a user may download an old v1 export years later by its export ID. Which migration design fits?",
     "questionId": "besd-n02-b06-i021",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/design/api-design",
@@ -487,8 +487,8 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "Old callers treat false as final and resend, and a pending delivery cannot be reported as success. A stable delivery identity and a nonterminal resolution path avoid both errors.",
-      "details": "Keep one deliveryId for the notification across retries. New readers can use RETRY_PENDING; old readers need a documented nonterminal response and status location so they can query the same delivery rather than resubmit it as new. Do not claim delivered before provider acceptance or convert an in-progress delivery to terminal failure. If an old request cannot be matched to a stable deliveryId, fail closed without creating another provider delivery; do not guess that the old request is new.",
+      "reason": "A truthful v1 reply for a pending delivery is still false, so old clients will resend. Every v1 sender must already absorb those resends before any delivery can become RETRY_PENDING.",
+      "details": "The migration has two ordered steps: first, every v1 send instance answers a known deliveryId from the shared record without a new provider call; second, deliveries are allowed to enter RETRY_PENDING. While a delivery is pending, v1 still reports delivered=false, so old clients may keep resending. Those repeats cost load but create no second provider send. Duplicate protection must be fully rolled out before the new state appears, because old and new instances serve side by side during a deployment. This ordering covers resends that carry the same deliveryId; it does not by itself make the provider call exactly-once.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -498,17 +498,17 @@
         {
           "kind": "wrong_option",
           "targetId": "new_status_unversioned",
-          "text": "A provider retry can outlast the client or proxy timeout, leaving the old client to resend with no answer about the original delivery."
+          "text": "Old clients keep calling v1, so a pending v1 delivery is resent past the v2 check and reaches the provider again until they upgrade."
         },
         {
           "kind": "wrong_option",
           "targetId": "pending_as_true",
-          "text": "The resends arrive while the original is still RETRY_PENDING, before a confirmation exists, so they pass through as new deliveries."
+          "text": "A resend routed to another instance, or arriving after a restart, finds no ID in memory and is sent to the provider again."
         },
         {
           "kind": "wrong_option",
           "targetId": "client_retry_local",
-          "text": "A delayed resend is still a second delivery request; throttling changes its timing without linking it to the original deliveryId."
+          "text": "During the rolling update, a new instance can mark a delivery RETRY_PENDING while its resend reaches an old instance that sends it again."
         }
       ]
     },
@@ -518,7 +518,7 @@
       "options": [
         {
           "optionId": "notification_version_pending",
-          "text": "Expose RETRY_PENDING through a staged contract and resolve old-client retries against the same delivery ID."
+          "text": "Update each v1 sender to skip provider calls for deliveryIds in a shared record; once all do, enable RETRY_PENDING."
         },
         {
           "optionId": "pending_as_false",
@@ -526,21 +526,21 @@
         },
         {
           "optionId": "new_status_unversioned",
-          "text": "Hold each v1 request open until the provider reports a final result, then return that boolean."
+          "text": "Add a v2 send endpoint that checks deliveryId and can report RETRY_PENDING, then move clients over to it release by release."
         },
         {
           "optionId": "pending_as_true",
-          "text": "Reject a v1 resend as a duplicate once the provider has confirmed the original delivery."
+          "text": "Let each v1 sender hold dispatched deliveryIds in memory, including RETRY_PENDING ones, and drop matching resends."
         },
         {
           "optionId": "client_retry_local",
-          "text": "Throttle old clients' v1 sends, delaying an immediate resend until the provider retry has ended."
+          "text": "Ship a shared deliveryId check and the RETRY_PENDING state together in one rolling update of the v1 senders."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B06",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Notification delivery v1 has a stable deliveryId and status location. V2 must expose RETRY_PENDING without claiming provider success. Old clients treat false as terminal failure and immediately resend. How should the migration prevent duplicate delivery?",
+    "prompt": "Notification delivery v1 has a stable deliveryId. V2 adds RETRY_PENDING, a non-success state any delivery can enter, v1 sends too. Old clients treat false as final and at once resend that deliveryId, which v1 now passes to the provider again. Which migration prevents duplicate delivery?",
     "questionId": "besd-n02-b06-i024",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/design/api-design",
@@ -625,8 +625,8 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "A revisionless delivery has no ordering evidence, so neither arrival time nor a default value can prove it is newer. Quarantine it until its authoritative revision can be verified.",
-      "details": "Keep the current shipment state unchanged for any revisionless event during migration. Upgrade producers to include stable event IDs and an authoritative monotonic shipmentRevision, verify all active writers provide it, then make receiver validation mandatory. A quarantined event can be replayed only after its source order is established; deduplication handles repeated identity but does not establish order.",
+      "reason": "A revisionless delivery carries no evidence of its place in the source's order. Holding it durably avoids losing it, and looking up its revision in the carrier's records lets the normal revision check order it safely.",
+      "details": "Hold the event without changing shipment state. Once the carrier's records give its revision, pass it through the normal revision check. A stale result can be discarded safely here, because the newer update already carries the full status and ETA. A status lifecycle guard does not order ETA changes, and a producer timestamp or a finished rollout does not supply the missing revision. Error correction: durable quarantine preserves an update, but does not by itself make it safe to apply.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -636,17 +636,17 @@
         {
           "kind": "wrong_option",
           "targetId": "default_revision_zero",
-          "text": "A made-up revision of zero is not ordering evidence: the event is either dropped as stale or wrongly applied."
+          "text": "A delayed update with the same or a later status can still pass this guard and overwrite a newer ETA with an old one."
         },
         {
           "kind": "wrong_option",
           "targetId": "arrival_order_migration",
-          "text": "Arrival time is not source order, so a delayed old update can overwrite the latest shipment state."
+          "text": "Producer timestamps do not establish source order, so clock skew or late stamping can let an older change replace a newer one."
         },
         {
           "kind": "wrong_option",
           "targetId": "dedup_only",
-          "text": "Deduplication suppresses a repeated event ID but provides no ordering proof for a distinct revisionless event."
+          "text": "Upgrading producers adds no revision to parked events, so replaying them in receipt order can move a shipment backward."
         }
       ]
     },
@@ -656,7 +656,7 @@
       "options": [
         {
           "optionId": "carrier_revision_staged",
-          "text": "Quarantine revisionless carrier events until a verifiable source revision is supplied and coverage is proven."
+          "text": "Quarantine revisionless carrier events durably and revision-check each once its number is looked up."
         },
         {
           "optionId": "require_before_producers",
@@ -664,21 +664,21 @@
         },
         {
           "optionId": "default_revision_zero",
-          "text": "Give revisionless events a default revision of zero and apply them through the normal revision check."
+          "text": "Apply revisionless events unless their status comes earlier in the delivery lifecycle than the stored shipment status."
         },
         {
           "optionId": "arrival_order_migration",
-          "text": "Apply revisionless events in arrival order, treating the latest delivery received as the newest state."
+          "text": "Let a revisionless event win if its producer timestamp is later than that of the stored shipment update."
         },
         {
           "optionId": "dedup_only",
-          "text": "Deduplicate revisionless events by event ID and apply each distinct one to the current shipment state."
+          "text": "Park revisionless carrier events durably and replay them oldest-received first once the last producer has upgraded."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B06",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Carrier producers are gradually adding shipmentRevision. Old and new producers may overlap, deliveries can be duplicated or delayed, and revision will become required for monotonic state enforcement. Until every producer sends a verifiable revision, how must the receiver handle a revisionless delivery so that it cannot overwrite current shipment state and the legacy update is not lost?",
+    "prompt": "Carrier producers are gradually adding shipmentRevision; it becomes mandatory later. Deliveries may repeat or arrive late. Each update carries full status and ETA, and the carrier's records can later be queried for its revision. How should the receiver handle a revisionless delivery so that the shipment never moves backward and no legacy update is lost?",
     "questionId": "besd-n02-b06-i026",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/ddl-constraints.html",

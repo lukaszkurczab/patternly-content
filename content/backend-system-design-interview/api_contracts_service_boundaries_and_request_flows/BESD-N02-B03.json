@@ -76,7 +76,7 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The four-minute computation cannot fit the one-second request budget, and the period cutoff must remain pinned. A durable job ID separates quick acceptance from artifact completion and gives retries a stable target.",
-      "details": "The submission records one export intent, its period cutoff, and the rules revision, then returns an exportId. Workers can recover that job; clients poll its status without holding a connection for four minutes. When complete, reading the artifact returns the immutable output for that ID. A restarted request must resolve to the same pinned export rather than recalculating against newer payroll data. A cache or a thread in the API process cannot stand in for the job record, because either can be lost while the export is still owed.",
+      "details": "The submission records one export job with its period cutoff and rules revision, then returns its ID within the request budget. Workers can recover that job, and clients poll its status by ID without holding a call open for four minutes. Once complete, reading the artifact returns the same immutable output for that ID instead of recalculating against newer payroll data. A background thread, an open stream or a queue message does not replace the stored job record, and a status read should not start work. Boundary: this design pins the job behind a known ID; recognising a resubmission after a lost first response also needs a client-supplied idempotency key.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -86,17 +86,17 @@
         {
           "kind": "wrong_option",
           "targetId": "payroll_stream_generated_bytes",
-          "text": "A cache is not a durable record: repeated calls can start several renders, and an evicted file may not come out the same again."
+          "text": "The one-second deadline covers the whole call, so a stream still open then is cancelled and the client never learns over it that the file is ready."
         },
         {
           "kind": "wrong_option",
           "targetId": "payroll_ack_no_job_id",
-          "text": "A retry after a lost response arrives at another time, so it starts a second export instead of finding the first, and the two files can differ."
+          "text": "A queue delivers work rather than answering lookups by message ID, and a processed message is deleted, so the client finds no status or file there."
         },
         {
           "kind": "wrong_option",
           "targetId": "payroll_status_starts_export",
-          "text": "A status read may be repeated safely; starting work from GET can create duplicate exports and violates read semantics."
+          "text": "A healthy render has no finished file for four minutes, so each poll in that time starts another run of the same job, and the runs can overwrite one another."
         }
       ]
     },
@@ -114,15 +114,15 @@
         },
         {
           "optionId": "payroll_stream_generated_bytes",
-          "text": "Render on the first call into a cache keyed by the cutoff, and have the client call again later."
+          "text": "Open a response stream, send an export ID as its first message, and report progress on that call until the file is ready."
         },
         {
           "optionId": "payroll_ack_no_job_id",
-          "text": "Persist a new export job for each submission, keyed by its arrival time, and let the client poll it."
+          "text": "Put the export and its cutoff on a durable queue, reply with the message ID, and let the client poll the queue for that ID."
         },
         {
           "optionId": "payroll_status_starts_export",
-          "text": "Have GET /export-status begin a new export when the previous response or worker state is missing."
+          "text": "Save a durable job with its cutoff, return its ID, and let a status poll that finds no finished file start the render."
         }
       ]
     },
@@ -145,8 +145,8 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "The caller requests one bounded, final value and a consistent cutoff. A typed unary response expresses that contract directly; a stream or durable job would solve an unstated continuous or long-running requirement.",
-      "details": "Include the period and cutoff in the request contract. The service reads all four aggregates from one consistent snapshot and returns one typed result with the as-of watermark. This preserves aggregate meaning while keeping the interaction short. If the product later needs continuously updated totals, that changed requirement can justify a subscription stream; it does not justify making a one-time 150 ms query streaming today.",
+      "reason": "The analyst is waiting for one total that must reflect a single point in time. Reading all four aggregates from one consistent snapshot shows each committed transfer on both sides or on neither, and a unary reply returns the whole result or an error.",
+      "details": "A single RPC or transaction does not by itself give one point-in-time view: in PostgreSQL Read Committed, each statement takes a new snapshot. One SQL statement or a Repeatable Read transaction can read all four aggregates from the same snapshot. Separate calls run separate transactions, even when sent at the same moment. A durable job becomes reasonable if the work runs long or the result must be retrieved later, and neither need is stated here.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -156,17 +156,17 @@
         {
           "kind": "wrong_option",
           "targetId": "report_untyped_blob",
-          "text": "The caller needs a well-defined total with a known cutoff; a generic map leaves period and cutoff to client convention and invites misreading."
+          "text": "In Read Committed each SELECT takes a new snapshot, so a transfer committed between two of the queries can be counted twice or missed."
         },
         {
           "kind": "wrong_option",
           "targetId": "report_independent_aggregate_calls",
-          "text": "Independent calls can observe different cutoffs, so their sum may not represent a consistent financial snapshot."
+          "text": "Each call runs its own transaction with its own snapshot, so a transfer can commit between them, and running them in parallel merely narrows that window."
         },
         {
           "kind": "wrong_option",
           "targetId": "report_async_job",
-          "text": "The snapshot is ready in 150 ms, so a job ID and polling add state and delay that no requirement asks for."
+          "text": "The totals can be correct, but a result available in 150 ms now needs polling, extra round trips and job state that no stated requirement asks for."
         }
       ]
     },
@@ -184,21 +184,21 @@
         },
         {
           "optionId": "report_untyped_blob",
-          "text": "Return a generic map of aggregate names to numbers, with period and cutoff left to the client."
+          "text": "Query the four aggregates in turn in one Read Committed transaction inside a unary call."
         },
         {
           "optionId": "report_independent_aggregate_calls",
-          "text": "Issue four separate unary calls and let the client add the latest value from each table."
+          "text": "Send four parallel unary calls, each reading one aggregate at Repeatable Read, then add the results."
         },
         {
           "optionId": "report_async_job",
-          "text": "Start a durable report job and return a job ID that the client polls until the totals are ready."
+          "text": "Start a job that reads the four aggregates from a consistent database snapshot, and poll it by ID."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B03",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "An analyst requests one financial period total across four typed aggregates. The consistent snapshot is available in 150 ms, and the client needs one final result; there is no subscription or continuous update requirement. Which RPC interaction fits?",
+    "prompt": "An analyst waits for one period total over four typed aggregates in one PostgreSQL database. Transfers between them commit at any time, and no transfer may be counted twice or missed. The result can be available in 150 ms. Which RPC design fits?",
     "questionId": "besd-n02-b03-i020",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/sql-set-transaction.html"
@@ -558,8 +558,8 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "The short caller budget and multi-second allocation require a durable asynchronous operation. Stable intent identity and status preserve the outcome across a lost response; the seat claim remains the condition for confirmation.",
-      "details": "The accept call should persist the allocation request and return an operation ID within the caller’s budget. Repeating the same intent finds that record rather than creating another allocation. A read-only status call reports pending, confirmed, failed, or unknown/reconciling. Only after the authoritative inventory owner commits the seat may the state become confirmed. The intent record must exist before the work starts and live in shared durable storage.",
+      "reason": "The single record exists before any work starts, so later checks and repeats find it; unfinished records are picked up again after a restart, and claiming under the same ID keeps a re-run from taking a second seat.",
+      "details": "Intent record: one record per client intent ID in shared durable storage, created before work starts, lets overlapping repeats produce a single winner and gives status checks something to read. Execution: workers drive unfinished records, so a server restart does not strand an allocation. Outcome: the seat claim carries the same intent ID, and an unknown claim result stays unresolved until it is confirmed. Boundary: storing the record alone does not finish the work or prevent a second seat; the claim step must also honour the ID.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -569,17 +569,17 @@
         {
           "kind": "wrong_option",
           "targetId": "ticket_fresh_retry",
-          "text": "Memory is lost on restart and is not shared with other instances, so a later check or repeat may find no intent and allocate again."
+          "text": "The record survives a restart but the background thread does not, so the allocation can stay pending while repeats keep resolving to it."
         },
         {
           "kind": "wrong_option",
           "targetId": "ticket_stream_no_state",
-          "text": "If the response is lost the client never learns the ID, and the repeated request gets a new operation instead of resolving to the first allocation."
+          "text": "Two overlapping requests can both find no record and both queue an allocation before either one has saved its pending record."
         },
         {
           "kind": "wrong_option",
           "targetId": "ticket_accept_confirm",
-          "text": "A cached view reserves nothing; the seat shown can be taken before the background claim, after the response has implied it is the caller’s."
+          "text": "A timed-out claim call may still have reserved the seat, so the record can tell the client it failed when the seat is actually theirs."
         }
       ]
     },
@@ -589,7 +589,7 @@
       "options": [
         {
           "optionId": "ticket_unary_pending_status",
-          "text": "Store a durable allocation intent ID from the client, acknowledge promptly and expose pending/succeeded/failed status separately."
+          "text": "Save one pending record per durable allocation intent ID; workers claim under that ID for unfinished ones and save results."
         },
         {
           "optionId": "ticket_long_rpc",
@@ -597,21 +597,21 @@
         },
         {
           "optionId": "ticket_fresh_retry",
-          "text": "Return an intent ID promptly and track its pending/succeeded/failed status in the API instance’s memory."
+          "text": "Save a durable pending record per client intent ID, then run the seat claim on a background thread of the server that took it."
         },
         {
           "optionId": "ticket_stream_no_state",
-          "text": "Return a new server-generated operation ID for each request and let the client poll that operation’s status."
+          "text": "Look up the client intent ID in the shared database; if absent, queue the allocation and then save its pending record."
         },
         {
           "optionId": "ticket_accept_confirm",
-          "text": "Answer 202 with a seat picked from the cached availability view and claim that seat in a background job."
+          "text": "Keep one pending record per client intent ID for workers to claim seats, marking it failed if a claim call times out."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B03",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Ticket allocation can take several seconds. The client needs a response within 200 ms, may lose that response, and must later learn whether its seat was reserved. A second request for the same intent must resolve to the first allocation. What interaction contract fits?",
+    "prompt": "Ticket allocation takes several seconds. The API must answer within 200 ms, the answer may be lost, and the client later checks for its seat. A repeat of the same intent must resolve to the first allocation. Servers can restart; the job queue has no deduplication or search. Which design fits?",
     "questionId": "besd-n02-b03-i026",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/ddl-constraints.html",
@@ -628,8 +628,8 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "The result is a bounded interactive read and authorization must precede data access. A single page with a tenant-bound cursor fits that, and the server enforces the scope on every page.",
-      "details": "Derive the tenant scope from the authenticated identity and authorize access to the requested case before querying its history. Return at most 25 messages in deterministic order and bind any continuation cursor to the tenant, case, and query parameters. A token check, a tenant filter or a signed link does not replace that membership check, and a cached page must not be served before it.",
+      "reason": "It checks current membership against the tenant that owns the case being read, on every request and before any message is served, so outsiders and removed agents are refused.",
+      "details": "Tenant authorization must tie the authenticated agent to the tenant of the resource actually being read; a tenant ID sent by the client only selects a tenant and proves no right to it. A signed tenant list can be out of date after a removal, and a cached page needs the same check as a database read. The trade-off is a membership lookup on each request. A design that accepts delayed revocation could instead rely on short-lived token claims.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -639,17 +639,17 @@
         {
           "kind": "wrong_option",
           "targetId": "authorize_after_query",
-          "text": "The filter keeps rows to the case’s own tenant but never compares that tenant with the agent’s membership, so an outside agent receives the page."
+          "text": "The membership check and the read can refer to different tenants, so an agent who names their own tenant in the URL with another tenant's case ID passes and receives that case."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_unary",
-          "text": "A cache hit returns the page without a check, so an agent from another tenant who knows the case ID is served data that a permitted agent loaded."
+          "text": "A cache hit runs no history query and so skips the membership check, which lets an outsider or a removed agent who knows the case ID receive the page."
         },
         {
           "kind": "wrong_option",
           "targetId": "async_unscoped_export",
-          "text": "The signature shows that the link was issued, not who holds it: a forwarded link, or one kept by an agent since removed from the tenant, still returns history."
+          "text": "The signed list shows membership at the time the token was issued, so a removed agent still passes until it expires, which breaks the next-request requirement."
         }
       ]
     },
@@ -659,7 +659,7 @@
       "options": [
         {
           "optionId": "tenant_authorized_unary_page",
-          "text": "Authorize by tenant at the service boundary and use a bounded, stable cursor for the message page."
+          "text": "Authorize by tenant: check the membership store for the agent and the case's tenant, then query that tenant's partition."
         },
         {
           "optionId": "typed_stream_all_tenants",
@@ -667,21 +667,21 @@
         },
         {
           "optionId": "authorize_after_query",
-          "text": "Filter the history query by the tenant stored on the case and page the result with a bounded, stable cursor."
+          "text": "To authorize by tenant, check the membership store for the agent and the tenant named in the URL, then fetch history by case ID."
         },
         {
           "optionId": "unbounded_unary",
-          "text": "Cache each case’s latest page under its case ID and run the tenant authorization check on cache misses."
+          "text": "Before each history query, authorize by tenant in the membership store, and serve repeats from a page cached by case ID."
         },
         {
           "optionId": "async_unscoped_export",
-          "text": "Check membership when the case is opened, and accept its signed link for the later message pages."
+          "text": "Match the case's tenant to the list in the agent's signed access token to authorize by tenant, then query that partition."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B03",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "An agent requests the latest 25 support messages for a case. The history is partitioned by tenant, and the request must be denied before data access if the authenticated agent does not belong to that tenant. The read is bounded and interactive. What query interaction contract should the service use?",
+    "prompt": "Support history is partitioned by tenant. An agent asks for a case's latest 25 messages. Agents may read history just for tenants they belong to, and a refusal must come before any message is read. Removal from a tenant applies from the next request. What should the service do?",
     "questionId": "besd-n02-b03-i027",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/queries-limit.html",

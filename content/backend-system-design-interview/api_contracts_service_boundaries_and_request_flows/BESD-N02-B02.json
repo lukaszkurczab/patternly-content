@@ -214,8 +214,8 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "Idempotency is scoped to one intent. The invariant spans all intents competing for one resource, so the authoritative write must atomically reject any time range that overlaps an existing reservation.",
-      "details": "Two buyers with distinct idempotency keys are not duplicate requests. Each can pass an earlier availability read, so neither a request key nor a read-then-write flow serializes the resource-wide rule. Put the overlap check at the reservation owner’s commit boundary: one transaction succeeds, and the other receives a conflict (or an explicit pending result until the same atomic claim resolves). A database exclusion constraint or a serializable transaction can enforce the invariant; an in-process lock works only if it truly covers every writer, which the multi-instance API does not. Never send confirmation before the authoritative claim commits.",
+      "reason": "The rule spans all requests competing for the resource, so the authoritative write itself must detect the conflict. An exclusion constraint on resource and time range rejects the second overlapping booking, whatever its idempotency key.",
+      "details": "An idempotency key deduplicates one intent, while two buyers with different keys are two intents competing for the same time. A check followed by an insert leaves a gap: row locks have no rows to hold on a free range, snapshot isolation lets both inserts commit, and an expiring lock can lapse before its holder writes. With the exclusion constraint, one insert succeeds and the other fails with a conflict that the API should report before confirming anything. A serializable transaction with retry on serialization failure can also enforce the rule.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -225,17 +225,17 @@
         {
           "kind": "wrong_option",
           "targetId": "read_then_insert",
-          "text": "Overlapping ranges can start at different times, for example 10:00-11:00 and 10:30-11:30, so both inserts satisfy this constraint."
+          "text": "A free range returns no rows to lock, so both transactions can pass the check, insert their bookings and commit."
         },
         {
           "kind": "wrong_option",
           "targetId": "per_instance_mutex",
-          "text": "Separate API instances hold separate mutexes, so requests routed to different instances can both pass the check and insert."
+          "text": "A holder that stalls past the lock's expiry can still insert after the second request has taken the lock and booked the slot."
         },
         {
           "kind": "wrong_option",
           "targetId": "compensate_after_confirmation",
-          "text": "Under READ COMMITTED both transactions can run the query before either insert is visible, so both find the range free and both commit."
+          "text": "Each transaction reads a snapshot without the other's booking, and the two inserts create different rows, so both can commit."
         }
       ]
     },
@@ -245,7 +245,7 @@
       "options": [
         {
           "optionId": "atomic_overlap_guard",
-          "text": "Enforce non-overlap atomically at the booking authority, independent of each request’s idempotency key."
+          "text": "Enforce non-overlap atomically with a database exclusion constraint on each booking's resource and time range."
         },
         {
           "optionId": "idempotency_only",
@@ -253,21 +253,21 @@
         },
         {
           "optionId": "read_then_insert",
-          "text": "Add a unique constraint on resource and start time, and report a violation as a booking conflict."
+          "text": "In a READ COMMITTED transaction, lock overlapping bookings with SELECT FOR UPDATE, then insert if no rows return."
         },
         {
           "optionId": "per_instance_mutex",
-          "text": "Guard the availability check and the insert with a per-resource mutex held in each API instance's memory."
+          "text": "Take an expiring Redis lock on the resource atomically, then check availability and insert while holding it."
         },
         {
           "optionId": "compensate_after_confirmation",
-          "text": "Run the availability query and the insert together in one READ COMMITTED database transaction."
+          "text": "Run the availability query and the insert together in one REPEATABLE READ database transaction."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B02",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Two buyers simultaneously request overlapping appointment ranges for the same resource. Each request has a different valid idempotency key, and both availability reads show the slot as free. What must the reservation API enforce so that at most one booking is confirmed?",
+    "prompt": "Two buyers simultaneously request overlapping appointment ranges for the same resource. Each request has a different valid idempotency key, and both availability reads show the slot as free. Which design ensures that at most one booking is confirmed?",
     "questionId": "besd-n02-b02-i020",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/ddl-constraints.html",
@@ -972,8 +972,8 @@
     "difficulty": "advanced_evolution",
     "feedback": {
       "type": "choice_single",
-      "reason": "The client intent must keep one stable identity across queue delivery and worker replacement. The processing record and side-effect owner use that same identity so an unknown result is reconciled before another billable call.",
-      "details": "Persist the intent key with a hash of its parameters and an accepted/pending/complete/failed state. Reusing the key with different parameters is a conflict. Pass that identity to the billable provider when it supports idempotency, and keep the effect owner’s durable record so a retry can query or reconcile the original result. Queue deduplication, locks and worker leases reduce duplicate attempts, but only an identity carried to the side-effect boundary prevents a fresh job ID from becoming a second charge.",
+      "reason": "The intent belongs to the client's order and is saved before the billable call, so a later run finds it and sends the same ID as the provider key, which the provider treats as the same call.",
+      "details": "A charge guard across crashes needs an identity tied to the client's order rather than to any one execution of it. Save it durably before the external call and send it as the provider's idempotency key on each attempt. Keys taken from a process, a lease, an uncommitted row or a delivery attempt can change when the work is run again. Boundary: this design relies on the provider treating calls with the same key as one.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -983,17 +983,17 @@
         {
           "kind": "wrong_option",
           "targetId": "queue_dedup_only",
-          "text": "A lock limits overlap, but after a crash it expires and the retry calls again, with nothing recording that the first call may have been billed."
+          "text": "After the crash the lease expires, and the later run gets a new lease token, so the provider sees a different key and bills a second call."
         },
         {
           "kind": "wrong_option",
           "targetId": "record_after_charge",
-          "text": "If the response is lost or the worker dies, no record exists, and the next attempt calls the provider and pays again."
+          "text": "The crash rolls back the uncommitted row while the provider's work remains, and the later run inserts a row with a new ID and calls again."
         },
         {
           "kind": "wrong_option",
           "targetId": "assume_worker_once",
-          "text": "The comparison happens after the second call has already run and been billed."
+          "text": "Deduplicating sends still lets the same job be delivered again after a crash, and the new delivery attempt carries a different ID to the provider."
         }
       ]
     },
@@ -1003,7 +1003,7 @@
       "options": [
         {
           "optionId": "billable_intent_ledger",
-          "text": "Persist one stable extraction intent before the billable provider call and reuse it for retries."
+          "text": "Persist one stable extraction intent before the call, and send its ID as the provider key each time."
         },
         {
           "optionId": "new_job_each_retry",
@@ -1011,21 +1011,21 @@
         },
         {
           "optionId": "queue_dedup_only",
-          "text": "Take a lock on the document with an expiry, and make the provider call while holding that lock."
+          "text": "Take an expiring lease on the document before the call, and send the lease token as the provider key."
         },
         {
           "optionId": "record_after_charge",
-          "text": "Write the operation record when the provider responds, and look for that record before each call."
+          "text": "Insert a job row in a transaction, call before committing, and send the new row's ID as the provider key."
         },
         {
           "optionId": "assume_worker_once",
-          "text": "Store a hash of each extraction result, and discard a later result that matches a stored one."
+          "text": "Queue the job once per document ID, and send the ID of the current delivery attempt as the provider key."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B02",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A document extraction client submits one billable extraction intent. The response is lost after the provider may have started work, and a worker later retries through a new job process. What operation record prevents a second billable side effect?",
+    "prompt": "A client orders a paid document extraction. The response is lost after the provider may have started work, the worker crashes, and a later run repeats the steps, deriving its keys again. The provider treats calls with the same key as one. Which design avoids a second charge?",
     "questionId": "besd-n02-b02-i031",
     "sourceRefs": [
       "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",

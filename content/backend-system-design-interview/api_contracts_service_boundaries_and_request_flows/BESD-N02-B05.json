@@ -352,8 +352,8 @@
     "difficulty": "advanced",
     "feedback": {
       "type": "choice_single",
-      "reason": "The audit list must represent one cohort/policy view during concurrent writes. Revision pinning and a snapshot boundary keep that query coherent; rollback safety is independent of list pagination.",
-      "details": "Bind the query to cohort, policy revision 72, filters, and stable sort; use a snapshot or explicit as-of boundary. New decisions after the boundary belong to a later scan. Select rows by the revision recorded when each result was produced, which yields a reproducible audit page sequence. Keeping the feature reversible is a matter of rollout and data design, separate from this read.",
+      "reason": "Filtering on the revision recorded with each result shows which rules produced it, and a commit-order watermark fixes which rows belong to the audit while new ones are written.",
+      "details": "Bind the query to the cohort, the recorded policy revision 72 and a stable sort on decision ID. The watermark must follow commit or visibility order: a creation-time cutoff alone can miss a row stamped before it but committed after its page was passed. With unchanged rows, rerunning up to the same watermark returns the same set, and later commits belong to a later audit.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -363,17 +363,17 @@
         {
           "kind": "wrong_option",
           "targetId": "cursor_solves_rollback",
-          "text": "Recomputing shows what revision 72 would decide now, not what was actually produced; an audit needs the recorded result and revision."
+          "text": "Each new transaction takes a new snapshot, so rows committed between pages can join the scan and a rerun has no fixed set to reproduce."
         },
         {
           "kind": "wrong_option",
           "targetId": "offset_unpinned",
-          "text": "The revision current at scan time says nothing about which rules produced an earlier row; decisions from another revision would be mislabeled."
+          "text": "A row stamped before the scan began can commit after its page position was passed, so it is missed now and appears on a rerun."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_export",
-          "text": "During a rollout, instances can apply different revisions in the same time window, so a time range mixes them and is no substitute for the recorded revision."
+          "text": "Instances can apply different revisions during the same period, so a release time window mixes them and does not show which rules produced a result."
         }
       ]
     },
@@ -383,7 +383,7 @@
       "options": [
         {
           "optionId": "rollout_revision_pinned_query",
-          "text": "Pin the scan to policy revision 72 and an as-of time, and page with a decision ID tie-breaker."
+          "text": "Pin the scan to policy revision 72 up to a commit-order watermark, and page by decision ID."
         },
         {
           "optionId": "latest_policy_each_page",
@@ -391,21 +391,21 @@
         },
         {
           "optionId": "cursor_solves_rollback",
-          "text": "Recompute stored decision inputs under revision 72 and page those results by decision ID."
+          "text": "Read each page of revision 72 rows in a fresh repeatable-read transaction, paging by decision ID."
         },
         {
           "optionId": "offset_unpinned",
-          "text": "Page by decision ID and stamp each row with the policy revision that was active at scan start."
+          "text": "Keep revision 72 rows with a creation time before the scan began, and page by decision ID."
         },
         {
           "optionId": "unbounded_export",
-          "text": "Select decisions made while revision 72 was being rolled out and page them by decision ID."
+          "text": "Select rows created between the releases of revisions 72 and 73, and page them by decision ID."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B05",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A rollout dashboard lists decisions for one cohort at policy revision 72. New decisions may be written during the scan. The audit must show which rules revision produced each result; the feature itself must remain reversible. What query contract should the dashboard use?",
+    "prompt": "A rollout dashboard lists one cohort's decisions at policy revision 72. Rows are not edited, but new ones are written during the scan. The audit must show which rules revision produced each result, and a later rerun of the same audit must return the same rows. What query contract fits?",
     "questionId": "besd-n02-b05-i023",
     "sourceRefs": [
       "https://www.rfc-editor.org/rfc/rfc9110.html",

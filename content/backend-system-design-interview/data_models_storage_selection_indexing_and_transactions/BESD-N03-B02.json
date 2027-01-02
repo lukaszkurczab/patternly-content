@@ -7,55 +7,55 @@
     "difficulty": "foundational",
     "feedback": {
       "details": {
-        "errorCorrection": "Why not “Keep a row version per skuId; read, decrement if the version is unchanged, and answer retries from the current quantity”? The version check stops overselling, but a retry finds no stored outcome and can decrement the stock again.",
-        "scenarioApplication": "Reservations read available quantity by skuId and write one reservation by stable reservationId. Two requests can compete for the final unit, so the selected store must apply the quantity guard with the reservation record."
+        "errorCorrection": "An atomic commit does not by itself remove duplicates: the reservationId must be unique, and a repeat must return the saved outcome instead of running the subtraction again.",
+        "scenarioApplication": "When two requests compete for the final unit, the quantity condition lets one subtract it and the other save a rejection. Retrying either one returns its saved result, even after stock has been replenished."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i001_read_then_decrement",
-          "text": "The version check stops overselling, but a retry has no stored outcome and can decrement the stock a second time."
+          "text": "Current stock does not show the original outcome: a request that took the last unit would see zero on retry and be reported as failed."
         },
         {
           "kind": "wrong_option",
           "targetId": "i001_cache_quantity_guard",
-          "text": "Two requests can compute the same last unit from the log and both append, so stock becomes negative."
+          "text": "Two requests with different IDs can read the same total before either appends, so both are accepted for the last unit."
         },
         {
           "kind": "wrong_option",
           "targetId": "i001_reservation_after_decrement",
-          "text": "A crash between the two writes consumes stock with no reservation record, so a retry cannot get the original outcome."
+          "text": "A crash between the two commits leaves stock subtracted with no saved outcome, so a retry cannot learn what happened and may subtract again."
         },
         {
           "kind": "wrong_option",
           "targetId": "i001_replica_for_capacity",
-          "text": "A replica can lag behind the primary, so the stock write may be based on units that are already reserved."
+          "text": "The replica can lag and the primary write does not recheck the quantity, so requests can take units that are already gone."
         }
       ],
-      "reason": "A stale stock read cannot authorize the final unit; decrement and reservation record need one guarded commit.",
+      "reason": "The unique reservationId stops a retry from being applied twice, the guarded subtraction protects the last unit, and committing both with the saved outcome, accepted or rejected, lets a retry receive the original answer.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "i001_use_a_transactional",
-          "text": "Use a transactional stock table keyed by skuId; guard availableQuantity >= requestedQuantity and commit decrement plus reservationId together"
+          "text": "In one transaction, claim a unique reservationId, subtract stock if enough remains, and save the outcome for a retry to read"
         },
         {
           "optionId": "i001_read_then_decrement",
-          "text": "Keep a row version per skuId; read, decrement if the version is unchanged, and answer retries from the current quantity"
+          "text": "Read a row's stock and version, subtract if enough remains and the version still matches, and answer a retry from current stock"
         },
         {
           "optionId": "i001_cache_quantity_guard",
-          "text": "Append each reservation to an event log keyed by reservationId, and compute the available quantity when a request arrives"
+          "text": "Total a log of accepted entries, then append the outcome under a unique reservationId if enough stock remains"
         },
         {
           "optionId": "i001_reservation_after_decrement",
-          "text": "Decrement stock first and insert the reservation record after the update succeeds"
+          "text": "Subtract stock in one transaction if enough remains, then save the outcome under a unique reservationId in a second one"
         },
         {
           "optionId": "i001_replica_for_capacity",
-          "text": "Read availability from a replica and use the returned quantity for the stock write"
+          "text": "Check stock on a read replica, then subtract it and save the outcome under a unique reservationId in one transaction on the primary"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -63,7 +63,7 @@
     },
     "mentalUnitId": "BESD-N03-B02",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "In an inventory reservation system, an inventory service must reserve stock. Each request has a stable reservationId and asks for a quantity by skuId. Concurrent requests may compete for the last unit; stock must never become negative, and a retry must receive the original reservation outcome. Which storage model and enforcement boundary best satisfy these access patterns and the stated invariant?",
+    "prompt": "An inventory service reserves stock. Each request carries a stable reservationId, a skuId and a quantity. Concurrent requests may compete for the last unit; stock must never become negative, and a retry must receive the original outcome. Which design meets these requirements?",
     "questionId": "besd-n03-b02-i001",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",
@@ -150,54 +150,54 @@
     "difficulty": "intermediate",
     "feedback": {
       "details": {
-        "errorCorrection": "Why not “Replace the current price whenever an update message arrives”? A delayed older update message can arrive last and overwrite the newest price."
+        "errorCorrection": "Checking a revision protects the customer when it is compared with the authoritative current price on the server. A lagging copy, a stale cache, out-of-order overwrites or a client-side check can still let a replaced amount through."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i003_last_arrival_wins",
-          "text": "A delayed older update message can arrive last and overwrite the newest price."
+          "text": "A delayed older message can arrive last and overwrite the newer row, so the check accepts a replaced amount."
         },
         {
           "kind": "wrong_option",
           "targetId": "i003_cache_without_version",
-          "text": "Until the cache entry expires, a customer can still see and pay an amount that has already been replaced."
+          "text": "A delayed or lost eviction event leaves the old revision cached, so the check accepts a replaced amount."
         },
         {
           "kind": "wrong_option",
           "targetId": "i003_client_version_only",
-          "text": "A comparison made only in the client does not stop the order service from accepting an obsolete amount."
+          "text": "A confirmation made in the client can be outdated on arrival, and the server does not enforce it."
         },
         {
           "kind": "wrong_option",
           "targetId": "i003_global_price_scan",
-          "text": "Scanning the whole price history makes each checkout slower, although price is read by product and currency."
+          "text": "A lagging replica may still hold the previous revision, so the check passes and the customer pays a replaced amount."
         }
       ],
-      "reason": "Checkout must verify the displayed price revision against the authoritative current revision.",
+      "reason": "Checkout must verify the displayed price revision against the authoritative current revision, so a replaced amount is rejected and a newly published price is visible at once.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "i003_use_a_versioned",
-          "text": "Version relational prices by product/currency; reject checkout with a stale revision"
+          "text": "Keep price revisions in a relational store; at order time, reject a superseded one there"
         },
         {
           "optionId": "i003_last_arrival_wins",
-          "text": "Replace the current price whenever an update message arrives"
+          "text": "Overwrite one row as each update message arrives; at order time, match the revision there"
         },
         {
           "optionId": "i003_cache_without_version",
-          "text": "Serve the price from a cache with a one-minute expiry, and charge the amount shown"
+          "text": "Cache prices and evict them on publish events; at order time, match the cached revision"
         },
         {
           "optionId": "i003_client_version_only",
-          "text": "Compare price revisions in the client and submit the selected amount to the order service"
+          "text": "Push new revisions to clients; at order time, have the client confirm its copy is current"
         },
         {
           "optionId": "i003_global_price_scan",
-          "text": "Scan the entire price history to find a product’s current value at checkout"
+          "text": "Store revisions in a primary database; at order time, match them against a read replica"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -205,7 +205,7 @@
     },
     "mentalUnitId": "BESD-N03-B02",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "In a merchant price system, checkout reads the price by (productId, currency) and submits the version it displayed. Operators publish increasing revisions. A new price must become visible quickly, and a customer must not pay an amount that has already been replaced. Which storage design meets these needs?",
+    "prompt": "In a merchant price system, checkout reads the price by (productId, currency) and submits the version it displayed. Operators publish increasing revisions. A new price must become visible quickly, and a customer must not pay an amount that has already been replaced. Which design meets these needs?",
     "questionId": "besd-n03-b02-i003",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",
@@ -1224,16 +1224,16 @@
     "difficulty": "advanced_transfer",
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "The independent checkpoint adds write/verification cost and can delay acknowledgement. Detection covers acknowledged, anchored history; this does not prove receipt of requests that never reached or completed acceptance. Retention and authorized deletion must preserve the applicable verification evidence.",
-        "errorCorrection": "A hash chain or signatures inside the ledger do not prove that the newest acknowledged entries are still there, and a replica repeats changes. The chain head must be signed and stored outside the writer's reach before each acknowledgement.",
-        "mechanismOrProperty": "Assign each accepted append a monotonically increasing sequence, authenticated actor, previous-entry hash and entry hash. Before acknowledging acceptance, durably append the entry and store a signed (sequence, headHash) checkpoint outside append-credential control. Verify the complete chain, sequence continuity and head against that checkpoint; preserve both under retention policy.",
-        "scenarioApplication": "An accepted append has a durable record and independently anchored head. Missing or overwritten entries break continuity/hash verification; deleting the acknowledged tail disagrees with the external checkpoint. A crash before anchoring leaves the operation pending rather than falsely acknowledged."
+        "boundaryOrTradeoff": "The external checkpoint adds write and verification cost and can delay ACK. Detection covers acknowledged, anchored history, and retention or authorized deletion must preserve the evidence needed to verify what remains. Having the checkpoint store reject heads that do not extend the last one is another valid safeguard.",
+        "errorCorrection": "Checking just the newest checkpoint is not enough: after tampering, the next legitimate append can get the altered chain's head signed.",
+        "mechanismOrProperty": "Each accepted append gets a sequence number, authenticated actor, previous-entry hash and entry hash. Before ACK, the entry is stored durably and its signed (sequence, headHash) is added to an append-only log outside the ledger database's write access.",
+        "scenarioApplication": "Verification checks chain continuity and compares the chain with each retained checkpoint. If someone deletes or rewrites acknowledged entries and new appends follow, an older checkpoint no longer matches. A crash before anchoring leaves the append pending."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i021_mutable_current_row",
-          "text": "Someone who can rewrite the ledger database can cut the newest entries and move the stored head back, and the shorter chain still verifies."
+          "text": "Someone with database write access can cut the newest entries and restore an earlier, validly signed head row, so the shorter chain still verifies."
         },
         {
           "kind": "wrong_option",
@@ -1251,30 +1251,30 @@
           "text": "Replication copies deletions and overwrites to the replica, so the two copies still match after acknowledged history has been changed."
         }
       ],
-      "reason": "Append-only access and attribution do not detect a lost suffix by themselves. A durable sequence/hash chain compared with an independently signed head checkpoint exposes gaps, rewrites, or truncation of acknowledged history.",
+      "reason": "Each head is signed and recorded outside the ledger database before ACK, and the chain is checked against every retained checkpoint. A rewrite or cut tail then conflicts with an earlier saved head, even after later appends.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "i021_checkpointed_audit_append",
-          "text": "Use an append-only ledger with server-authenticated actor and sequence/hash chain; durably store an independent signed head checkpoint outside that database before ACK, verify gaps/head hashes, and retain evidence under policy"
+          "text": "Keep a ledger with server-authenticated actor and sequence/hash chain; before ACK, append the signed head to an independent external checkpoint log; check the chain against each saved head; retain both under policy"
         },
         {
           "optionId": "i021_mutable_current_row",
-          "text": "Keep an append-only ledger with server-authenticated actor and sequence/hash chain; keep the chain head in the same database, check all links and head during verification, and retain evidence under policy"
+          "text": "Keep a ledger with server-authenticated actor and sequence/hash chain; in the append transaction, update a head row signed with a separately held key; check links and that signature; retain both under policy"
         },
         {
           "optionId": "i021_client_actor_field",
-          "text": "Store events in an append-only ledger with server-authenticated actor and sequence numbers; sign each entry with a separately held key, check signatures and sequence gaps, and retain the ledger under policy"
+          "text": "Store events in a ledger with server-authenticated actor and sequence numbers; sign each entry with a separately held key before ACK; check signatures and sequence gaps; retain entries and public keys under policy"
         },
         {
           "optionId": "i021_index_means_immutable",
-          "text": "Append to a ledger with server-authenticated actor and sequence/hash chain; ACK after the ledger write, sign the head into a separate store hourly, and retain evidence under policy"
+          "text": "Append to a ledger with server-authenticated actor and sequence/hash chain; ACK after the ledger write, sign the head into a separate external checkpoint store hourly, check the chain against them, and retain both under policy"
         },
         {
           "optionId": "i021_retention_is_forever",
-          "text": "Write to an append-only ledger with server-authenticated actor and sequence numbers; copy entries to a read replica before ACK, compare both copies during verification, and retain both under policy"
+          "text": "Write to a ledger with server-authenticated actor and sequence numbers; copy entries to a read replica before ACK, compare both copies during verification, and retain both under policy"
         }
       ],
       "scoringMethod": "exact_selected_set",

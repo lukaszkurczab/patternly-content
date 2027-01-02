@@ -353,8 +353,8 @@
     "difficulty": "advanced",
     "feedback": {
       "type": "choice_single",
-      "reason": "Durable enqueue before acceptance keeps the event beyond the initiating request, and one event ID lets the partner recognise a repeat. The dead-letter state keeps what was never acknowledged for an operator.",
-      "details": "Record the event and stable delivery ID durably before returning accepted. One worker owns a bounded retry window, for example 8 attempts over 24 hours with exponential backoff; if the partner never acknowledges durable acceptance, preserve the event in a durable dead-letter state and expose it for operator recovery. The receiver acknowledges only after persistence. This is at-least-once delivery within an explicit budget, not infinite retry or silent loss.",
+      "reason": "Durable enqueue before acceptance keeps the event beyond the initiating request, and reusing one event ID lets the partner skip a repeat it has already processed. The dead-letter state keeps what was never acknowledged for an operator.",
+      "details": "Record the event and its stable ID durably before returning accepted. Workers take the delivery under a lease that can be reclaimed after a crash or redeploy, and the attempt count and next-attempt time are stored durably, so another worker resumes within the same budget of 8 attempts over 24 hours, for example with exponential backoff. The partner acknowledges only after persisting the event and skips IDs it has already processed, which covers a lost acknowledgement. If no acknowledgement arrives within the budget, move the event to a durable dead-letter state for operator recovery. Delivery is at-least-once within an explicit budget, not infinite retry or silent loss.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -364,12 +364,12 @@
         {
           "kind": "wrong_option",
           "targetId": "webhook_ack_before_enqueue",
-          "text": "A failure between response and persistence loses an event the sender promised to deliver."
+          "text": "A crash after the sender accepts the event but before the background enqueue finishes loses an event it promised to deliver or keep."
         },
         {
           "kind": "wrong_option",
           "targetId": "webhook_new_id_each_retry",
-          "text": "A retry is the same event; changing its ID defeats receiver deduplication and can repeat the side effect."
+          "text": "The partner skips repeats by event ID, so a retry after a lost acknowledgement carries a new ID and is acted on a second time."
         },
         {
           "kind": "wrong_option",
@@ -384,7 +384,7 @@
       "options": [
         {
           "optionId": "webhook_async_delivery",
-          "text": "Durably enqueue one delivery before accepting the event, keep one event ID across attempts, and dead-letter it after the last one."
+          "text": "Durably enqueue one delivery before accepting the event, reuse one event ID on retries, and dead-letter it after the last."
         },
         {
           "optionId": "webhook_sync_retry",
@@ -396,7 +396,7 @@
         },
         {
           "optionId": "webhook_new_id_each_retry",
-          "text": "Give each attempt its own event ID so that the partner can log them separately, and dead-letter the last one."
+          "text": "Enqueue it durably before accepting, give each attempt a new event ID under a shared trace ID, and dead-letter after the last."
         },
         {
           "optionId": "webhook_unbounded_retries",
@@ -406,7 +406,7 @@
     },
     "mentalUnitId": "BESD-N02-B04",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A partner endpoint may be unavailable for hours, and the sender may make at most 8 attempts over 24 hours. It has promised that an accepted event is either delivered or kept for an operator, and the partner must not act on it twice. What should the sender do?",
+    "prompt": "A partner endpoint may be down for hours, and the sender may make at most 8 attempts over 24 hours. The partner skips event IDs it has already processed. An accepted event must be delivered or kept for an operator, and acted on no more than once. What should the sender do?",
     "questionId": "besd-n02-b04-i023",
     "sourceRefs": [
       "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",
@@ -907,7 +907,7 @@
     "feedback": {
       "type": "choice_single",
       "reason": "The caller needs a definitive booking decision and the authoritative transaction fits the request. Atomic overlap enforcement at commit ensures no success is returned for a conflicting slot.",
-      "details": "Use an exclusion constraint or serializable transaction at the resource owner so only one overlapping reservation commits. Confirm after that commit; the losing request receives conflict. A uniqueness rule on the start time, row locks on existing bookings, or a check at a weaker isolation level can each let two overlapping ranges through, because the conflicting row may not exist yet when the check runs.",
+      "details": "Enforce overlap at the resource owner and confirm after commit. With an exclusion constraint, the conflicting insert is rejected and that request receives a conflict. With SERIALIZABLE, the loser normally gets a serialization failure, which can also occur without a real overlap, so the application retries the whole transaction and reports a conflict once it sees the committed booking. A unique rule on start time compares for equality, so overlapping ranges with different starts pass. Row locks and a READ COMMITTED check can miss a competing booking that does not exist or is not yet committed when they run.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -937,7 +937,7 @@
       "options": [
         {
           "optionId": "booking_sync_atomic_commit",
-          "text": "Commit the booking only when an atomic guard proves the resource interval is free."
+          "text": "Commit the booking only when an atomic guard proves the resource range is free, then confirm."
         },
         {
           "optionId": "booking_async_confirm",
@@ -975,8 +975,8 @@
     "difficulty": "advanced_evolution",
     "feedback": {
       "type": "choice_single",
-      "reason": "Index maintenance is asynchronous, while a query can return synchronously. A watermark makes the bounded lag observable and preserves the distinction between projection delay and source absence.",
-      "details": "Keep source writes authoritative and update the index in the background. Each query reports the index’s applied watermark or age; when the requested source state is newer than that watermark, report stale/not-yet-indexed rather than permanent absence. A source-confirmed missing record can be 404. Repeating the same query, evicting result caches or stamping the response with the query time does not show what the index has applied.",
+      "reason": "The watermark shows how far the index has applied source writes. Comparing it with the request's sequence number tells the API whether a miss may be indexing delay or the index has already processed that write.",
+      "details": "Keep source writes authoritative and update the index in the background. Each search reports the index's applied watermark. If the watermark trails the sequence number sent with the request, a miss means stale or not yet indexed. If the watermark has reached that number and the record is still missing, the lag no longer explains it. Repeating the query, evicting cached results or stamping the query time does not show what the index has applied. errorCorrection: This comparison covers writes up to the supplied sequence number and says nothing about later ones.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -991,7 +991,7 @@
         {
           "kind": "wrong_option",
           "targetId": "search_async_query",
-          "text": "Evicting the cache does not advance the index. The refilled query reads the same lagging index, and the miss is wrongly reported as absence."
+          "text": "Evicting the cache does not advance the index, so the refilled query can read lagging data and wrongly report the miss as absence."
         },
         {
           "kind": "wrong_option",
@@ -1006,7 +1006,7 @@
       "options": [
         {
           "optionId": "search_async_index_sync_query",
-          "text": "Return search results synchronously with the index watermark; report a lagging index as stale rather than claiming the source record is absent."
+          "text": "Return search results synchronously with the index watermark; report a miss as stale while that mark trails the request's sequence number."
         },
         {
           "optionId": "search_sync_index_write",
@@ -1014,11 +1014,11 @@
         },
         {
           "optionId": "search_404_on_miss",
-          "text": "Answer synchronously from the index and, on a miss, run the same index query twice more before returning a source not-found."
+          "text": "Answer synchronously from the index and, on a miss, rerun the query twice for that sequence number before reporting the record as absent."
         },
         {
           "optionId": "search_async_query",
-          "text": "Cache search results, evict the affected entries on each source write, and treat a miss from the refilled synchronous query as a missing record."
+          "text": "Cache results by sequence number, evict affected entries on each source write, and report a miss from the refilled synchronous query as absent."
         },
         {
           "optionId": "search_no_watermark",
@@ -1028,7 +1028,7 @@
     },
     "mentalUnitId": "BESD-N02-B04",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Source writes are immediate, but search indexing can lag by 15 seconds. The API must return search results synchronously and distinguish a lagging index from a missing source record. What request boundary should it use?",
+    "prompt": "Source writes are immediate and return a sequence number, which later searches include. Search indexing can lag by 15 seconds. The API must return search results synchronously and distinguish a lagging index from a missing source record. What request boundary should it use?",
     "questionId": "besd-n02-b04-i032",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/model/microservice-boundaries"

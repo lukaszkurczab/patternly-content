@@ -145,8 +145,8 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "A feature flag controls exposure, while data compatibility controls whether old and new readers can operate during rollback. An additive, dual-readable shape preserves the old contract until the rollback window closes; destructive cleanup is a later, separately gated step.",
-      "details": "Treat the feature decision and persisted-data migration as separate changes. For this week of mixed app versions, the new field must be optional or have an old-reader-safe default, and both versions must read records written by the other. If writers populate both representations, define which one is authoritative and how conflicts are resolved. Turning the flag off must not require reversing an incompatible data rewrite. Only after old readers have been retired and rollback is no longer required should a later migration remove the old representation.",
+      "reason": "Saving both fields on each edit, whatever the flag says, keeps the value current for old and new apps, so switching the flag off needs no data repair and fits within five minutes.",
+      "details": "A feature flag changes which behaviour runs, but it does not change what is already stored. While both app versions read the same records, each representation that a version relies on must stay current before and after rollback. Removing the old field belongs to a later step, once old apps are retired and rollback is no longer needed. This reasoning assumes the server is the sole writer and can keep both fields consistent on each edit.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -156,17 +156,17 @@
         {
           "kind": "wrong_option",
           "targetId": "client_only_flag",
-          "text": "Records written while the flag is on lack the old field, so old app versions cannot read them, and turning the flag off does not repair them."
+          "text": "Edits saved while the flag is on exist in the new field alone, so old apps show outdated values and switching the flag off does not copy those edits back."
         },
         {
           "kind": "wrong_option",
           "targetId": "coordinated_breaking_cutover",
-          "text": "Old readers meet the migrated records during the week, and restoring a snapshot discards writes made since it was taken."
+          "text": "The old apps already in use ignore the version tag and cannot parse the new format, so records saved with the flag on remain unreadable to them."
         },
         {
           "kind": "wrong_option",
           "targetId": "dual_write_without_read_contract",
-          "text": "Old app versions still read the superseded field; dropping it before the coexistence window ends breaks them and leaves rollback nothing to return to."
+          "text": "After the flag goes off, later edits update the old field while new apps keep preferring the now outdated value left in the new field."
         }
       ]
     },
@@ -176,7 +176,7 @@
       "options": [
         {
           "optionId": "expand_compatible_data",
-          "text": "Expand readers and writers compatibly before rollout; keep the data change reversible through the coexistence window."
+          "text": "Expand readers and writers compatibly: add a new-format field, and save both it and the old one on each edit all week, flag on or off."
         },
         {
           "optionId": "rewrite_then_flag",
@@ -184,21 +184,21 @@
         },
         {
           "optionId": "client_only_flag",
-          "text": "Gate the new format on the flag: writers store the new field in place of the old one, and revert to the old one when it is off."
+          "text": "Let the flag pick the field: save edits to a new-format field while it is on, and to the old field while it is off."
         },
         {
           "optionId": "coordinated_breaking_cutover",
-          "text": "Snapshot affected records before rollout, migrate them in place, and restore that snapshot if the feature must be reversed."
+          "text": "Keep the single field, save the new format in it while the flag is on, and tag each record with a format version for readers."
         },
         {
           "optionId": "dual_write_without_read_contract",
-          "text": "Add the new field, then drop the superseded one once most accounts run the new app, keeping the flag available for rollback."
+          "text": "Add a new-format field, save both fields while the flag is on and the old one once it is off, and have new apps prefer the new field."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B02",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A feature rollout must be reversible within five minutes while old and new app versions coexist for a week. Old readers ignore unknown optional fields; new readers safely default the new field when it is absent. What data-evolution contract keeps rollback safe?",
+    "prompt": "A flagged feature changes the format of a stored value. The server saves user edits, and old and new app versions coexist for a week, both reading those records. Old apps ignore unknown fields. Rollback must take under five minutes. Which data plan is safe?",
     "questionId": "besd-n02-b02-i019",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/design/api-design",
@@ -786,7 +786,7 @@
         {
           "kind": "wrong_option",
           "targetId": "global_circuit_breaker",
-          "text": "A single breaker ties the providers together: slowness at one of them stops calls to the healthy ones too."
+          "text": "The combined slow share mixes providers, so the breaker either trips and blocks healthy ones too, or stays closed and leaves the 8-second calls unchecked."
         }
       ]
     },
@@ -796,7 +796,7 @@
       "options": [
         {
           "optionId": "provider_bulkhead_deadline",
-          "text": "Put the slow provider behind a bulkhead and enforce the caller deadline at the gateway."
+          "text": "Put the slow provider behind its own bulkhead and cut off its calls within the caller’s 500 ms budget."
         },
         {
           "optionId": "shared_worker_wait",
@@ -812,7 +812,7 @@
         },
         {
           "optionId": "global_circuit_breaker",
-          "text": "Use one circuit breaker for all outbound calls, which opens when the share of slow responses gets high."
+          "text": "Use one shared circuit breaker for outbound calls, which opens when the share of slow responses gets high."
         }
       ]
     },

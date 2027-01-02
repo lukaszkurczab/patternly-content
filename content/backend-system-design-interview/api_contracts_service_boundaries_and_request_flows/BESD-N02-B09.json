@@ -423,8 +423,8 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "Durable admission is the promise made to the caller; analysis may scale independently only after that promise is recorded under a stable case identity.",
-      "details": "The accountable fraud owner persists the high-risk case and returns accepted only after that write is durable. Analysis workers consume the case by stable ID and update its status. Capacity isolation can protect admission from slow analysis, but the bridge must retain acceptance proof and provide replay/recovery. A best-effort handoff does not meet the promise.",
+      "reason": "One owner records the case durably and replies without waiting for analysis, then re-sends it from that record until the work is done, and the stable ID ties the result to the accepted case.",
+      "details": "The admission owner persists the high-risk case and returns accepted once that write is durable, so the reply does not depend on the analysis backlog. It keeps the record and re-sends unfinished cases to the workers, so a crash during handoff or analysis does not drop the work. A case may therefore be delivered more than once, and the stable ID lets workers recognize the repeat. Separating the workers protects admission but does not shorten the backlog itself.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -434,17 +434,17 @@
         {
           "kind": "wrong_option",
           "targetId": "analysis_owns_acceptance",
-          "text": "A worker that crashes after deleting the record loses the only proof of an accepted high-risk case and the work to analyze it."
+          "text": "A worker that crashes after deleting the record loses the only stored proof of the accepted case and the work to analyze it."
         },
         {
           "kind": "wrong_option",
           "targetId": "duplicate_case_owners",
-          "text": "Separate identities can create duplicate reviews or make one case untraceable."
+          "text": "Without a shared ID the two services cannot reliably match cases, so retries can duplicate reviews and leave an accepted case untraceable."
         },
         {
           "kind": "wrong_option",
           "targetId": "one_shared_slow_pool",
-          "text": "Analysis jobs that are already running hold the workers for minutes, so a new case can still wait despite its priority."
+          "text": "Analysis jobs already running hold the shared workers for minutes, so a new case can wait far past two seconds despite its priority."
         }
       ]
     },
@@ -454,7 +454,7 @@
       "options": [
         {
           "optionId": "fraud_admission_owner",
-          "text": "Give durable high-risk admission one owner, and let analysis workers consume cases by stable ID."
+          "text": "Give durable high-risk admission one owner that re-sends each stored case to workers by stable ID until analysis is done."
         },
         {
           "optionId": "async_lossy_handoff",
@@ -462,21 +462,21 @@
         },
         {
           "optionId": "analysis_owns_acceptance",
-          "text": "Persist the case before acknowledging it, and let an analysis worker delete it from the store on pickup."
+          "text": "Store the case, acknowledge it, and let a worker delete the record when it picks the case up for analysis."
         },
         {
           "optionId": "duplicate_case_owners",
-          "text": "Have gateway and analysis services independently create case identities and retry missing cases."
+          "text": "Have gateway and analysis services each store cases under their own IDs and retry those the other side lacks."
         },
         {
           "optionId": "one_shared_slow_pool",
-          "text": "Keep admission and analysis in one worker pool, and give new cases priority over waiting analysis."
+          "text": "Use one worker pool for admission and analysis that stores each case, resumes unfinished ones, and serves new cases first."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B09",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A fraud service promises that a high-risk case is durable before the caller receives accepted. Evidence analysis takes minutes per case, and at peak times its backlog grows to an hour. Which ownership boundary keeps every accepted case accountable?",
+    "prompt": "A fraud service promises that a high-risk case is durable before the caller receives accepted, within two seconds. Despite process crashes, each accepted case must be analyzed and traceable to its result. Analysis takes minutes and can back up for an hour. Which ownership boundary works?",
     "questionId": "besd-n02-b09-i025",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/ddl-constraints.html",
@@ -493,8 +493,8 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "Compute load can scale independently, but artifact meaning depends on one pinned export identity and input snapshot. Keep that state under one owner and let workers render from it.",
-      "details": "The export owner records period, snapshot cutoff, rules revision, and exportId before accepting work. Render workers may scale/retry separately, but they consume those immutable inputs and publish one completed artifact for that ID. Later corrections create a new export identity. A service split without pinned inputs makes retries nondeterministic.",
+      "reason": "Payroll, which owns the source rows, fixes the export identity and input values before acknowledging, so later corrections cannot change what the workers render.",
+      "details": "Data as of the request: the input rows are copied from the data owner before the reply, because overwritten values cannot be read back later. Retries: they resolve to the same export identity and its one stored file, which gives the same bytes. Scaling: slow rendering runs on separate workers that read the copied rows, while the quick copy stays with payroll. Trade-off: acceptance costs extra reads and storage for each export. Error correction: if payroll kept old row versions, a recorded point in history could replace the copy.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -504,17 +504,17 @@
         {
           "kind": "wrong_option",
           "targetId": "split_without_snapshot",
-          "text": "Once the entry expires, a retry has to render again from whatever data exists then, so the earlier bytes cannot be promised."
+          "text": "A change-fed replica can lag behind payroll, so a correction committed before the request may be missing from the copied rows and the exported file."
         },
         {
           "kind": "wrong_option",
           "targetId": "one_interactive_pool",
-          "text": "A thread pool inside payroll still deploys and scales with payroll, so render capacity cannot grow on its own."
+          "text": "Corrections overwrite rows, so a saved request time cannot bring back old values once a row changes while the job waits or renders."
         },
         {
           "kind": "wrong_option",
           "targetId": "duplicate_export_authorities",
-          "text": "Inputs are fixed too late: a rerun after a crash takes a new snapshot that may include corrections made since the request was accepted."
+          "text": "The repeatable-read view is fixed when the worker starts reading rather than at the request, so corrections made while the job waits are included."
         }
       ]
     },
@@ -524,7 +524,7 @@
       "options": [
         {
           "optionId": "payroll_export_owner",
-          "text": "Own immutable export identity and snapshot rules with payroll; scale rendering workers behind the job boundary."
+          "text": "Payroll owns an immutable export identity and copies input rows before replying; workers render those rows and store one file."
         },
         {
           "optionId": "workers_latest_payroll",
@@ -532,21 +532,21 @@
         },
         {
           "optionId": "split_without_snapshot",
-          "text": "Give the rendering service export identity and have it cache finished files by request ID under a TTL."
+          "text": "A render service owns an immutable export identity, copies rows from its change-fed replica before replying, and stores one file."
         },
         {
           "optionId": "one_interactive_pool",
-          "text": "Keep rendering inside payroll on a dedicated thread pool, with a durable job table and pinned inputs."
+          "text": "Payroll owns an immutable export identity and saves the request time; workers read rows as of that time and store one file."
         },
         {
           "optionId": "duplicate_export_authorities",
-          "text": "Split rendering into its own service that snapshots payroll data and rules at the moment a worker takes the job."
+          "text": "Payroll owns an immutable export identity and queues it; workers read rows in one repeatable-read transaction and store one file."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B09",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Payroll export requests can be accepted quickly, while rendering takes minutes. A retry must return the same bytes for the same period and rules revision; compute workers need independent scaling. Which service boundary is appropriate?",
+    "prompt": "Payroll exports are acknowledged at once and render for minutes on separately scaled workers. Corrections overwrite payroll rows. An export must show data as of its first request, and a retry must return the same bytes for the same period and rules revision. Which design fits?",
     "questionId": "besd-n02-b09-i026",
     "sourceRefs": [
       "https://www.rfc-editor.org/rfc/rfc9110.html",

@@ -835,8 +835,8 @@
     "difficulty": "advanced_operations",
     "feedback": {
       "type": "choice_single",
-      "reason": "Webhooks are at-least-once HTTP deliveries. A stable event identity and durable receiver deduplication make retries safe, and the ACK must follow durable acceptance.",
-      "details": "The authenticated sender transmits the original event ID on each attempt. The receiver validates it, records the event/side-effect intent durably, and then returns success; repeated IDs resolve to the same accepted event. A delayed or lost response is ambiguous, so the sender retries the same event with bounded exponential backoff and an explicit terminal/dead-letter policy. A signature timestamp window helps against replayed requests but does not replace the stored event ID, which must be recorded atomically with the side-effect intent.",
+      "reason": "This sender retries, so one event can arrive more than once. Durable deduplication on a stable event ID maps every attempt to one accepted event, and acknowledging after that record means an acknowledged event is not lost. Running the accepted effect once is a further step at the processing side.",
+      "details": "The authenticated sender transmits the original event ID on each attempt. The receiver validates it, atomically records the ID with the side-effect intent, and then returns success; a repeated ID resolves to the same accepted event. A lost or delayed response is ambiguous, so the sender retries the same event with bounded exponential backoff and an explicit dead-letter policy. Deduplication yields one recorded intent, not one execution: a worker can apply an effect, crash before marking it done, and apply it again. So the effect must commit in the same transaction as the done marker, or the downstream operation must be idempotent, for example keyed by the event ID. A signed timestamp window limits replayed requests but does not replace the stored event ID.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -851,7 +851,7 @@
         {
           "kind": "wrong_option",
           "targetId": "new_event_id_retry",
-          "text": "Two separate events can carry identical payloads, so the second is treated as a repeat and its side effect is skipped. Identity has to come from the sender's event ID."
+          "text": "Two separate events can carry identical payloads, so the second is treated as a repeat and its side effect is skipped."
         },
         {
           "kind": "wrong_option",

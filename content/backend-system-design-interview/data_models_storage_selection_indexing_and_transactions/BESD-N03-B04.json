@@ -640,54 +640,54 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "details": {
-        "errorCorrection": "Event IDs identify events but do not order their creation times. The claim query requires oldest-created traversal. An index on delivered_at alone gives all unsent rows the same NULL key, so every claim still has to read and sort all of them to find the oldest 100."
+        "errorCorrection": "The index speeds up finding claimable rows and stays sized to the unsent backlog, although each successful delivery still costs index upkeep as the row leaves the indexed set. Duplicate external delivery remains a separate matter for consumer idempotency and reconciliation."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "event_id_order",
-          "text": "Event IDs identify events but do not order their creation times. The claim query requires oldest-created traversal."
+          "text": "Even where this index returns unsent rows in creation order, it also keeps an entry for every delivered event, so storage grows with history."
         },
         {
           "kind": "wrong_option",
           "targetId": "delivered_only",
-          "text": "An index on delivered_at alone gives all unsent rows the same NULL key, so every claim still has to read and sort all of them to find the oldest 100."
+          "text": "All unsent rows share the NULL key in this index, so each claim must read and sort all of them to find the oldest 100."
         },
         {
           "kind": "wrong_option",
           "targetId": "all_created",
-          "text": "The stated bottleneck is walking the growing delivered history. A partial unsent index removes those rows from the claim walk."
+          "text": "Testing delivered_at inside the index can avoid some table reads, but each claim still walks the growing run of delivered entries in creation order."
         },
         {
           "kind": "wrong_option",
           "targetId": "first_attempt_only",
-          "text": "Unsent retries remain eligible for delivery. Filtering to first attempts omits required events, even if its scan is smaller."
+          "text": "Leading with attempts orders unsent rows by retry count before age, so finding the oldest 100 overall generally means reading and sorting the unsent entries."
         }
       ],
-      "reason": "The observed scan spends work on delivered rows. A partial ordered index may narrow the claim set; outbox atomicity does not deduplicate external delivery, so consumer idempotency and reconciliation remain separate.",
+      "reason": "A partial index on created_at matches both the filter and the ordering, so the claim reads the oldest unsent events, retries included, without walking delivered history or storing entries for it.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "unsent_partial",
-          "text": "Use (created_at) WHERE delivered_at IS NULL for the ordered claim."
+          "text": "B-tree on (created_at), limited to the rows where delivered_at is still NULL"
         },
         {
           "optionId": "event_id_order",
-          "text": "Use event_id as the ordering index for selecting the next 100 unsent events."
+          "text": "B-tree on (delivered_at, created_at), holding both sent and unsent rows"
         },
         {
           "optionId": "delivered_only",
-          "text": "Use delivered_at alone and sort the NULL-valued entries by created_at."
+          "text": "B-tree on (delivered_at), with the matching rows then sorted by created_at"
         },
         {
           "optionId": "all_created",
-          "text": "Use created_at across delivered and undelivered events, checking delivered_at as rows are read."
+          "text": "B-tree on (created_at, delivered_at), testing for NULL from the index entry"
         },
         {
           "optionId": "first_attempt_only",
-          "text": "Use created_at WHERE delivered_at IS NULL AND attempts = 0."
+          "text": "B-tree on (attempts, created_at), limited to rows where delivered_at is still NULL"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -695,7 +695,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Partner-webhooks data is stored in one authoritative database. An integration operator must claim oldest unsent events for delivery. The query is: `SELECT event_id FROM outbox WHERE delivered_at IS NULL ORDER BY created_at LIMIT 100`. EXPLAIN shows a growing scan through delivered rows; unsent rows are a small fraction and claims use row locking. Event creation and business updates commit atomically in the outbox transaction; consumer idempotency and reconciliation handle duplicate external delivery effects. Each successful delivery changes delivered_at, so index upkeep on completed publishes matters. Both first attempts and unsent retries must remain eligible; the attempts column records retry count. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "A webhook service must claim the oldest unsent events from its outbox table:\n\n`SELECT event_id FROM outbox WHERE delivered_at IS NULL ORDER BY created_at LIMIT 100`\n\nEXPLAIN shows a growing scan through delivered rows, while unsent rows are a small fraction. Events commit atomically with business updates, and consumers handle duplicate deliveries. Each successful delivery updates delivered_at, so index upkeep matters. First attempts and unsent retries must both remain eligible; the attempts column counts retries.\n\nWhich index best serves this claim while limiting storage and write-maintenance cost?",
     "questionId": "besd-n03-b04-i027",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",
@@ -1193,42 +1193,42 @@
     "difficulty": "advanced_transfer",
     "feedback": {
       "details": {
-        "errorCorrection": "The table is small, reads are occasional and the current plans already meet the read target. A new index would add upkeep on writes for little gain, so keeping the plan and measuring again when cohorts or read load grow is the proportionate choice."
+        "errorCorrection": "A plan that touches a broad share of a small table does not by itself show that a new index is needed while the read target is still met; if cohort scale or read load grows enough to miss that target, measure the plans again and reconsider indexing."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "enabled_only",
-          "text": "Enabled matches a broad share of this small table, so a B-tree on it filters little. The current plans meet the target and the extra index adds write upkeep."
+          "text": "An index on enabled leaves the cohort condition to be filtered after finding enabled rows across cohorts, and adds write upkeep although the read target is already met."
         },
         {
           "kind": "wrong_option",
           "targetId": "cohort_covering",
-          "text": "A covering index could pay off at a much higher read volume, but the current plans meet the target and it adds upkeep to every write."
+          "text": "A covering index could pay off at a much higher read volume, but current plans meet the target and it adds storage and upkeep on writes that touch it."
         },
         {
           "kind": "wrong_option",
           "targetId": "enabled_partial",
-          "text": "The enabled subset is still broad and reads are occasional, so a partial index saves little and has to be maintained on writes."
+          "text": "The current plans already meet the target and reads are occasional, so a partial index gains little while still taking storage and write maintenance."
         },
         {
           "kind": "wrong_option",
           "targetId": "flag_first",
-          "text": "The query does not constrain flag_id, so a flag-first key cannot seek to the cohort and has to scan index entries, while adding write upkeep."
+          "text": "A flag-first key is poorly ordered for a cohort lookup, which may need a full index scan or repeated probes, and it adds write upkeep for no needed gain."
         }
       ],
-      "reason": "The table is small, the predicate broad, and updates dominate. The measured plan does not justify another index; rollback safety remains a data compatibility decision.",
+      "reason": "The table is small, reads are occasional and the measured plans already meet the read target, so another index would bring storage and write cost without a needed benefit.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "keep_small_scan",
-          "text": "Retain the current measured plan; revisit indexing when cohort scale or read load increases."
+          "text": "Keep today's access path; revisit indexing when cohort scale or traffic grows."
         },
         {
           "optionId": "enabled_only",
-          "text": "Add a B-tree on enabled, then let requests for enabled flags in all cohorts go through it."
+          "text": "Add a B-tree on enabled, and have the listing find enabled rows through it."
         },
         {
           "optionId": "cohort_covering",
@@ -1248,7 +1248,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Feature-rollouts data is stored in one authoritative database. A release operator must list enabled flags for one cohort. The query is: `SELECT flag_id FROM assignments WHERE cohort_id = ? AND enabled = true`. EXPLAIN shows an index scan but touches a broad share of assignments; the table is small and writes dominate reads. Rollout reversibility is implemented by versioned flag state and a separate compatibility policy. The assignment table is small, reads are occasional, and flag changes are infrequent; writes currently dominate this query. Representative current index and sequential plans both meet the read target. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "Feature-rollout assignments live in one authoritative database. A release operator lists enabled flags for one cohort: `SELECT flag_id FROM assignments WHERE cohort_id = ? AND enabled = true`. EXPLAIN shows an index scan that touches a broad share of assignments. The table is small, these reads are occasional, and flag changes are infrequent, though writes still outnumber the reads. Representative index and sequential plans both meet the read target. Which access-path decision best fits this workload, counting index storage and write-maintenance cost?",
     "questionId": "besd-n03-b04-i034",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",

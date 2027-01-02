@@ -374,7 +374,7 @@
     "difficulty": "advanced_security",
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "Keep transition history or an idempotent projection update so replay does not move status backward.",
+        "boundaryOrTradeoff": "The projection must store the applied transition version and accept an update only if its version is newer, so a late or replayed event leaves status unchanged.",
         "mechanismOrProperty": "The reservation transaction records the authoritative allocation outcome. Derive pending, succeeded and failed states from ordered transition versions; a queue receipt is pending work, and a delayed projection event cannot reverse a confirmed outcome."
       },
       "messages": [
@@ -682,17 +682,17 @@
         {
           "kind": "wrong_option",
           "targetId": "client_quantity_cache",
-          "text": "A cache can improve display but cannot authorize reservations across concurrent clients; confirmation must use the guarded inventory authority."
+          "text": "A client that is just browsing gets no refresh, so others' reservations and stock changes stay unseen without a staleness bound, and no shared view can be rebuilt."
         },
         {
           "kind": "wrong_option",
           "targetId": "history_read_rebuild",
-          "text": "A consistent snapshot can be correct but makes every browse pay for history traversal; a versioned projection is the read model while the authority guards writes."
+          "text": "A consistent snapshot can be correct, but deriving availability from ledger entries makes each browse pay for history traversal, so the view is costly."
         },
         {
           "kind": "wrong_option",
           "targetId": "browse_owner",
-          "text": "An asynchronously reconciled browse projection can oversell under concurrent confirmations; the canonical inventory quantity must guard the write."
+          "text": "The decrement is atomic, but stock reductions recorded elsewhere arrive late as events, so it can approve units that are already gone and oversell."
         }
       ],
       "reason": "The projection is a fast advisory read model. Only the authoritative guarded write decides whether stock is reserved, and the projection can be rebuilt from ledger changes.",
@@ -702,7 +702,7 @@
       "options": [
         {
           "optionId": "availability_projection_guarded_write",
-          "text": "Confirm inventory from guarded authority; serve a versioned availability projection."
+          "text": "Confirm reservations at a guarded authority and serve browsing from a versioned availability projection."
         },
         {
           "optionId": "projection_version_check",
@@ -714,11 +714,11 @@
         },
         {
           "optionId": "history_read_rebuild",
-          "text": "Recompute current availability from the reservation ledger on each product browse, using a consistent read snapshot."
+          "text": "Keep the reservation ledger as the owner and derive shown availability from a consistent snapshot of its entries."
         },
         {
           "optionId": "browse_owner",
-          "text": "Promote the versioned availability projection to the write owner and asynchronously reconcile confirmed reservations."
+          "text": "Approve reservations in the versioned availability projection by atomic decrement, feeding it stock changes as events."
         }
       ],
       "scoringMethod": "exact_selected_set",

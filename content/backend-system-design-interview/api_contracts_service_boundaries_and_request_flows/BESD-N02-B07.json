@@ -632,8 +632,8 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "Transient network failure and a stale revision are different outcomes. Preserve the precondition for bounded transient retries and return conflicts for explicit merge.",
-      "details": "A retry keeps the same expected revision and operation identity. Retry only transient transport/service failures within the two-attempt budget and one owner. A 412/conflict is not retried as an unconditional write; the client reloads or merges and submits a new intentional edit against the new revision. This prevents late retries from overwriting another collaborator.",
+      "reason": "Keeping the original expected revision makes the resend safe whether or not the first try committed: the store applies it only if the document is still at that revision, and otherwise reports a conflict.",
+      "details": "A timeout leaves the outcome unknown, so the client may resend, within its two retries, the same edit under the same revision precondition. A version conflict means the document has moved on, possibly because of the client's own first try, so the editor reads the fresh version and decides what to merge or submit. Replacing the precondition with a wildcard, a later timestamp or queue order lets an edit based on old content overwrite newer work. Boundary: this contract prevents lost updates, but by itself it does not tell the client whether a conflict came from its own earlier save.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -643,17 +643,17 @@
         {
           "kind": "wrong_option",
           "targetId": "retry_all_forever",
-          "text": "If-Match: * succeeds for whatever version currently exists, so a retry can overwrite a collaborator’s newer edit."
+          "text": "If-Match: * passes for whatever version currently exists, so the resend can overwrite a newer save from the collaborator."
         },
         {
           "kind": "wrong_option",
           "targetId": "new_revision_guess",
-          "text": "The send time is later than the collaborator’s change, so the condition passes and the stale edit overwrites it."
+          "text": "A collaborator's save made before the resend is older than the supplied time, so the condition passes and the stale edit overwrites it."
         },
         {
           "kind": "wrong_option",
           "targetId": "client_and_gateway_retries",
-          "text": "Layered budgets can exceed the intended two attempts and amplify write contention."
+          "text": "A queue orders the writes, but an edit built on revision 28 applied after the collaborator's save still replaces those changes."
         }
       ]
     },
@@ -663,7 +663,7 @@
       "options": [
         {
           "optionId": "edit_conditional_retry",
-          "text": "Retry a transient write only with the original expected revision; surface conflicts for a fresh read."
+          "text": "Resend a timed-out save with its original expected revision, and send conflicts back to the editor to review."
         },
         {
           "optionId": "drop_precondition",
@@ -671,21 +671,21 @@
         },
         {
           "optionId": "retry_all_forever",
-          "text": "Retry a timed-out write with If-Match: * once the original attempt has checked the revision."
+          "text": "Resend a timed-out save with If-Match: *, as the first try named revision 28; send conflicts back to the editor."
         },
         {
           "optionId": "new_revision_guess",
-          "text": "Condition each of the two retries on If-Unmodified-Since, using the time that retry is sent."
+          "text": "For a timed-out save, resend it with If-Unmodified-Since set to the resend time; send conflicts back to the editor."
         },
         {
           "optionId": "client_and_gateway_retries",
-          "text": "Let both the editor and gateway each perform two retries independently."
+          "text": "Queue saves per document, apply them one at a time without revision checks, and resend timed-out saves."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B07",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Two collaborators edit revision 28. A stale write returns a version conflict; a network timeout may be transient. The client may retry at most twice, and must never turn a stale edit into an unconditional overwrite. What retry contract fits?",
+    "prompt": "Two collaborators edit revision 28 of a document. The store answers a write that names an old revision with a version conflict. A save times out, outcome unknown, and the client may retry it twice. Neither person's saved changes may be lost. Which retry contract fits?",
     "questionId": "besd-n02-b07-i027",
     "sourceRefs": [
       "https://www.rfc-editor.org/rfc/rfc9110.html",
@@ -908,8 +908,8 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "type": "choice_single",
-      "reason": "A gateway timeout leaves enforcement unknown. The operation must remain pending until the authorization boundary confirms old sessions are rejected; a success response cannot precede that guarantee.",
-      "details": "Use a stable revocation operation and track the epoch/status observed by each relevant enforcement path. During lag or timeout, return pending/unknown and fail closed where current revocation state cannot be verified. Query or retry that same operation; do not allow old sessions because the response was lost. Success means enforcement, not merely a committed record.",
+      "reason": "A gateway timeout leaves enforcement unknown. Callers see pending under a stable operation ID that is safe to retry, unsure nodes reject sessions, and success waits for confirmed enforcement.",
+      "details": "Use one stable revocation operation and track the epoch or status observed by each relevant enforcement path. During lag or after a timeout, return pending or unknown, and have nodes that cannot verify current revocation state reject the session. Query or retry that same operation, since a lost response is no reason to allow old sessions. Success means enforcement, not merely a committed record. The trade-off is that some valid sessions may be turned away while state is unverifiable.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -919,17 +919,17 @@
         {
           "kind": "wrong_option",
           "targetId": "timeout_no_revocation",
-          "text": "The revocation may already be enforced on some nodes; rolling it back re-admits the credential, which is the fail-open outcome a security operation must avoid."
+          "text": "The revocation may already be enforced on some nodes, so restoring the earlier record lets the leaked credential back in."
         },
         {
           "kind": "wrong_option",
           "targetId": "new_revoke_each_retry",
-          "text": "Multiple identities complicate ordering and still do not prove all authorization nodes enforce the revocation."
+          "text": "Nodes outside the quorum can still accept old sessions after callers were told the revocation succeeded."
         },
         {
           "kind": "wrong_option",
           "targetId": "eventual_unobserved",
-          "text": "The pending status is honest, but nodes that cannot confirm current revocation state keep accepting old sessions, so enforcement does not fail closed."
+          "text": "The pending status is honest, but lagging nodes keep accepting old sessions until the shortened lifetime runs out, so the leaked credential stays usable."
         }
       ]
     },
@@ -939,7 +939,7 @@
       "options": [
         {
           "optionId": "revocation_enforcement_state",
-          "text": "Keep revocation pending until every relevant authorization boundary enforces it; do not report success on timeout."
+          "text": "Show pending until each relevant node enforces it; unsure nodes reject sessions; retries reuse the operation ID."
         },
         {
           "optionId": "timeout_success",
@@ -947,21 +947,21 @@
         },
         {
           "optionId": "timeout_no_revocation",
-          "text": "Report failure on timeout and roll back the revocation record, leaving the credential as it was before the call."
+          "text": "Treat the call as failed, restore the earlier record on each node, and have the caller submit a fresh request."
         },
         {
           "optionId": "new_revoke_each_retry",
-          "text": "Create a new revocation operation each time the caller times out and allow nodes to process them independently."
+          "text": "Answer with success after a quorum of nodes confirms it, then keep delivering to the rest under the same operation ID."
         },
         {
           "optionId": "eventual_unobserved",
-          "text": "Report pending under the same operation ID, while lagging nodes keep honoring cached sessions until those expire."
+          "text": "Return the operation ID as pending, and shorten session lifetimes so that lagging nodes drop old sessions sooner."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B07",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Credential revocation returns after a gateway timeout, and some authorization nodes may still accept old sessions. The operation is security-sensitive and must fail closed. What should callers observe and what retry is safe?",
+    "prompt": "A call to revoke a leaked credential hits a gateway timeout, and some authorization nodes may still accept old sessions. Stopping misuse matters more than availability. How should the service handle this?",
     "questionId": "besd-n02-b07-i031",
     "sourceRefs": [
       "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",

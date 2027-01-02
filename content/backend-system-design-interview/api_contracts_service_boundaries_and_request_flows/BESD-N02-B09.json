@@ -354,8 +354,8 @@
     "difficulty": "advanced",
     "feedback": {
       "type": "choice_single",
-      "reason": "The provider adapter has an independent failure mode, but payment intent identity and reconciliation must remain authoritative in one owner. A split is safe only when the same identity crosses it.",
-      "details": "Payment service owns one intent bound to amount/parameters and its pending/unknown/final state. An adapter may isolate provider credentials, concurrency, and outage policy, but receives that same intent identity and returns a reconcilable result. Checkout never creates a second charge just because adapter status is missing. If independent failure isolation were not needed, the extra service boundary could be unnecessary.",
+      "reason": "A timed-out provider call may still have charged, so the party deciding on a new charge must hold the unresolved state and reconcile it. The adapter can still fail and be rate limited separately while it just executes calls and reports back.",
+      "details": "The payment owner keeps each intent, including pending and unknown outcomes, reconciles it and decides whether to charge again. The adapter isolates provider calls, rate limits and outage handling, receives the same intent identity and returns results that can be reconciled. The trade-off is that this boundary isolates failure in the provider calls, not in the charge decision, which still depends on its owner being available. A missing or late adapter result means the outcome is unknown, not that the charge failed. The extra service boundary may be unnecessary when independent failure isolation and rate limits are not needed.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -365,17 +365,17 @@
         {
           "kind": "wrong_option",
           "targetId": "adapter_owns_status_only",
-          "text": "A timeout can hide a successful charge; missing local status is not proof of provider failure."
+          "text": "With just final results stored, payment cannot tell an unresolved attempt from no attempt, so it can charge again before the adapter finishes reconciling."
         },
         {
           "kind": "wrong_option",
           "targetId": "shared_unbounded_adapter",
-          "text": "Two writers with separate timeout rules can overwrite each other’s state, so no single owner can say whether the intent is safe to charge again."
+          "text": "Both services can reconcile the same intent, each find no charge yet and each start one, because a shared table does not create a single decision-maker."
         },
         {
           "kind": "wrong_option",
           "targetId": "split_without_contract",
-          "text": "A derived copy lags and misses what the adapter never emitted, such as a call still hanging, so a new charge can start before reconciliation knows."
+          "text": "Status built from events lags and misses what the adapter has not emitted, such as a call still hanging, so the check can wrongly clear a new charge."
         }
       ]
     },
@@ -385,7 +385,7 @@
       "options": [
         {
           "optionId": "payment_intent_owner_adapter",
-          "text": "Keep payment intent state and reconciliation in one owner; isolate provider-specific calls behind an adapter."
+          "text": "Give one owner intent state, reconciliation and recharging; a separate adapter calls providers and reports results."
         },
         {
           "optionId": "split_intent_issuance",
@@ -393,15 +393,15 @@
         },
         {
           "optionId": "adapter_owns_status_only",
-          "text": "Move status ownership to the provider adapter and let checkout treat missing adapter state as failed."
+          "text": "Let the adapter own charge attempts and reconcile them; payment stores final results and decides on recharging from those."
         },
         {
           "optionId": "shared_unbounded_adapter",
-          "text": "Share one intent table that payment and adapter services each update and reconcile on their own timeouts."
+          "text": "Share one intent table between payment and adapter services, so either can reconcile and recharge if the other is down."
         },
         {
           "optionId": "split_without_contract",
-          "text": "Move reconciliation to a separate service that rebuilds intent state from events the adapter emits."
+          "text": "Run reconciliation as its own service that builds intent status from adapter events and is checked before a new charge."
         }
       ]
     },

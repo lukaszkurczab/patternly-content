@@ -7,8 +7,8 @@
     "difficulty": "foundational",
     "feedback": {
       "type": "choice_single",
-      "reason": "The decision is about acceptance latency and durability, not a live transport. A unary call can quickly confirm a durable handoff; later processing belongs to a recoverable job with a queryable state.",
-      "details": "Persist the high-risk case and operation ID before returning the unary acceptance response. The response means the queue/state record is durable, not that review is complete. A status resource or query can expose later transitions. Use a stream only if the caller needs a continuous feed or live progress; streaming alone does not protect an accepted case from loss on disconnect or broker restart.",
+      "reason": "It covers both handoffs: the receipt ID is returned only after the case is durably enqueued, and the message stays redeliverable until a worker has saved the review. Reviewing happens later, outside the 100 ms reply.",
+      "details": "Admission: durably enqueue means the broker has confirmed that it stored the case, and only then does the API return the receipt ID. Processing: the worker acknowledges after saving the review, so a restart before that point leads to redelivery. Trade-off: redelivery can hand the same case to a worker twice, so saving the review should be idempotent. Alternative: a database-first design can also work if a transactional outbox covers publishing, or if worker claims expire. errorCorrection: Durable admission means the case will not be lost, not that its review is already complete.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -18,17 +18,17 @@
         {
           "kind": "wrong_option",
           "targetId": "fraud_unary_complete",
-          "text": "A case held in worker memory disappears when the worker restarts, although the caller already has a receipt for it."
+          "text": "The commit and the publish are separate steps, so an API restart or a failed publish between them leaves a stored case that never reaches the queue."
         },
         {
           "kind": "wrong_option",
           "targetId": "fraud_ack_on_send",
-          "text": "Acknowledging on arrival happens before the case is stored. Replay covers unacknowledged cases, so an acknowledged one lost in a restart is never resent."
+          "text": "A worker that restarts after marking a case leaves it in review for good, because nothing expires that claim and returns the case to other workers."
         },
         {
           "kind": "wrong_option",
           "targetId": "fraud_unbounded_updates",
-          "text": "A durable queue does not make a transient message durable: a broker restart keeps the queue and drops the message."
+          "text": "Sending is not storing: without waiting for the broker to confirm the publish, a broker restart can lose a case that already has a receipt ID."
         }
       ]
     },
@@ -38,7 +38,7 @@
       "options": [
         {
           "optionId": "fraud_durable_unary_accept",
-          "text": "Durably enqueue each high-risk case before returning its receipt ID; let analysts process it asynchronously."
+          "text": "Durably enqueue each case before returning its receipt ID, and have analyst workers acknowledge it after saving the review."
         },
         {
           "optionId": "fraud_stream_only",
@@ -46,21 +46,21 @@
         },
         {
           "optionId": "fraud_unary_complete",
-          "text": "Return the receipt ID from a unary call once a worker has loaded the case into memory and begun processing it."
+          "text": "Commit each case to the database, return its receipt ID, then publish it to a queue whose workers acknowledge after the review."
         },
         {
           "optionId": "fraud_ack_on_send",
-          "text": "Acknowledge each case on a bidirectional stream as it arrives and replay unacknowledged cases after a reconnect."
+          "text": "Save each case in the database, then return its receipt ID; analyst workers pick new cases and mark each one as in review."
         },
         {
           "optionId": "fraud_unbounded_updates",
-          "text": "Publish each case as a transient message to a durable broker queue and return its receipt ID after the publish."
+          "text": "Send each case to a durable queue as a persistent message, return its receipt ID once sent, and let workers ack after saving."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B03",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Fraud review receives 20 high-risk cases per second. The API must respond within 100 ms, and analysts do not need a live progress feed; an accepted case must survive broker or worker restart. What interaction should admission use?",
+    "prompt": "Fraud review gets 20 high-risk cases a second and reviews them later. The API must reply within 100 ms. Every accepted case must still get reviewed if the API, broker or a worker restarts. Which design does that?",
     "questionId": "besd-n02-b03-i018",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/patterns/queue-based-load-leveling"
@@ -765,8 +765,8 @@
     "difficulty": "advanced_security",
     "feedback": {
       "type": "choice_single",
-      "reason": "The device can be offline much longer than a request. Durable acceptance and a stable command identity survive disconnects, while device-side replay protection establishes whether the physical action ran.",
-      "details": "Persist the command and its parameters before returning an accepted/pending response. Keep the same command ID through every delivery attempt and reconnect; the device or effect owner records that identity and does not repeat an already-applied unsafe action. Status reports accepted, delivered, executed, failed, or unknown as facts become available. Receipt by the device shows that the command was delivered, not that it was executed.",
+      "reason": "The command is stored before acceptance, so it survives the hours offline. The device's record of applied IDs lets it skip a redelivered command, and execution status is reported apart from acceptance and receipt.",
+      "details": "Persist the command before returning an accepted or pending response, and keep the same ID through each delivery attempt and reconnect. The component that performs the action records which IDs it has applied and skips them. A crash between the physical action and that record can still leave the outcome uncertain, so the device needs a durable started marker or a check of actuator state, and reports unknown instead of rerunning blindly. Status reports accepted, delivered, executed, failed or unknown as facts become available. errorCorrection: Transport or queue delivery guarantees do not replace the device's own record of applied commands.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -776,17 +776,17 @@
         {
           "kind": "wrong_option",
           "targetId": "iot_retry_new_id",
-          "text": "Redelivery happens on reconnect, after the command has left the queue, so the device itself has to recognise an ID it has already applied."
+          "text": "Queue deduplication drops repeat submissions of an ID, but a command whose acknowledgment was lost is delivered again, and this device would act twice."
         },
         {
           "kind": "wrong_option",
           "targetId": "iot_ack_execution",
-          "text": "Silence from an offline device is an unknown outcome, not a failure; a caller told it failed may send the action again and repeat it."
+          "text": "A missing result leaves the outcome unknown, so a caller told it failed may submit the action again under a new ID that the device will run."
         },
         {
           "kind": "wrong_option",
           "targetId": "iot_get_resends",
-          "text": "Polling is repeatable; turning a status read into a side effect creates duplicate deliveries and obscures command identity."
+          "text": "QoS 2 covers one publish exchange between a sender and a receiver, so the service publishing the stored command again after losing track of it can repeat the action."
         }
       ]
     },
@@ -804,15 +804,15 @@
         },
         {
           "optionId": "iot_retry_new_id",
-          "text": "Queue the command under its ID, and drop duplicate queue entries before each send to the device."
+          "text": "Persist the command and return its ID, deliver it through a queue that deduplicates by that ID, and record the device's result."
         },
         {
           "optionId": "iot_ack_execution",
-          "text": "Save the command, return its ID, and report it failed if no result arrives within a timeout."
+          "text": "Save the command, return its ID, have the device skip IDs it has applied, and report it failed if no result arrives in time."
         },
         {
           "optionId": "iot_get_resends",
-          "text": "Have the caller poll a GET status URL that re-enqueues the command whenever the device remains offline."
+          "text": "Record the command, return its ID, send it by MQTT QoS 2 for exactly-once delivery, and log the result the device reports."
         }
       ]
     },
@@ -904,8 +904,8 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "type": "choice_single",
-      "reason": "The expected revision is a precondition, not just request metadata. Atomic compare-and-swap at the write owner ensures at most one revision-12 update succeeds and makes the other conflict explicit.",
-      "details": "The RPC carries the client’s expected revision. The document owner checks that value and writes the new content plus next revision in one atomic operation. If a concurrent update has already advanced the revision, return a conflict so the client can reload or merge. Ordering or serializing the writes does not by itself compare revisions, and a revision read before the write can be stale by the time of commit.",
+      "reason": "The revision comparison is part of the write itself at the store all API servers share, so after one save advances the revision, the other no longer matches and changes no row.",
+      "details": "{\"tested_fact\":\"A revision precondition protects a document when comparing expectedRevision and writing happen as one step at the store that all writers share, as in a conditional UPDATE.\",\"mechanism\":\"The first UPDATE advances the revision to 13. A competing UPDATE that waited on the row rechecks its revision condition against the new version, matches nothing, and the server returns a conflict so the editor can reload or merge.\",\"errorCorrection\":\"A lock inside one API server, or a surrounding Read Committed transaction with a plain SELECT, does not by itself keep an earlier revision check true at write time.\"}",
       "messages": [
         {
           "kind": "wrong_option",
@@ -915,17 +915,17 @@
         {
           "kind": "wrong_option",
           "targetId": "document_last_write_wins",
-          "text": "Queueing orders the two writes, but nothing compares expectedRevision=12 with the current revision, so the second is applied over the first with no conflict."
+          "text": "Each API server has its own mutex, so two servers can both read revision 12, pass the comparison and save."
         },
         {
           "kind": "wrong_option",
           "targetId": "document_read_then_write",
-          "text": "Another editor can commit between the read and write; the comparison must be part of the atomic write boundary."
+          "text": "A plain SELECT at Read Committed does not lock the row, so both transactions can read 12, and the second UPDATE by ID still applies after the first commits."
         },
         {
           "kind": "wrong_option",
           "targetId": "document_async_merge",
-          "text": "The two editors have different IDs, so both rows satisfy the constraint; the second write applies and no conflict is returned."
+          "text": "The two editors have different editorId values, so both inserts satisfy the unique key and neither editor receives a conflict."
         }
       ]
     },
@@ -935,7 +935,7 @@
       "options": [
         {
           "optionId": "document_conditional_unary_write",
-          "text": "Write only if expectedRevision matches, then atomically advance the document revision."
+          "text": "Send one UPDATE that saves and advances the revision where expectedRevision matches; if no row changes, return a conflict."
         },
         {
           "optionId": "document_stream_order",
@@ -943,21 +943,21 @@
         },
         {
           "optionId": "document_last_write_wins",
-          "text": "Serialize writes per document through one queue, applying each in turn and advancing the revision."
+          "text": "Holding a per-document mutex in the API server, read the revision; save and advance if it equals expectedRevision, else conflict."
         },
         {
           "optionId": "document_read_then_write",
-          "text": "Read the current revision in the RPC handler, compare it to 12, then perform a separate unconditional write."
+          "text": "In one Read Committed transaction, SELECT the revision; if it equals expectedRevision, UPDATE by ID and advance, else conflict."
         },
         {
           "optionId": "document_async_merge",
-          "text": "Insert under a unique (document, expectedRevision, editorId) constraint, then advance the revision."
+          "text": "Insert the edit under a unique (documentId, expectedRevision, editorId) key, then advance; on a duplicate, return a conflict."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B03",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Two editors both read document revision 12. Each submits a write that includes expectedRevision=12; only the first update should apply, and the other editor must see a conflict rather than silently overwrite it. Which RPC write contract enforces this?",
+    "prompt": "Several API servers accept document saves. Two editors read revision 12, and each saves with expectedRevision=12. One save must apply and the other editor must get a conflict. Which write contract guarantees this?",
     "questionId": "besd-n02-b03-i031",
     "sourceRefs": [
       "https://www.rfc-editor.org/rfc/rfc9110.html"

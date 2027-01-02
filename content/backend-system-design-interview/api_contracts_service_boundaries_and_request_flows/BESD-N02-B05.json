@@ -76,8 +76,8 @@
     "difficulty": "foundational",
     "feedback": {
       "type": "choice_single",
-      "reason": "Stable history requires a total order, learner authorization, and a defined view of concurrent additions.",
-      "details": "Authorize the account before querying. Use completedAt plus itemId as a deterministic order so timestamp ties are resolved, and bind the cursor to learner/filter/snapshot context. Define whether the scan pins a snapshot or allows new items only in a later refresh. A cursor is a position, not a credential, and client-side removal of repeats cannot bring back rows that a page boundary skipped.",
+      "reason": "Completion time plus module ID gives each row a unique place, resuming strictly after that pair neither skips nor repeats rows, and the session fixes whose rows are read.",
+      "details": "Ordering: one row per module makes (completion time, module ID) a total order, and in a descending list the rows after the last one have an older time, or the same time and a lower ID. A row-value comparison such as (completed_at, module_id) < (t, id) expresses this for non-null columns.\nConcurrency: newer completions sort ahead of the reader's position, so they do not shift the rows still to be read.\nAuthorization: the cursor carries a position, while the learner filter comes from the authenticated session on every page.\nerrorCorrection: This reasoning assumes that a row's completion time and module ID do not change while the learner is paging.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -87,17 +87,17 @@
         {
           "kind": "wrong_option",
           "targetId": "shared_global_cursor",
-          "text": "New completions shift the positions behind a numeric offset, so later pages repeat or omit entries."
+          "text": "An offset counts positions, so each newer completion pushes already shown rows into the next page, where they appear again."
         },
         {
           "kind": "wrong_option",
           "targetId": "cursor_solves_write",
-          "text": "A cursor is client-held input; a learner who alters or reuses one could read another learner’s history. Scope must come from the authenticated account."
+          "text": "A Base64 cursor can be decoded and edited by the client, so changing the learner ID could return another learner's records."
         },
         {
           "kind": "wrong_option",
           "targetId": "offset_live_list",
-          "text": "Dropping repeats hides duplicates but cannot restore entries skipped among tied timestamps, and the order between them stays undefined."
+          "text": "Requiring both an older time and a lower ID permanently skips older rows with higher IDs and unshown rows tied on time."
         }
       ]
     },
@@ -107,7 +107,7 @@
       "options": [
         {
           "optionId": "learner_cursor_tiebreaker",
-          "text": "Take the learner from the session, order by completion time plus module ID, and encode both in the cursor."
+          "text": "Use the session's learner, sort by completion time plus module ID, then fetch older times, or the same time with a lower ID."
         },
         {
           "optionId": "timestamp_only",
@@ -115,21 +115,21 @@
         },
         {
           "optionId": "shared_global_cursor",
-          "text": "Page by numeric offset over completion time and keep the learner’s offset on the server."
+          "text": "Skip as many rows as were already returned in the session learner's list, sorted by completion time plus module ID."
         },
         {
           "optionId": "cursor_solves_write",
-          "text": "Take the learner scope from the cursor, which encodes learner ID, time and module ID."
+          "text": "Sort by completion time plus module ID, and read the learner and the last row's position from a Base64 cursor the client sends."
         },
         {
           "optionId": "offset_live_list",
-          "text": "Order by completion time and let the client drop module IDs it saw on the previous page."
+          "text": "For the session's learner, sort by completion time plus module ID, then fetch rows with an older time and a lower ID."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B05",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A learner’s history endpoint lists completed modules. Multiple completions can share the same timestamp, and the learner may add new completions while paging. The endpoint must never show another learner’s records. What query contract makes the history stable and scoped?",
+    "prompt": "A learner's completed modules are listed newest first, one row per module. Some share the same timestamp, and new ones arrive during paging. Every row present at the start must appear exactly once, and no page may show another learner's data. Which query contract does this?",
     "questionId": "besd-n02-b05-i019",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/queries-limit.html",
@@ -421,8 +421,8 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "The page is a read candidate set with bounded staleness. Deterministic ordering and freshness help the UI, while atomic reservation at the resource owner enforces no-overlap.",
-      "details": "Use startTime plus unique slotId for a complete order and include the projection’s as-of age. Before showing confirmed, perform an atomic reservation that rejects overlaps at the resource owner. Two clients can page the same candidate, so neither a recent page nor a re-read of the projection can claim it. The read cursor and the write invariant solve different problems.",
+      "reason": "Resuming after the last (start time, slot ID) pair keeps the traversal stable while slots come and go, and putting the \"still free\" condition inside the booking write stops two users from both claiming one slot.",
+      "details": "Read contract: order by start time with slot ID as the unique tie-breaker, and fetch the rows that come after the last pair shown, so changes earlier in the list do not shift the next page. Write contract: the booking database checks that the slot is still free as part of the write itself, because neither a stale page nor an earlier check reserves anything. Trade-off: a user may pick a slot that was just taken, so the UI must handle a rejected booking, and keyset paging gives up jumping straight to an arbitrary page number. Error correction: a stable cursor protects the traversal, not the booking.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -432,17 +432,17 @@
         {
           "kind": "wrong_option",
           "targetId": "start_time_only",
-          "text": "The page is ordered by start time, so filtering the next page by ID alone skips or repeats slots unless ID order happens to follow start time."
+          "text": "The list is ordered by start time, so resuming by ID alone can skip or repeat slots when ID order differs from start time order."
         },
         {
           "kind": "wrong_option",
           "targetId": "no_freshness",
-          "text": "The cached list may be 15 seconds behind, so it can still show a slot that another user has already booked."
+          "text": "An offset counts rows as they stand at each request, so a slot added or booked earlier in the list can shift later slots and cause skips or repeats."
         },
         {
           "kind": "wrong_option",
           "targetId": "client_overlap_check",
-          "text": "Each instance has its own lock, so two requests served by different instances can both pass the check and book the slot."
+          "text": "Under Read Committed, two concurrent transactions can both see the slot as free and both insert, because the plain check locks nothing."
         }
       ]
     },
@@ -452,7 +452,7 @@
       "options": [
         {
           "optionId": "slot_candidate_freshness",
-          "text": "Use start time plus slot ID as the keyset order and revalidate availability at booking."
+          "text": "Resume after the last start time plus slot ID, and book with one write that succeeds if the slot is still free."
         },
         {
           "optionId": "slot_page_guarantees",
@@ -460,21 +460,21 @@
         },
         {
           "optionId": "start_time_only",
-          "text": "Sort by start time but keep just the slot ID in the cursor, and revalidate at booking."
+          "text": "Sort by start time, resume after the last slot ID, and book with one write that succeeds if the slot is still free."
         },
         {
           "optionId": "no_freshness",
-          "text": "Keyset on start time plus slot ID, and book if the cached slot list still shows it."
+          "text": "Page by offset in start time plus slot ID order, and book with one write that succeeds if the slot is still free."
         },
         {
           "optionId": "client_overlap_check",
-          "text": "Order by start time plus slot ID, and guard booking with a lock inside each API instance."
+          "text": "Resume after the last start time plus slot ID; in a Read Committed transaction, check it is free, then insert."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B05",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A booking UI pages through candidate slots for one resource. Results are sorted by start time and may be 15 seconds stale; two users can see the same candidate. What read and write contracts should the API expose?",
+    "prompt": "A booking UI pages through one resource's slots by start time, from a list that may be 15 seconds stale. Slots are added and booked while users page. No slot that stays listed may be skipped or repeated, and none may be booked twice. Which read and write contracts fit?",
     "questionId": "besd-n02-b05-i024",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/queries-limit.html",
@@ -765,8 +765,8 @@
     "difficulty": "advanced_security",
     "feedback": {
       "type": "choice_single",
-      "reason": "An export is a reproducible artifact, not a live view of a payroll period. Pinning the snapshot, rules, and cursor keeps all pages on the same accepted result.",
-      "details": "Resolve the exportId to snapshot 550 and rules revision 17, and use a stable rowId tie-breaker for paging. Persist page boundaries or use a cursor scoped to that immutable artifact. A retry after the source advances to 557 still reads the original export. A new corrected export receives a new identity rather than silently changing page 2.",
+      "reason": "The export ID resolves every page to the same source data and calculation rules, and resuming after a unique row key continues exactly where page 1 ended, even though snapshot 557 now exists.",
+      "details": "An export is a reproducible result, not a live view of the payroll period: its identity should resolve to snapshot 550 and rules revision 17 for every page. Paging needs a total row order with a unique tie-breaker, so that the continuation after page 1 neither repeats nor skips rows. An export of the corrected data should receive a new identity instead of changing the pages of this one. Boundary: this contract keeps one export consistent, but it does not make that export reflect later payroll corrections.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -776,17 +776,17 @@
         {
           "kind": "wrong_option",
           "targetId": "offset_current_rows",
-          "text": "Many rows share a department, so their relative order can differ between queries and an offset may repeat or skip employees."
+          "text": "Many rows share a department, so tied rows can change order between queries and an offset may repeat or skip employees."
         },
         {
           "kind": "wrong_option",
           "targetId": "period_only_cursor",
-          "text": "A corrected row disappears from page 2 altogether instead of showing the value it had in snapshot 550."
+          "text": "A row corrected after snapshot 550 now has a newer change, so this filter drops it from page 2 instead of showing its earlier value."
         },
         {
           "kind": "wrong_option",
           "targetId": "sort_after_download",
-          "text": "The cache key carries no export identity and the entry can be missing or evicted, so a retry may build page 2 from newer data."
+          "text": "A later run for 2026-09 uses the same period and page keys, so it can overwrite page 2 with rows that do not match the client's page 1."
         }
       ]
     },
@@ -796,7 +796,7 @@
       "options": [
         {
           "optionId": "payroll_pinned_export_pages",
-          "text": "Bind every page to the same export ID, source snapshot, rules revision, and row cursor."
+          "text": "Use the same export ID for snapshot 550 and revision 17, and resume after the last unique row key."
         },
         {
           "optionId": "latest_rows_on_retry",
@@ -808,17 +808,17 @@
         },
         {
           "optionId": "period_only_cursor",
-          "text": "Continue from a row cursor on the current table, leaving out rows modified after page 1 was sent."
+          "text": "Apply revision 17 to current rows last changed before snapshot 550, resuming after page 1's last row key."
         },
         {
           "optionId": "sort_after_download",
-          "text": "Cache generated pages by period and page number, and serve retries from that cache until expiry."
+          "text": "Store each run's pages under payroll period and page number, and return the saved page 2."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B05",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Payroll rows for period 2026-09 were exported from source snapshot 550 under rules revision 17. A client retries page 2 after a partial download, while later payroll corrections have produced snapshot 557. Which paging contract preserves one export?",
+    "prompt": "Page 1 of a 2026-09 payroll export was built from source snapshot 550 under rules revision 17. After a partial download, the client retries page 2; later payroll corrections have produced snapshot 557. How should page 2 be served so that it fits page 1?",
     "questionId": "besd-n02-b05-i029",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/queries-limit.html",

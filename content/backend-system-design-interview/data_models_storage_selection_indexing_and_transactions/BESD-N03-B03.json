@@ -816,56 +816,56 @@
     "difficulty": "intermediate",
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "Provider-side idempotency and outcome reconciliation are explicit dependencies; a read projection alone cannot guarantee exactly-once effects.",
-        "errorCorrection": "A pending projection is not permission to charge again. Amount-only receipt matching can join the wrong operation, and rolling back a local transaction does not roll back the provider effect.",
-        "mechanismOrProperty": "The durable payment intent and provider-operation association are authoritative. Reconcile an unknown outcome against that identity before another charge; derive support status from recorded intent transitions, so a lagging view cannot authorize provider work."
+        "boundaryOrTradeoff": "A payment can stay unresolved, and support may see it that way, until the provider's result is obtained. The view gives fast reads but may trail the intent, so it does not decide whether to charge.",
+        "errorCorrection": "A view derived from local records cannot reveal a provider result that those records never received.",
+        "mechanismOrProperty": "The intent is the authoritative record and its ID travels with the charge. The provider's result for that ID is recorded on the intent, and the support view is derived from those recorded states."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "projection_retry_gate",
-          "text": "A lagging projection cannot resolve an ambiguous provider timeout before another charge; retry decisions must consult the stable intent and reconcile unknown outcomes."
+          "text": "A fully caught-up view still shows no charge, because the unanswered result never reached the intent, so charging again can bill the customer twice."
         },
         {
           "kind": "wrong_option",
           "targetId": "new_key_after_timeout",
-          "text": "A timeout can follow a successful provider charge; changing the key can create a second billable operation instead of reconciling the original intent."
+          "text": "The provider recognizes a retry by its key, so an attempt sent under a new key can create a second charge while the first one stands."
         },
         {
           "kind": "wrong_option",
           "targetId": "amount_only_reconciliation",
-          "text": "Two equal-value charges can belong to different operations. Reconcile the provider outcome against the stable operation/intent identity rather than inferring identity from amount and customer."
+          "text": "Two separate payments can share a customer and amount, so another payment's charge can mark this intent paid and show support a false status."
         },
         {
           "kind": "wrong_option",
           "targetId": "local_rollback_remote_failure",
-          "text": "A local rollback cannot undo a provider charge that already happened. Keep the operation pending and reconcile the original provider outcome before another charge."
+          "text": "Rolling back undoes the local database writes but leaves the provider's charge in place, so checkout retries with no record of it and can bill again."
         }
       ],
-      "reason": "The projection speeds reads but does not own charge authorization. A stable intent and reconciliation preserve one operation identity across ambiguous responses.",
+      "reason": "After a timeout the charge may or may not exist, and the coordinator's records do not say which. The provider's result for that intent's own ID settles it, so holding the intent until then prevents a second charge, while the derived view serves fast support reads.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "payment_intent_projection",
-          "text": "Persist one intent per operation key, record provider outcomes on it, derive views from it, and reconcile unknown results before a new charge."
+          "text": "Charge under the intent ID; on timeout, keep it unresolved until the provider's result for that ID is recorded. Views derive from intents."
         },
         {
           "optionId": "projection_retry_gate",
-          "text": "Use the checkout projection to decide whether an intent may be retried, then reconcile the provider response asynchronously."
+          "text": "Derive the view from intents; after a timeout, wait for it to catch up past that attempt, then charge again if it shows no charge."
         },
         {
           "optionId": "new_key_after_timeout",
-          "text": "Create a replacement intent key after a timeout if the checkout projection still shows pending."
+          "text": "Log attempts under one intent; after a timeout, add an attempt and send it with its own idempotency key. Build the view from that log."
         },
         {
           "optionId": "amount_only_reconciliation",
-          "text": "Match a provider receipt by customer and amount, then attach it to the pending intent and publish confirmed status."
+          "text": "After a timeout, search charges by customer and amount; mark the intent paid on a match, else keep it unresolved. Views show intents."
         },
         {
           "optionId": "local_rollback_remote_failure",
-          "text": "Roll back the local intent transaction after a provider timeout and publish failed status so checkout can start again."
+          "text": "Insert the intent and call the provider in one transaction; roll back on timeout so checkout can retry. Build the view from committed rows."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -873,7 +873,7 @@
     },
     "mentalUnitId": "BESD-N03-B03",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "A payment coordinator records one stable operation identity for each payment. The provider may apply a charge and then fail to answer in time, and support views can lag behind. A customer must not be charged twice for one operation. Which design meets this and still serves fast support reads?",
+    "prompt": "A payment provider may apply a charge and then time out without answering. A customer must not be charged twice for a payment, and support needs fast reads of each payment's status from a view that can lag. Which design meets this?",
     "questionId": "besd-n03-b03-i021",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/rules-materializedviews.html",

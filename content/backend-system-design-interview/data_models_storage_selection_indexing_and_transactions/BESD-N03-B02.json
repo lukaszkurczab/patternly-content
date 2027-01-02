@@ -1080,54 +1080,54 @@
     "difficulty": "intermediate",
     "feedback": {
       "details": {
-        "errorCorrection": "Non-overlap is a rule across rows, so the store has to compare ranges at commit: an exclusion constraint on resourceId and the time range does that, while the resource and time index serves availability reads. A Read Committed overlap query, a row version or uniqueness on exact boundaries does not catch a concurrent overlapping insert."
+        "errorCorrection": "A composite exclusion constraint rejects two rows only when all its comparisons hold, so separately bookable resources need separate constraints; in PostgreSQL, their GiST indexes can also support lookups by resource and time."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i019_read_then_insert",
-          "text": "At Read Committed neither transaction sees the other's uncommitted row, so both queries come back clean and both commit."
+          "text": "This rejects a pair only when room, clinician and time all clash, so one clinician can still be booked into two rooms at once."
         },
         {
           "kind": "wrong_option",
           "targetId": "i019_ordinary_range_index",
-          "text": "A version protects one row from lost updates; two overlapping bookings are separate rows, so neither write is stale."
+          "text": "At Read Committed neither transaction sees the other's uncommitted row, so both overlap queries can come back clean and both commit."
         },
         {
           "kind": "wrong_option",
           "targetId": "i019_cache_slot_mutex",
-          "text": "Uniqueness on both boundaries rejects an identical range, while ranges that overlap in part differ and are both accepted."
+          "text": "Unique keys reject identical boundaries, but periods that overlap partly differ in start or end, so both bookings are accepted."
         },
         {
           "kind": "wrong_option",
           "targetId": "i019_cleanup_after_confirm",
-          "text": "Each instance has its own queue, so two instances can process overlapping requests for one resource at the same time."
+          "text": "Requests for one clinician in different rooms lock different room rows, so both can pass the check before either one commits."
         }
       ],
-      "reason": "A normal availability read cannot prevent concurrent confirmations; the booking write must enforce non-overlap.",
+      "reason": "The room and the clinician can each be double-booked with a different partner, so each needs its own overlap rule, enforced by the database when concurrent bookings are written.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "i019_booking_exclusion_store",
-          "text": "Use a transactional booking store with exclusion constraint and resource/time availability index"
+          "text": "An exclusion constraint on (roomId, period) and another on (clinicianId, period)"
         },
         {
           "optionId": "i019_read_then_insert",
-          "text": "Insert the booking, query for overlaps in the same Read Committed transaction, and roll back on a hit"
+          "text": "A single exclusion constraint spanning roomId, clinicianId and the booked period"
         },
         {
           "optionId": "i019_ordinary_range_index",
-          "text": "Add a version column to each booking row, and reject a write whose version is older than the stored one"
+          "text": "Insert, then query room and clinician overlaps in the same Read Committed transaction"
         },
         {
           "optionId": "i019_cache_slot_mutex",
-          "text": "Declare a unique index on (resourceId, startTime, endTime), and serve availability reads from that index"
+          "text": "A unique index on (roomId, start, end) and another on (clinicianId, start, end)"
         },
         {
           "optionId": "i019_cleanup_after_confirm",
-          "text": "Queue bookings per resource inside each application instance, then check for overlap and insert in order"
+          "text": "Lock the room's row FOR UPDATE, check both for overlaps, then insert at Read Committed"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1135,7 +1135,7 @@
     },
     "mentalUnitId": "BESD-N03-B02",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "An appointment system reads bookings by resourceId and time range to show availability. Two transactions may confirm overlapping ranges at the same moment, and the database that stores bookings must reject an overlap for one resource. Which storage design meets these needs?",
+    "prompt": "An appointment system books a room and a clinician for a time period, stored as one row, and lists each one's bookings by time. Requests may confirm at once. Neither the room nor the clinician may ever be double-booked. Which storage design meets these needs?",
     "questionId": "besd-n03-b02-i019",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",

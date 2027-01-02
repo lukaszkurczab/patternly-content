@@ -725,54 +725,54 @@
     "difficulty": "advanced_evolution",
     "feedback": {
       "details": {
-        "errorCorrection": "Why not “Compare per-tenant record counts in source and index, and report equal counts as a caught-up index”? Updates leave counts unchanged, so equal totals do not show how far the projection has indexed the source."
+        "errorCorrection": "The published boundary must not move past a source change that is still uncommitted to the index, whether it has yet to reach the queue, is still queued or is waiting for a retry, or a late record would be reported as truly missing."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i015_search_is_source",
-          "text": "Updates change records without changing counts, and a missing new record can be offset by a not-yet-removed old one, so equal totals do not show how far indexing got."
+          "text": "Updates leave counts unchanged, and a new unindexed record can be offset by a deleted one still indexed, so equal totals can hide missing changes."
         },
         {
           "kind": "wrong_option",
           "targetId": "i015_source_full_scan",
-          "text": "That value shows how far the source has advanced, not how far the projection has indexed, so a consumer still cannot tell a lagging record from a missing one."
+          "text": "A backlog size says how many changes wait, not which records or change times they cover, and it omits commits that have not reached the queue."
         },
         {
           "kind": "wrong_option",
           "targetId": "i015_silent_stale_read",
-          "text": "The two writes are not atomic and indexing can fail or become visible later, so a miss may mean lag or a failed write rather than a record that does not exist."
+          "text": "A successful batch shows when the indexer worked, while older changes may still sit in the backlog or be waiting for a retry."
         },
         {
           "kind": "wrong_option",
           "targetId": "i015_delete_on_no_hit",
-          "text": "Indexing lag has no fixed upper bound during backlogs or outages, so records that are merely late would be declared missing from the source."
+          "text": "A percentile of past delays is not an upper bound, so records held up by backlogs or retries would be wrongly judged absent."
         }
       ],
-      "reason": "A missing search hit may reflect projection lag, so the source remains authoritative and freshness is visible.",
+      "reason": "This boundary is stated in source change time and states what search covers. A miss at or before it is not due to indexing lag, while a change after it may still be on its way.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "i015_keep_the_source",
-          "text": "Keep source records authoritative and publish the changedAt watermark search has indexed per tenant"
+          "text": "The change time up to which search has indexed every source change"
         },
         {
           "optionId": "i015_search_is_source",
-          "text": "Compare per-tenant record counts in source and index, and report equal counts as a caught-up index"
+          "text": "The record counts held by the source database and by the search index"
         },
         {
           "optionId": "i015_source_full_scan",
-          "text": "Keep source records authoritative and publish the newest changedAt committed there for each tenant"
+          "text": "The number of tenant changes still queued for the search indexer"
         },
         {
           "optionId": "i015_silent_stale_read",
-          "text": "Write each record to the source and the search index in the same request and treat a miss as absent"
+          "text": "The time when the indexer last finished a batch without errors"
         },
         {
           "optionId": "i015_delete_on_no_hit",
-          "text": "Allow the index a fixed indexing delay and treat records still missing after it as absent at source"
+          "text": "The delay within which 99% of recent changes became searchable"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -780,7 +780,7 @@
     },
     "mentalUnitId": "BESD-N03-B01",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "In a search indexing system, a discovery service must find recently changed records. Access path and guard: Discovery queries recently changed records by tenantId and changedAt, then filters by record type. Source writes are authoritative; the search projection may lag, and consumers need to distinguish lag from a true missing record. What data model and enforcement boundary best satisfy these access patterns and the stated invariant?",
+    "prompt": "A discovery service queries a search index by tenantId and changedAt for recently changed records, then filters by type. The source database is authoritative. Indexing runs behind: backlogs build up and failed items are retried later. Consumers must tell whether a record missing from results may just be lag or is truly not there. What should the system publish for each tenant?",
     "questionId": "besd-n03-b01-i015",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",
@@ -1081,54 +1081,54 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "details": {
-        "errorCorrection": "The quantity condition and the reservationId claim commit together: the second request for the last unit fails the condition and records a rejection, and a retry reads the stored outcome. A check made earlier, in a cache, a replica or the service, can be stale by the time of the write."
+        "errorCorrection": "A stored rejection remains the final answer for its reservationId, even after the SKU is restocked, so a resend reads that decision and takes no stock; a client that wants to try again for the replenished units must send a new reservationId."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i021_read_then_decrement",
-          "text": "Under Read Committed both transactions can read the last unit and each writes its own result, so two reservations succeed."
+          "text": "At Read Committed, two requests with different IDs can both read the last unit, pass the check in code and both be recorded as reserved."
         },
         {
           "kind": "wrong_option",
           "targetId": "i021_cache_quantity_guard",
-          "text": "An atomic update applies both subtractions but has no lower bound, so the second reservation succeeds and stock goes below zero."
+          "text": "Rolling back also removes the ID claim, so a resend after restocking looks new and can be reserved although the first answer was rejected."
         },
         {
           "kind": "wrong_option",
           "targetId": "i021_reservation_after_decrement",
-          "text": "A crash between the two writes consumes stock with no reservation record that a retry could find."
+          "text": "DO NOTHING skips the duplicate insert without an error, so the earlier decrement still commits and a resend can take stock a second time."
         },
         {
           "kind": "wrong_option",
           "targetId": "i021_replica_for_capacity",
-          "text": "A read replica can lag and still show a unit that is already taken, so it cannot serve as the reservation guard."
+          "text": "A crash between the two commits leaves the row pending, and resends that merely read it never move it to a final answer."
         }
       ],
-      "reason": "The reservationId makes retries stable, while the quantity guard must reject the second claimant for the last unit.",
+      "reason": "A rejection is a final answer too. Committing the ID claim, the guarded decrement and the decision together keeps stock non-negative and lets each resend return the first result, even after restocking.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "i021_guarded_stock_decrement",
-          "text": "Transactionally claim reservationId and its outcome; decrement only if availableQuantity >= requestedQuantity"
+          "text": "Within one transaction, claim the ID or return its stored decision, decrement if stock >= request, save reserved or rejected."
         },
         {
           "optionId": "i021_read_then_decrement",
-          "text": "Read the quantity in a Read Committed transaction, check it in the service, then write the new value"
+          "text": "Claim the ID or return its stored decision, read stock, check it in code, write stock and decision, then commit once."
         },
         {
           "optionId": "i021_cache_quantity_guard",
-          "text": "Claim reservationId under a unique constraint, then subtract the requested quantity with an atomic counter update"
+          "text": "In one transaction, claim the ID or return its stored decision, decrement if stock >= request, else roll back and answer rejected."
         },
         {
           "optionId": "i021_reservation_after_decrement",
-          "text": "Decrement stock first and create the reservation row later"
+          "text": "Decrement if stock >= request, insert the decision under the ID with ON CONFLICT DO NOTHING, and commit both together."
         },
         {
           "optionId": "i021_replica_for_capacity",
-          "text": "Check capacity on a read replica and use that value as the reservation guard"
+          "text": "Commit the ID as pending; decrement if stock >= request and save the decision in a second transaction; resends read the row."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1136,7 +1136,7 @@
     },
     "mentalUnitId": "BESD-N03-B01",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "In an inventory reservation system, an inventory service must reserve stock. Access path and guard: Each SKU has one authoritative available quantity; reservation requests have stable reservationIds. A client may read availability first, but two requests for the last unit can race. What data model and enforcement boundary best satisfy these access patterns and the stated invariant?",
+    "prompt": "An inventory service keeps each SKU's stock in one database at Read Committed. Requests race for the last units, stock is replenished during the day, and clients that get no reply resend the same reservationId. Stock must stay non-negative, and resends must take no extra stock and get the first final answer: reserved or rejected. Which design does this?",
     "questionId": "besd-n03-b01-i021",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",
@@ -1152,54 +1152,54 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "details": {
-        "errorCorrection": "The store has to reject the second overlapping row at commit, for example with an exclusion constraint on resourceId and the time range. A prior lookup, locks on existing bookings or snapshot isolation do not stop two transactions from each inserting a new overlapping row, and unique start times miss partial overlaps."
+        "errorCorrection": "The design depends on every booking aligning to the quarter-hour grid; arbitrary start and end times would need a different way to enforce the rule, such as a range exclusion constraint. Availability can be read by scanning the (room, quarter hour) key over a time range, and longer bookings cost more guard rows per write."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i022_availability_precheck",
-          "text": "Each snapshot misses the other's uncommitted row, and the two inserts touch different rows, so both overlapping bookings commit."
+          "text": "Neither snapshot shows the other request's uncommitted booking, and the two inserts are different rows, so both overlapping bookings can commit."
         },
         {
           "kind": "wrong_option",
           "targetId": "i022_resource_index_only",
-          "text": "An index makes the lookup faster, but it does not stop a concurrent transaction from inserting an overlapping booking."
+          "text": "A booking committed between the overlap query and the version read goes unnoticed, because the later version check still succeeds and stores the overlap."
         },
         {
           "kind": "wrong_option",
           "targetId": "i022_cache_slot_lock",
-          "text": "Overlapping intervals can start at different times, so uniqueness on the start time accepts both."
+          "text": "A booking from 10:00 to 11:00 and another from 10:30 to 11:00 have different starting times, so the constraint accepts both."
         },
         {
           "kind": "wrong_option",
           "targetId": "i022_async_conflict_cleanup",
-          "text": "A row lock holds rows that exist; when neither request finds an overlap there is nothing to lock, so both insert."
+          "text": "At read committed, FOR UPDATE locks the bookings the query returns, so when both requests find the time free, neither locks a row and both insert."
         }
       ],
-      "reason": "Two availability reads may both see an open interval; the booking write must reject overlap at commit.",
+      "reason": "Bookings align to quarter hours, so two overlapping bookings of a room must share a (room, quarter hour) key. The unique constraint rejects the second claim, and its transaction rolls back, while other rooms use different keys.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "i022_booking_interval_exclusion",
-          "text": "Enforce same-resource interval exclusion at commit; index resource/time availability reads separately"
+          "text": "In one transaction, insert the booking and an overlap-guard row per quarter hour it covers, unique on (room, quarter hour)"
         },
         {
           "optionId": "i022_availability_precheck",
-          "text": "Check for an overlap inside a snapshot isolation transaction, and insert the booking in that same transaction"
+          "text": "In a snapshot isolation transaction, query the room for overlapping quarter hours, then insert the booking under its own ID"
         },
         {
           "optionId": "i022_resource_index_only",
-          "text": "Use a resource/time index to find existing bookings and let that lookup decide whether confirmation is safe"
+          "text": "Query the room for overlap, then read its version number; in one transaction, insert and bump the version if still unchanged"
         },
         {
           "optionId": "i022_cache_slot_lock",
-          "text": "Add a unique constraint on (resourceId, startTime), and use the same index to serve availability reads"
+          "text": "Insert the booking in one transaction, unique on (room, starting quarter hour), and treat a violation as an overlap"
         },
         {
           "optionId": "i022_async_conflict_cleanup",
-          "text": "Take row locks on the existing bookings that overlap the interval, then insert the new booking in that transaction"
+          "text": "In a read committed transaction, query the room's overlapping bookings FOR UPDATE, then insert if no booking comes back"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1207,7 +1207,7 @@
     },
     "mentalUnitId": "BESD-N03-B01",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "In an appointment booking system, a scheduling service must reserve a time slot. Access path and guard: Availability reads query bookings by resourceId and timeRange. Two different rooms may be confirmed concurrently, but overlapping intervals for the same resource must be rejected even when both requests first observed an open slot. What data model and enforcement boundary best satisfy these access patterns and the stated invariant?",
+    "prompt": "An appointment service books rooms, and every booking starts and ends on a quarter hour. Availability is read by room and time range. Overlapping bookings of one room must be rejected, even when both requests first saw the time as free. Bookings of different rooms must not block each other. Which data model and enforcement boundary meet these needs?",
     "questionId": "besd-n03-b01-i022",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",

@@ -719,54 +719,54 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "details": {
-        "errorCorrection": "An index on (document_id, revision DESC) takes the database to one document and yields its newest revision first, so LIMIT 1 reads one entry and then one row for the body, however long the history is. Each revision insert has to maintain the index, which pays off because latest-revision reads dominate; ancestry checks stay at the write boundary."
+        "errorCorrection": "For a latest-row read, put the equality column first and the ordering column next as key columns; copying a large selected column into the index rarely repays its cost. This lets LIMIT 1 stop early however long the document's history is."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "document_only",
-          "text": "Sorting the history on each read keeps the long scan instead of using index order to stop at the newest revision."
+          "text": "This finds the document's rows, but each open must still read and sort all its revisions, which can number tens of thousands."
         },
         {
           "kind": "wrong_option",
           "targetId": "global_revision",
-          "text": "Revision sequences are document-local. Global revision order visits many other documents and does not bound work by this document."
+          "text": "The scan runs from the highest revision numbers across all documents, so a document whose latest number is low is reached only after many other entries."
         },
         {
           "kind": "wrong_option",
           "targetId": "document_created",
-          "text": "The query requires authoritative revision order, not receipt time; concurrent/replayed revisions can have different timestamp ordering."
+          "text": "An included column is stored as payload and does not order the entries, so all of the document's revisions are still read and sorted."
         },
         {
           "kind": "wrong_option",
           "targetId": "body_between_keys",
-          "text": "The unconstrained body column splits revision ordering and adds large write/storage cost; it cannot deliver the requested latest revision directly."
+          "text": "Copying the document text into the index adds heavy storage and insert cost to save at most one table fetch, and an oversized entry makes the insert fail."
         }
       ],
-      "reason": "The hot read asks for the top revision within one document, so the composite key matches both filter and ordering. The write path independently resolves concurrent edits.",
+      "reason": "The index matches the equality filter and then the requested order, so PostgreSQL goes straight to the document's highest revision, stops after one entry and reads body from that table row, while each insert adds just two small key values.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "document_latest",
-          "text": "Index (document_id, revision DESC) for latest-revision reads."
+          "text": "(document_id, revision DESC)"
         },
         {
           "optionId": "document_only",
-          "text": "Index document_id and sort the document’s revisions for each latest read."
+          "text": "(document_id)"
         },
         {
           "optionId": "global_revision",
-          "text": "Use (revision DESC, document_id) and filter the requested document."
+          "text": "(revision DESC, document_id)"
         },
         {
           "optionId": "document_created",
-          "text": "Use (document_id, created_at DESC) as the latest-revision access path."
+          "text": "(document_id) INCLUDE (revision)"
         },
         {
           "optionId": "body_between_keys",
-          "text": "Use (document_id, body, revision DESC) to keep revision text in the key."
+          "text": "(document_id, revision DESC) INCLUDE (body)"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -774,7 +774,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Collaborative-documents data is stored in one authoritative database. A workspace editor must load the latest revision for one document. The query is: `SELECT body, revision FROM revisions WHERE document_id = ? ORDER BY revision DESC LIMIT 1`. EXPLAIN scans and sorts a long per-document history; document_id is selective and latest-revision reads dominate. Conflict resolution compares and commits revision ancestry at the write boundary. Revisions are append-only at high volume; each index on this table is updated on every revision insert. Revision numbers are document-local and authoritative; created_at does not resolve revision order after replay. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "A collaborative editor stores every revision of every document as a row in one PostgreSQL table, revisions(id, document_id, revision, body). Its sole index is the primary key on id. Rows are appended at a high rate and not updated. body holds the document's full text at that revision, from a few lines to many pages. Revision numbers count up separately in each document. Some documents have tens of thousands of revisions, while many others have just a few.\n\nOpening a document is the most frequent read:\n\nSELECT body, revision FROM revisions\nWHERE document_id = ?\nORDER BY revision DESC LIMIT 1\n\nEXPLAIN shows a sequential scan.\n\nWhich new B-tree index best fits this workload?",
     "questionId": "besd-n03-b04-i028",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",
@@ -877,54 +877,54 @@
     "difficulty": "advanced_security",
     "feedback": {
       "details": {
-        "errorCorrection": "An index on learner_id alone preserves the large history sort observed in the plan rather than applying the selective time range in order. Global recent activity is dominated by other learners; it does not bound work to this learner before the range/limit."
+        "errorCorrection": "Indexing old history costs storage, but with learner_id first and completed_at second those old entries lie beyond the point where this read stops. An ascending index is enough here, because PostgreSQL can scan a B-tree backward to satisfy ORDER BY completed_at DESC."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "learner_only",
-          "text": "An index on learner_id alone preserves the large history sort observed in the plan rather than applying the selective time range in order."
+          "text": "PostgreSQL rejects this definition because an index predicate may use only immutable functions, and now() depends on the current time, so the index cannot slide forward."
         },
         {
           "kind": "wrong_option",
           "targetId": "global_completed",
-          "text": "Global recent activity is dominated by other learners; it does not bound work to this learner before the range/limit."
+          "text": "BRIN narrows by block ranges rather than by learner and returns no ordering, so recent blocks full of other learners' rows are read and the matches then sorted."
         },
         {
           "kind": "wrong_option",
           "targetId": "learner_unit",
-          "text": "The index supplies timestamps but orders by unit ID, so it cannot directly serve the time range and newest-first limit."
+          "text": "With completed_at leading, the scan walks recent entries from all learners until it finds 30 for this one or reaches the cutoff, so work grows with platform activity."
         },
         {
           "kind": "wrong_option",
           "targetId": "unit_between_time",
-          "text": "The query does not constrain unit_id. That intermediate column prevents a single ordered time range for the learner."
+          "text": "An INCLUDE column cannot bound the index scan, so all of this learner's entries are visited and the matches sorted by time, and work grows with old history."
         }
       ],
-      "reason": "The selective learner/time query benefits from a matching ordered range key if the plan confirms it. Stable completion identity remains a separate write guarantee.",
+      "reason": "The B-tree goes straight to this learner's entries and can be read backward from the newest one, stopping after 30 rows or at the cutoff. Older history and other learners' rows therefore add little to the read, at the price of one index entry per insert plus storage for old entries.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "learner_recent",
-          "text": "Use (learner_id, completed_at DESC) for recent completions."
+          "text": "B-tree on (learner_id, completed_at)"
         },
         {
           "optionId": "learner_only",
-          "text": "Use learner_id alone and sort that learner’s entire completion history."
+          "text": "Partial B-tree on (learner_id, completed_at) WHERE completed_at >= now() - interval '90 days'"
         },
         {
           "optionId": "global_completed",
-          "text": "Index completed_at DESC and filter learner_id from recent global completions."
+          "text": "BRIN index on (completed_at)"
         },
         {
           "optionId": "learner_unit",
-          "text": "Use (learner_id, unit_id) INCLUDE (completed_at) for recent-completion reads."
+          "text": "B-tree on (completed_at, learner_id)"
         },
         {
           "optionId": "unit_between_time",
-          "text": "Use (learner_id, unit_id, completed_at DESC) for this endpoint."
+          "text": "Covering B-tree on (learner_id) INCLUDE (completed_at, unit_id)"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -932,7 +932,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Learning-progress data is stored in one authoritative database. A learner profile service must load one learner’s recent completed units. The query is: `SELECT unit_id, completed_at FROM completions WHERE learner_id = ? AND completed_at >= ? ORDER BY completed_at DESC LIMIT 30`. EXPLAIN shows a per-learner range scan and sort over many old completions; the time window is selective. Separate domain controls remain in place: Repeated client submissions are deduplicated by a stable completion key. Completion rows are append-heavy and mostly immutable; each insert would add one entry to the candidate index. The learner’s old history is large, and global recent activity contains mostly other learners. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "One authoritative PostgreSQL database holds completion rows, which are append-heavy and mostly immutable. A learner profile service runs:\n\nSELECT unit_id, completed_at FROM completions\nWHERE learner_id = ? AND completed_at >= ?\nORDER BY completed_at DESC LIMIT 30\n\nThe cutoff passed in is always within the last 90 days. Some learners have years of history, and nearly all recent platform rows belong to other learners. The sole existing index serves the stable completion key used to deduplicate submissions; the write budget allows each insert to maintain one more.\n\nThe read's work must stay roughly flat as a learner's older history and platform-wide activity grow. Within that, keep index storage and insert cost low. Which new index fits?",
     "questionId": "besd-n03-b04-i030",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",

@@ -556,8 +556,8 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "The actor field is evidence, not decoration. Require authenticated attribution for new events and preserve honest unknown status for legacy records unless authoritative evidence supports migration.",
-      "details": "Introduce a versioned event contract with server-bound principal identity for new appends. Keep readers able to interpret legacy events with an explicit unknown actor state. Migrate historical rows only when trusted audit evidence maps them to a principal; never fill gaps with a guessed service account. Retire old writers after observed adoption and a documented transition.",
+      "reason": "Taking the actor from the credentials of each write ties new events to a proven identity, while marking unverified old records as unknown keeps them readable without inventing evidence.",
+      "details": "{\"whyCorrect\":\"New writes meet the mandatory identity rule with an actor bound to the request's authentication. Old records stay readable and honestly show that their actor is unknown.\",\"keyIdea\":\"An audit actor is evidence: bind it from authentication for new writes, and do not create it afterwards for records that lack proof.\",\"whenToUse\":\"Use this when tightening an identity field on an append-only or audit record whose history cannot be fully verified.\",\"errorCorrection\":\"A legacy actor may be filled in only where trusted audit evidence maps that record to a principal.\"}",
       "messages": [
         {
           "kind": "wrong_option",
@@ -567,17 +567,17 @@
         {
           "kind": "wrong_option",
           "targetId": "require_now_all",
-          "text": "The legacy metadata was optional and never authenticated; moving it into the trusted field presents a claim as proof."
+          "text": "Signing in proves who sent the request, but a caller could still put another person's ID in the body and have it recorded as authenticated."
         },
         {
           "kind": "wrong_option",
           "targetId": "client_claimed_actor",
-          "text": "A matching user ID shows that the user exists, not that the caller is that user; a producer can name anyone."
+          "text": "The column default also applies to new inserts that omit the actor, so those events are accepted as “unknown” and the mandatory rule is not enforced."
         },
         {
           "kind": "wrong_option",
           "targetId": "keep_optional_forever",
-          "text": "Purging destroys evidence that the actions happened. The record stays valid with its actor marked unknown."
+          "text": "A reader schema that requires the field without a default fails to decode records written without it, so auditors lose access to old events."
         }
       ]
     },
@@ -587,7 +587,7 @@
       "options": [
         {
           "optionId": "audit_actor_versioned_evidence",
-          "text": "Require authenticated actor IDs for new writes; keep unprovable legacy records as unknown actor."
+          "text": "Require authenticated actor IDs taken from each write’s credentials; keep unverified old records as unknown actor."
         },
         {
           "optionId": "backfill_default_actor",
@@ -595,21 +595,21 @@
         },
         {
           "optionId": "require_now_all",
-          "text": "Copy legacy actor metadata into the new trusted field, then require authenticated IDs for new writes."
+          "text": "Have signed-in callers send authenticated actor IDs in the event body; keep unverified old records as unknown actor."
         },
         {
           "optionId": "client_claimed_actor",
-          "text": "Require new events to carry an actorId that matches an existing user; keep legacy actors as unknown."
+          "text": "Add a NOT NULL column for authenticated actor IDs, defaulting to “unknown” so that old rows get a value."
         },
         {
           "optionId": "keep_optional_forever",
-          "text": "Enforce authenticated actor IDs on new writes and purge legacy records whose actor cannot be proven."
+          "text": "Move writers and readers to a new schema version that requires authenticated actor IDs; keep old data as written."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B06",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "An audit event is changing from optional actor metadata to a mandatory authenticated actor identifier. Historical records may lack that identity, and the source cannot prove who performed some actions. What schema migration is defensible?",
+    "prompt": "Audit events are moving from an optional actor field to a mandatory authenticated actor ID. Auditors still query old events, including actions where the source cannot prove who performed them. Which migration is defensible?",
     "questionId": "besd-n02-b06-i025",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/design/api-design",
@@ -834,8 +834,8 @@
     "difficulty": "advanced_operations",
     "feedback": {
       "type": "choice_single",
-      "reason": "Tenant scope is a security boundary. Versioning can stage client compatibility, but a legacy request without provable scope must fail closed rather than receive a permissive default.",
-      "details": "Derive tenant authorization from the authenticated identity on the server and check it before querying. Add a v2 contract or access gate for clients that supply valid authenticated context. For legacy callers, either a trusted server-side mapping exists or the request is denied; do not trust a client tenant field. Measure and migrate callers, then retire the old route.",
+      "reason": "The tenant comes from the verified caller rather than from request data, that scope governs every v1 read including cached ones, and a call with no provable tenant is refused.",
+      "details": "Tenant scope is a security boundary, so the server derives it from the authenticated identity or a trusted server-side mapping and checks it before returning data from the database or a cache. Legacy callers with no provable tenant are denied rather than given a permissive default. Measure remaining v1 traffic, migrate those callers to v2, then retire the old route. A new version or a deprecation date does not close the old path while it still serves requests.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -845,17 +845,17 @@
         {
           "kind": "wrong_option",
           "targetId": "client_supplied_scope",
-          "text": "Being an existing tenant does not show the caller belongs to it; a client can name another valid tenant and read its cases."
+          "text": "A caller who sends the owning tenant's ID with a copied caseId passes the match, because nothing proves membership in that tenant."
         },
         {
           "kind": "wrong_option",
           "targetId": "search_then_filter",
-          "text": "Unauthorized records have already been read and may reach logs or caches before filtering."
+          "text": "A cache hit skips the filtered query, so a case cached for its owning tenant can be served to another tenant's user."
         },
         {
           "kind": "wrong_option",
           "targetId": "hard_cutover_no_gate",
-          "text": "The unscoped v1 route stays exploitable for as long as it exists; a deprecation header informs clients and enforces nothing."
+          "text": "Until v1 is actually retired, a copied caseId sent to it still returns another tenant's case, whatever date has been published."
         }
       ]
     },
@@ -873,15 +873,15 @@
         },
         {
           "optionId": "client_supplied_scope",
-          "text": "Accept a v1 tenantId after checking it against the registry of active tenants, then search."
+          "text": "Require a tenantId parameter on v1 calls and return the case when it matches the tenant recorded as that case's owner."
         },
         {
           "optionId": "search_then_filter",
-          "text": "Run the global search for v1 and filter returned cases by tenant after the query."
+          "text": "Filter v1's database query by the signed-in user's tenant and keep caching results by caseId."
         },
         {
           "optionId": "hard_cutover_no_gate",
-          "text": "Enforce tenant scope in the v2 route and keep v1 unchanged behind a dated deprecation header."
+          "text": "Publish a sunset date for v1 and move its clients to the tenant-checked v2 route before retiring it."
         }
       ]
     },
@@ -902,8 +902,8 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "type": "choice_single",
-      "reason": "The existing wire contract already distinguishes confirmed absence (404) from temporary source failure (503); preserve those meanings while adding freshness information to successful responses.",
-      "details": "Keep 404 for a confirmed missing asset and 503 for a temporarily unavailable source. For a returned record, add optional status and as-of fields so v2 readers can identify stale projection data; define how a new reader interprets an absent field as the v1 result, and let old readers ignore the optional fields. Verify both reader generations without converting stale data into confirmed absence or outage.",
+      "reason": "Old readers act on status codes and the fields they know, so keeping 404, 503 and the record's shape preserves their behavior, while added fields give new readers the freshness information.",
+      "details": "A missing asset and a temporarily unavailable source are different outcomes that readers distinguish by 404 and 503. A lagging record is still usable, so it stays a successful response with the same shape, and staleness and as-of time are added as optional fields. When those fields are absent, as from a server not yet upgraded, a new reader should treat freshness as unknown, not as proven fresh. Error correction: tolerance for added fields does not make moved fields or changed status meanings safe.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -913,17 +913,17 @@
         {
           "kind": "wrong_option",
           "targetId": "replace_with_new_enum",
-          "text": "Replacing established responses immediately can break old readers and changes the known 404/503 wire meanings."
+          "text": "Old readers look for the record's fields at the top level, so moving them under a wrapper breaks successful reads."
         },
         {
           "kind": "wrong_option",
           "targetId": "stale_as_missing",
-          "text": "Old readers received usable records before and now see an outage, so their retries add load and they lose data that was acceptable to serve."
+          "text": "Old readers receive lagging records today, so a freshness cutoff turns data they could use into errors and invites retries against a projection still behind."
         },
         {
           "kind": "wrong_option",
           "targetId": "optional_no_default",
-          "text": "New readers would reject valid responses from old servers during rollout; an absent status must map to the old result."
+          "text": "Old servers omit the new fields even when their records lag, so these defaults make new readers report possibly stale data as fresh."
         }
       ]
     },
@@ -941,21 +941,21 @@
         },
         {
           "optionId": "replace_with_new_enum",
-          "text": "Replace the 404 and 503 responses at once with one 200 response that carries a new status enum."
+          "text": "Preserve 404 for missing and 503 for unavailable; nest records under `record`, beside optional stale/as-of fields."
         },
         {
           "optionId": "stale_as_missing",
-          "text": "Keep 404 for missing, and answer stale records with 503 and the as-of time so clients retry."
+          "text": "Keep 404 for missing; add optional stale/as-of fields, and return 503 once a record lags past a freshness limit."
         },
         {
           "optionId": "optional_no_default",
-          "text": "Add stale and as-of fields to successful results and make new readers reject records without them."
+          "text": "Retain 404 for missing and 503 for unavailable; add optional stale/as-of fields with defaults of false and response time."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B06",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Media metadata v1 returns a record for success, HTTP 404 for confirmed absence, and HTTP 503 when the source is temporarily unavailable. V2 must also expose stale projection status and as-of time. Old readers tolerate optional response fields, and new readers can map an absent status to the old result. How should the contract evolve while both reader generations are in use?",
+    "prompt": "Media metadata v1 serves records from a projection that can lag its source. It returns HTTP 404 for a confirmed missing asset and 503 when temporarily unavailable. V2 must also expose staleness and as-of time. V1 readers stay in use, and servers and clients upgrade gradually, so new readers also meet old servers. How should the contract evolve?",
     "questionId": "besd-n02-b06-i030",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/design/api-design",
@@ -1041,8 +1041,8 @@
     "difficulty": "advanced_transfer",
     "feedback": {
       "type": "choice_single",
-      "reason": "A stable delivery identity is useful only when the receiver understands and durably enforces it. Because some v1 parsers reject unknown fields, introduce the envelope through a staged, explicit compatibility boundary.",
-      "details": "Negotiate receiver capability or use an explicit v2 envelope while preserving v1 bytes for old endpoints. Keep one deliveryId across retries and vary attempt metadata separately. Verify upgraded receivers commit the dedup record with the side effect, or track it as in progress until done. Track receiver adoption and retire v1 through a defined policy; do not assume unknown fields are ignored.",
+      "reason": "Opting in is the receiver's own declaration that it can parse the new shape, while every other endpoint keeps getting the v1 payload it already accepts.",
+      "details": "Compatibility: to a receiver that rejects unknown fields, even an optional addition is a breaking change. Rollout: the new shape goes to endpoints that have declared they can parse it; past success with v1, a registration date or an announced deadline is not such a declaration. Deduplication: an upgraded receiver can use deliveryId to drop repeats, provided the ID stays the same across retries. Error correction: if every receiver were known to ignore unknown fields, adding optional fields to v1 could be a safe change.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -1052,17 +1052,17 @@
         {
           "kind": "wrong_option",
           "targetId": "fresh_id_attempt",
-          "text": "A 200 for a v1 delivery shows that v1 works. It says nothing about whether the receiver parses v2 or stores the ID before its side effect."
+          "text": "A 200 response to a v1 call shows only that the endpoint accepts v1, so a strict parser there can still reject its first v2 envelope."
         },
         {
           "kind": "wrong_option",
           "targetId": "receiver_dedup_assumed",
-          "text": "Strict receivers reject deliveries from the switch until someone reports it, which is the breakage that staging is meant to prevent."
+          "text": "A newly registered endpoint may still run code written for v1, so its registration date does not show that it can parse v2."
         },
         {
           "kind": "wrong_option",
           "targetId": "no_version_retire",
-          "text": "The attempt number changes on each retry, so the same event hashes differently each time and is processed again."
+          "text": "An announced date does not show that a partner has upgraded, so strict receivers still on v1 code start rejecting deliveries on that day."
         }
       ]
     },
@@ -1072,7 +1072,7 @@
       "options": [
         {
           "optionId": "webhook_delivery_id_stage",
-          "text": "Send the new fields in a v2 envelope to receivers that opt in, keep v1 unchanged, and deduplicate by deliveryId."
+          "text": "Send a v2 envelope to endpoints that have opted in to it, and keep sending v1 to the others."
         },
         {
           "optionId": "add_fields_everywhere",
@@ -1080,21 +1080,21 @@
         },
         {
           "optionId": "fresh_id_attempt",
-          "text": "Switch a receiver to v2 once it returns 200 to v1 deliveries, then deduplicate retries by deliveryId."
+          "text": "Switch endpoints that returned 200 to recent v1 calls to a v2 envelope, and keep v1 for the others."
         },
         {
           "optionId": "receiver_dedup_assumed",
-          "text": "Publish v2 to all receivers after a notice period, and move those that report parse errors back to v1."
+          "text": "Use a v2 envelope for endpoints registered after its release, and v1 for the older ones."
         },
         {
           "optionId": "no_version_retire",
-          "text": "Offer v2 to receivers that ask, and deduplicate on a hash of the body together with the attempt number."
+          "text": "Announce a migration date to partners, and move their endpoints to a v2 envelope on that date."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B06",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Webhook payload v1 has event type and body. V2 adds stable deliveryId and attempt metadata for receiver deduplication. Some receivers reject unknown fields, so payload compatibility must be staged. What migration is safe?",
+    "prompt": "Webhook payload v1 has an event type and body. V2 adds a deliveryId and attempt count so receivers can drop repeats. Partners run the receivers, and some reject unknown fields. Which rollout avoids rejected deliveries?",
     "questionId": "besd-n02-b06-i032",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/design/api-design",

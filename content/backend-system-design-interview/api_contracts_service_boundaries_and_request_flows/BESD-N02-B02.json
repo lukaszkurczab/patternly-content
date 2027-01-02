@@ -559,8 +559,8 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "The export is a historical artifact. Its identity must pin both the source snapshot and the rules revision; a GET of that immutable identity returns the stored result even after later corrections.",
-      "details": "Persist the export request’s period, source cutoff/snapshot identifier, rules revision, and completed artifact under a stable exportId. Once published, treat the bytes and metadata as immutable. A later payroll correction creates a new export identity; it does not rewrite the old export. This makes retries, audits, and downloads reproducible. A GET must only retrieve the artifact and must not silently rerun the calculation against current data.",
+      "reason": "The export ID fixes both inputs that change independently: the row versions recorded by the cutoff and the tax-rules revision. A retry resolves the same ID, while a later run gets its own.",
+      "details": "An export is reproducible when its identity fixes every input that can change on its own. Here those are the payroll rows as recorded at a cutoff and the tax-rules revision. A period's end date is not such a cutoff, because a correction recorded later can be dated inside the period. A storage key for the period names a place that a later run can reuse, and a checksum verifies content without being able to produce it. errorCorrection: this assumes the export code stays the same; if it can change, its version must be fixed too, or the finished file kept.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -570,17 +570,17 @@
         {
           "kind": "wrong_option",
           "targetId": "period_only_key",
-          "text": "The rules are frozen but the rows are not: the later correction changes the payroll rows, so the rebuilt file differs."
+          "text": "The end date filters on the day a row applies to, so a later correction dated inside the period passes the filter and changes the rebuilt file."
         },
         {
           "kind": "wrong_option",
           "targetId": "mutable_job_record",
-          "text": "After the window the retry is treated as a new request and recomputed from corrected data; the approved file needs its own lasting identity."
+          "text": "A read of that key without a version ID returns the current version, so after the second run a retry gets the new file instead of the approved one."
         },
         {
           "kind": "wrong_option",
           "targetId": "cache_latest_output",
-          "text": "A checksum reveals that a regenerated file differs but cannot bring back the approved bytes."
+          "text": "A checksum detects that a rebuilt file differs but cannot recreate the approved bytes, so after the inputs change the retry has nothing matching to serve."
         }
       ]
     },
@@ -590,7 +590,7 @@
       "options": [
         {
           "optionId": "immutable_export_snapshot",
-          "text": "Pin each download to an immutable export ID, source cutoff, and rules revision."
+          "text": "Pin each download to an immutable export ID that fixes a recorded-time source cutoff and the rules revision."
         },
         {
           "optionId": "latest_recompute",
@@ -598,21 +598,21 @@
         },
         {
           "optionId": "period_only_key",
-          "text": "Pin rules revision 17 and render the file from the period's payroll rows at each download."
+          "text": "Pin rules revision 17 and the period's end date, and rebuild the file from the payroll rows dated up to that day."
         },
         {
           "optionId": "mutable_job_record",
-          "text": "Keep the client's idempotency key for 24 hours, and replay the stored response to retries."
+          "text": "Upload each run to the period's object key in a versioned bucket, and serve export retries from that key."
         },
         {
           "optionId": "cache_latest_output",
-          "text": "Record a checksum of the published file, and verify each regenerated download against it."
+          "text": "Record a checksum of the first file, and serve a retry's rebuilt file when its bytes match that checksum."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B02",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A payroll export for period 2026-09 is completed under tax-rules revision 17 and published as a downloadable file. Payroll data is later corrected under revision 18. Which resource contract makes a retry of the original export return the same approved output?",
+    "prompt": "A 2026-09 payroll export built with tax-rules revision 17 was approved. Later, corrections add new row versions, revision 18 takes effect, and the period is exported again. Which resource contract makes a retry of the original export return the approved output?",
     "questionId": "besd-n02-b02-i025",
     "sourceRefs": [
       "https://www.rfc-editor.org/rfc/rfc9110.html",
@@ -834,8 +834,8 @@
     "difficulty": "advanced_operations",
     "feedback": {
       "type": "choice_single",
-      "reason": "The append ACK must mean the attributed event is durable and tamper-evident. Access stays restricted, and after seven years removal follows an authorized audited purge rather than a silent edit.",
-      "details": "Bind each record to the authenticated principal and a stable event identity, then persist it with integrity protection before returning success. Corrections are additional attributed events, not edits to the accepted record. Restrict read/write privileges. Preserve the record unchanged for seven years; after that, only the authorized audited purge process may remove it. Encryption at rest is not tamper evidence, neither is a hash that the same writer can replace, and a general application log is not a ledger.",
+      "reason": "Before the reply, proof of each record already sits where database admins cannot change it. A later edit shows as a hash mismatch, and a removal shows as a saved ID with no matching record.",
+      "details": "Decisive condition: someone with full database rights must not change or remove an acknowledged record without detection, so the proof must sit beyond that person's reach and exist before the reply. Verification: compare ledger records with the saved IDs and hashes; the authorized purge after seven years is audited, so expected removals can be told apart from tampering. Trade-off: each append now depends on the write-once store, which adds latency and another way for a write to fail. errorCorrection: This design detects tampering by database admins; it does not by itself prevent it or establish who performed an action.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -845,17 +845,17 @@
         {
           "kind": "wrong_option",
           "targetId": "ack_before_commit",
-          "text": "Encryption at rest keeps outsiders from reading the stored bytes; someone with write access through the database can still change a record and leave no evidence."
+          "text": "The signature exposes edits, but deleting a whole row removes its signature too, and the remaining records still verify."
         },
         {
           "kind": "wrong_option",
           "targetId": "unattributed_service_account",
-          "text": "Whoever can rewrite the row can also recompute the hash beside it; tamper evidence needs a key, chain or anchor held outside that reach."
+          "text": "Someone with full database rights can delete the newest rows, leaving a shorter chain that still passes the nightly check."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_retention",
-          "text": "An application log is usually best-effort and open to filtering or editing by operators, so a success reply would not mean a tamper-evident record exists."
+          "text": "A record deleted between its acknowledgment and the nightly copy never reaches write-once storage, so no saved evidence shows that it existed."
         }
       ]
     },
@@ -865,7 +865,7 @@
       "options": [
         {
           "optionId": "attributed_durable_append",
-          "text": "Persist an attributed, integrity-protected audit append before acknowledgment; permit only an authorized, audited purge after seven years."
+          "text": "Persist an attributed, integrity-protected audit append; before replying, save ID and hash to write-once storage beyond DB admins."
         },
         {
           "optionId": "mutable_audit_row",
@@ -873,21 +873,21 @@
         },
         {
           "optionId": "ack_before_commit",
-          "text": "Persist an attributed audit append, encrypted at rest, before acknowledgment; permit only an authorized, audited purge after seven years."
+          "text": "Write an attributed, integrity-protected audit append; before replying, sign its fields with a KMS key closed to DB admins."
         },
         {
           "optionId": "unattributed_service_account",
-          "text": "Store each attributed append beside a hash of its content in one row; permit only an authorized, audited purge after seven years."
+          "text": "Store an attributed, integrity-protected audit append; chain its hash to the previous record's and verify the whole chain nightly."
         },
         {
           "optionId": "unbounded_retention",
-          "text": "Write each attributed action to the central application log, and set that log's retention to seven years."
+          "text": "Commit an attributed, integrity-protected audit append; each night, copy that day's records to write-once storage beyond DB admins."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B02",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A compliance service appends administrator actions to an audit ledger. Each record must identify its authenticated actor, be tamper-evident and immutable during a seven-year retention period, then be removed only through an authorized, audited purge. What append and retention contract meets this policy?",
+    "prompt": "A compliance service keeps a database ledger of who performed which administrator action. For a seven-year retention period, even someone with full database rights must not change or remove an acknowledged record undetected. An authorized, audited purge follows. Which design fits?",
     "questionId": "besd-n02-b02-i029",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/model/microservice-boundaries",
@@ -903,8 +903,8 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "type": "choice_single",
-      "reason": "Event identity handles redelivery of the same event; the monotonic shipment revision orders distinct events. The authoritative writer must compare the incoming revision with the stored one atomically so a delayed 41 cannot overwrite 42.",
-      "details": "Persist the highest applied carrier revision alongside each shipment state. In one conditional transaction, accept a new event only if its revision is greater than the stored revision; treat the same event ID as a duplicate and quarantine or ignore a lower revision. If the carrier revision is absent, define another source-backed ordering rule before claiming monotonic state. Arrival time and broker order are transport observations, not substitutes for the business revision.",
+      "reason": "The carrier revision follows the source's own order of changes, so comparing it with the stored revision inside the write rejects revision 41 after 42, even when the status is unchanged.",
+      "details": "Store the highest applied carrier revision with the shipment, and make the comparison part of one conditional update, so revision 41 changes nothing after 42. An inbox identifies redeliveries of the same event, while a row version detects writes made between a read and an update; neither orders two carrier changes. A status stage also misses changes within one stage and can reject a later correction that moves the status back. errorCorrection: This rule assumes the carrier supplies an increasing revision; without one, another source-backed ordering rule is needed.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -914,17 +914,17 @@
         {
           "kind": "wrong_option",
           "targetId": "event_id_only",
-          "text": "Revision 41 carries a different event ID, so an ID check treats it as new and lets it replace revision 42."
+          "text": "The inbox finds no earlier record of this event ID, so revision 41 passes as new and overwrites the data written by revision 42."
         },
         {
           "kind": "wrong_option",
           "targetId": "timestamp_sort",
-          "text": "The delayed handler reads the current row version, so its lock check passes. The lock detects concurrent writers, not that 41 is older than 42."
+          "text": "The handler for revision 41 reads the row after 42 was committed, so the version check passes and older carrier data is written."
         },
         {
           "kind": "wrong_option",
           "targetId": "broker_order_only",
-          "text": "Revision 42 was applied before 41 arrived, so sorting inside a later buffer window cannot stop 41 from overwriting it."
+          "text": "Revision 41 can share the status of revision 42 while holding an older ETA, so it passes the stage check and overwrites the newer ETA."
         }
       ]
     },
@@ -934,7 +934,7 @@
       "options": [
         {
           "optionId": "monotonic_revision_guard",
-          "text": "Apply shipment state only when the incoming authoritative revision is newer."
+          "text": "Apply the update when its authoritative revision is higher than the shipment's stored one."
         },
         {
           "optionId": "arrival_order",
@@ -942,21 +942,21 @@
         },
         {
           "optionId": "event_id_only",
-          "text": "Record processed event IDs and apply each update whose ID has not been seen."
+          "text": "Route the update through a transactional inbox that deduplicates the incoming messages."
         },
         {
           "optionId": "timestamp_sort",
-          "text": "Use an optimistic lock on the row version read just before writing the update."
+          "text": "Write the change if the row version still matches the one the handler read before saving."
         },
         {
           "optionId": "broker_order_only",
-          "text": "Hold updates in a short reorder buffer and apply each batch sorted by revision."
+          "text": "Accept the event when its authoritative status matches or follows the stored lifecycle stage."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B02",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "The shipment service has applied carrier revision 42. A delayed event carrying revision 41 arrives afterward with a different event ID. What source-of-truth write rule prevents the shipment from moving backward?",
+    "prompt": "The shipment service has applied carrier revision 42. An event for revision 41 then reaches it with a different event ID. Carrier revisions can change the status, the ETA or both. Which write rule keeps the shipment from moving backward?",
     "questionId": "besd-n02-b02-i030",
     "sourceRefs": [
       "https://www.rfc-editor.org/rfc/rfc9110.html",

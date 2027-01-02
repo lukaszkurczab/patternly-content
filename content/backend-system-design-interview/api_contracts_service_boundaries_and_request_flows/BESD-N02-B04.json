@@ -767,8 +767,8 @@
     "difficulty": "advanced_security",
     "feedback": {
       "type": "choice_single",
-      "reason": "A 25-minute task cannot share the 250 ms request lifetime. Durable acceptance and recoverable worker ownership let it outlive the request and any canceled polling connection.",
-      "details": "Persist the job and ID before returning accepted. Workers hold leases so another worker can resume after replacement, while the job’s lifecycle remains independent of the client’s status request. Expose status by read-only lookup. Cancellation must be an explicit job command with its own semantics; closing a poll should only stop the caller from waiting.",
+      "reason": "The job is recorded before the ID is returned, and unfinished work stays claimable from that record: if a worker is replaced, its lease expires and another takes over, regardless of status polling.",
+      "details": "{\"tested_fact\":\"Acceptance should depend on durably recording work where it cannot be lost, and ownership of unfinished work must stay recoverable until the output is saved.\",\"decisive_constraint\":\"A 250 ms deadline against a 25-minute job calls for asynchronous processing, while replaceable API and worker instances rule out handoffs or claims that stay stuck when a process disappears.\",\"mechanism\":\"The API commits the job and returns its ID. Workers claim unfinished jobs from that store and renew a lease; when renewal stops, the lease expires and another worker can take the job.\",\"trade_off\":\"A job may run again after a lease expires, so saving the output should tolerate a repeated or stale worker.\",\"errorCorrection\":\"A queue can also work if the handoff to it cannot be lost and messages are acknowledged after the output is saved.\"}",
       "messages": [
         {
           "kind": "wrong_option",
@@ -778,17 +778,17 @@
         {
           "kind": "wrong_option",
           "targetId": "transcode_memory_queue",
-          "text": "Once the message is acknowledged, the queue will not redeliver it. A replaced worker leaves the job unfinished with nobody to resume it."
+          "text": "An acknowledged message is not redelivered, so a worker replaced mid-transcode leaves the accepted job with nobody to resume it."
         },
         {
           "kind": "wrong_option",
           "targetId": "transcode_stream_coupled",
-          "text": "A disconnected status channel does not imply the user canceled durable work."
+          "text": "If the API instance is replaced after saving the row but before publishing, no worker ever hears of the accepted job."
         },
         {
           "kind": "wrong_option",
           "targetId": "transcode_ack_before_durable",
-          "text": "Polling cannot recover an operation that was acknowledged but never durably recorded."
+          "text": "A worker replaced mid-transcode leaves its row marked running, and workers looking for pending rows never pick that job up again."
         }
       ]
     },
@@ -798,7 +798,7 @@
       "options": [
         {
           "optionId": "transcode_durable_accept",
-          "text": "Accept a durable transcode job ID within the request deadline and keep processing independent of polling."
+          "text": "Record the job, return its durable transcode job ID, and let workers hold renewable leases on it until output is saved."
         },
         {
           "optionId": "transcode_sync",
@@ -806,21 +806,21 @@
         },
         {
           "optionId": "transcode_memory_queue",
-          "text": "Persist the job, acknowledge its queue message when a worker receives it, then transcode."
+          "text": "Publish the job to a persistent queue, return its durable transcode job ID, and have workers ack on receipt, then transcode."
         },
         {
           "optionId": "transcode_stream_coupled",
-          "text": "Stream progress on the submission connection and terminate the transcode whenever the client disconnects."
+          "text": "Save the job row, return its durable transcode job ID, then have that API instance publish it to a queue acked after output save."
         },
         {
           "optionId": "transcode_ack_before_durable",
-          "text": "Return a job ID before the durable job record is written and reconstruct missing work from client polling."
+          "text": "Record the job, return its durable transcode job ID, and have workers claim pending rows by marking them running, then transcode."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B04",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A video transcode normally takes 25 minutes; the submission request has a 250 ms deadline. The job must survive worker replacement, and a client canceling its status poll must not cancel accepted work. What boundary should the API expose?",
+    "prompt": "A video transcode normally takes 25 minutes; submission has a 250 ms deadline. Any API or worker instance can be replaced at any moment. An accepted job must still finish, even if the client cancels its status poll. Which submission design fits?",
     "questionId": "besd-n02-b04-i029",
     "sourceRefs": [
       "https://grpc.io/docs/guides/cancellation/",
@@ -1113,8 +1113,8 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "type": "choice_single",
-      "reason": "The provider can outlive the 300 ms caller budget and time out ambiguously. A durable stable intent lets the API return pending and reconcile one charge rather than asserting failure or starting another.",
-      "details": "Bind the provider request to a durable payment intent before sending it, and reuse the same idempotency key and parameters for retries or queries. If the response is lost, expose pending/unknown and reconcile the same intent; do not create another charge until the first outcome is known. The caller response reports acceptance, not payment completion. Neither a status query taken too early nor an assumed success removes the ambiguity of a lost provider response.",
+      "reason": "A timeout leaves the outcome unknown: the provider may have authorized or may still be processing. Answering pending fits the request budget, and holding further charges until the original intent is reconciled prevents a second charge.",
+      "details": "Keep a durable record of the payment intent before calling the provider, so that a lost response can still be matched to it later. Report the payment as pending until the provider that received the authorization gives an outcome. A local rollback, elapsed time or a different provider does not settle what happened to the first call. The boundary: pending means the payment is still open, not that it succeeded or failed.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -1124,17 +1124,17 @@
         {
           "kind": "wrong_option",
           "targetId": "payment_fresh_retry",
-          "text": "The provider deduplicates by idempotency key, not by your intent ID: a fresh key asks for a second authorization while the first may already have succeeded."
+          "text": "The rollback undoes local writes but not the provider's authorization, and it erases the record needed to reconcile it, so a retry can charge again."
         },
         {
           "kind": "wrong_option",
           "targetId": "payment_ack_queue_no_state",
-          "text": "The first authorization can still be in progress when you query; no charge yet is not proof, and a second authorization may charge twice."
+          "text": "The backup provider has never seen the first provider's idempotency key, so it authorizes again while the first charge may already exist."
         },
         {
           "kind": "wrong_option",
           "targetId": "payment_stream_result",
-          "text": "A timeout does not show success either: the order could proceed on an authorization that was never made, and a final state is reported before it is known."
+          "text": "Ten minutes without a confirmation does not prove the first authorization failed, because the notice can arrive later and a second charge then duplicates it."
         }
       ]
     },
@@ -1144,7 +1144,7 @@
       "options": [
         {
           "optionId": "payment_async_unknown",
-          "text": "Keep the original payment intent pending and reconcile it before any new authorization."
+          "text": "Return pending, reconcile the original payment intent, and hold further charges until it resolves."
         },
         {
           "optionId": "payment_sync_timeout_failure",
@@ -1152,21 +1152,21 @@
         },
         {
           "optionId": "payment_fresh_retry",
-          "text": "Retry the authorization at once with a fresh idempotency key attached to the same payment intent."
+          "text": "Call the provider inside the database transaction that creates the payment, and roll back at 300 ms."
         },
         {
           "optionId": "payment_ack_queue_no_state",
-          "text": "Query the provider at the 300 ms deadline and authorize again if it reports no charge for the intent."
+          "text": "Return pending, then send the authorization with the same idempotency key to a backup payment provider."
         },
         {
           "optionId": "payment_stream_result",
-          "text": "Record the timed-out intent as authorized and reverse it later if reconciliation finds no charge."
+          "text": "Return pending, lock the order for 10 minutes, then authorize again if no confirmation has arrived."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B04",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A payment provider may have accepted an authorization even though its response times out. The user-facing request lasts 300 ms; later reconciliation is allowed, but the customer must not be charged twice. What request boundary should the payment service expose?",
+    "prompt": "A payment request must answer within 300 ms. The authorization call to the payment provider sometimes runs longer, and the response times out. The customer must not be charged twice. What should the payment service do then?",
     "questionId": "besd-n02-b04-i034",
     "sourceRefs": [
       "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",

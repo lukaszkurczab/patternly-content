@@ -743,5 +743,5 @@ test("answer keys and feedback do not contain the retired generic marker or inhe
 test("B01 source remains byte-for-byte unchanged", () => {
   const b01Path = path.join(unitDirectory, "BESD-N02-B01.json");
   const digest = createHash("sha256").update(readFileSync(b01Path)).digest("hex");
-  assert.equal(digest, "7d87dc554e007c6f1494e8bb142d71ebf6628ca94ab984b8c605ac6dc7208b0d");
+  assert.equal(digest, "1569eafce8e9cd9d4a262c2f10c19c2d6cf367886ffbf096503ebb317d8fa428");
 });

@@ -77,8 +77,8 @@
     "difficulty": "foundational",
     "feedback": {
       "type": "choice_single",
-      "reason": "Fair per-partner budgets isolate receiver behavior while preserving accepted events. Retry-After and bounded backoff reduce load; durable acceptance happens before quota-governed delivery.",
-      "details": "Store events durably with partner identity. Apply per-partner in-flight and attempt budgets and honor receiver Retry-After with bounded exponential backoff. Schedule fairly across partners, and report terminal/deferred states rather than dropping accepted events silently. A global queue without tenant fairness allows one receiver outage to dominate the system.",
+      "reason": "A per-partner cap on sends in flight bounds how many workers one partner can hold, whether replies are fast or slow and whether the send is a first try or a retry.",
+      "details": "{\"tested_fact\":\"In a shared worker pool, limiting each partner's unfinished sends, first tries and retries alike, bounds the workers that partner can hold. Workers held grow with both send rate and reply time.\",\"key_idea\":\"Events wait in durable per-partner queues, each partner's attempt budget and Retry-After are enforced, and a partner at its in-flight cap gets no further worker. Set the cap well below the pool size and store a Retry-After wait as a next-due time, so waiting holds no worker.\",\"tradeoff\":\"A lone fast partner cannot use idle workers beyond its cap.\",\"why_others_fail\":\"Sleeping in a worker occupies it. A retry-only cap misses first tries, round-robin does not limit how long workers are held, and a failure-counting circuit breaker does not react to slow successful replies.\",\"errorCorrection\":\"The cap bounds one partner's share; several slow partners together can still fill the pool if their caps add up to more than its size.\"}",
       "messages": [
         {
           "kind": "wrong_option",
@@ -88,17 +88,17 @@
         {
           "kind": "wrong_option",
           "targetId": "ignore_retry_after",
-          "text": "A single FIFO gives no fair share: thousands of one partner’s events ahead in line delay everyone else, however well each message records its own retry time."
+          "text": "First tries have no limit, so a backlog of new events for a partner replying in 20 s can take each free worker, and those slow first tries do not count against the retry cap."
         },
         {
           "kind": "wrong_option",
           "targetId": "ack_before_persist",
-          "text": "Sizing the share by backlog rewards the partner that is failing: the longest queue receives most workers, which is the monopoly the requirement forbids."
+          "text": "Round-robin shares out starts rather than time held, so while only the slow partner has due events, its 20 s sends can fill the pool and later arrivals from others must wait."
         },
         {
           "kind": "wrong_option",
           "targetId": "drop_partner_backlog",
-          "text": "One partner’s limits then throttle healthy receivers: a 10-minute Retry-After from a single partner would pause deliveries to all of them."
+          "text": "Slow replies that succeed are not failures, so the breaker stays closed and that partner’s sends can still fill the whole worker pool."
         }
       ]
     },
@@ -108,7 +108,7 @@
       "options": [
         {
           "optionId": "webhook_partner_budget",
-          "text": "Enforce each partner’s attempt budget and Retry-After, cap its sends in flight, and keep accepted events durably queued."
+          "text": "Queue durably per partner; enforce each partner’s attempt budget and Retry-After, and cap each partner’s sends in flight."
         },
         {
           "optionId": "global_retry_pool",
@@ -116,21 +116,21 @@
         },
         {
           "optionId": "ignore_retry_after",
-          "text": "Use one durable FIFO for all partners and store each event’s attempt count and Retry-After time beside it."
+          "text": "Queue durably per partner; honor its attempt limit and Retry-After; send first tries as workers free up; cap retries in flight."
         },
         {
           "optionId": "ack_before_persist",
-          "text": "Split durable queues by partner, honor Retry-After, and assign delivery workers in proportion to backlog size."
+          "text": "Keep a durable queue per partner; honor its limits, and let free workers serve partners with due events in round-robin turns."
         },
         {
           "optionId": "drop_partner_backlog",
-          "text": "Persist accepted events and pace all sends by the strictest attempt limit and longest Retry-After seen."
+          "text": "Give each partner a durable queue and honor its limits; open its circuit breaker after repeated errors or timeouts."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B08",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A webhook sender serves many partners. Each partner can impose its own Retry-After and attempt limit; accepted events must survive outages, and one partner’s backlog must not consume every delivery worker. What quota/fairness contract fits?",
+    "prompt": "A webhook sender shares one worker pool across many partners, each with its own Retry-After and attempt limit. A partner’s replies can slow to 20 s yet still succeed. Accepted events must survive outages, and one partner’s backlog must not consume every delivery worker. Which design fits?",
     "questionId": "besd-n02-b08-i018",
     "sourceRefs": [
       "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",
@@ -147,8 +147,8 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "Quota and fairness govern resource access; conditional write governs document correctness. Keep both controls at their respective boundaries.",
-      "details": "Cap concurrent write work per tenant/user and schedule fairly across tenants. Every mutation still carries expectedRevision and performs atomic compare-and-swap at the document owner. If admission is deferred, return an explicit result; compare the revision at commit, not when the write is queued. Limits set per document do not make tenants share capacity fairly.",
+      "reason": "Fair admission shares write capacity between tenants, however many users each has, while compare-and-swap at the revision owner checks each save atomically as it commits, so a stale edit receives a conflict.",
+      "details": "{\"concept\":\"Sharing capacity and keeping documents correct are separate controls. Capacity is divided among the tenants competing for it, and each save is checked against the current revision when it commits.\",\"tradeoff\":\"Fair admission may delay or refuse part of the enterprise tenant's burst so that smaller tenants keep their share. The system should report that result explicitly to the caller.\",\"errorCorrection\":\"Fair admission controls who gets write capacity, but it does not by itself detect a stale edit.\"}",
       "messages": [
         {
           "kind": "wrong_option",
@@ -158,17 +158,17 @@
         {
           "kind": "wrong_option",
           "targetId": "largest_tenant_priority",
-          "text": "A tenant with many documents gets many separate limits, so the enterprise burst can still crowd out smaller tenants."
+          "text": "A tenant gets one limit for each active user, so the enterprise tenant's combined burst can still crowd out smaller tenants."
         },
         {
           "kind": "wrong_option",
           "targetId": "quota_after_commit",
-          "text": "Arrival order compares no revision, so a later edit made from a stale base replaces the earlier one instead of receiving a conflict."
+          "text": "One compare-and-swap checks one base revision for the whole batch, so edits made from the same revision can pass together and overwrite each other without a conflict."
         },
         {
           "kind": "wrong_option",
           "targetId": "serial_all_tenants",
-          "text": "Conflicts arise between edits of one document; a burst across many documents meets few of them and keeps taking capacity."
+          "text": "Smaller tenants hashed to the same worker as the enterprise tenant wait behind its backlog, or are refused when that queue fills."
         }
       ]
     },
@@ -186,21 +186,21 @@
         },
         {
           "optionId": "largest_tenant_priority",
-          "text": "Limit the write rate of each document and apply compare-and-swap at its revision owner."
+          "text": "Set equal per-user write limits, with compare-and-swap at the revision owner."
         },
         {
           "optionId": "quota_after_commit",
-          "text": "Give each tenant a bounded queue, and let arrival order in that queue decide which edit of a document wins."
+          "text": "Queue saves fairly by tenant, then commit each document's waiting saves as one compare-and-swap at its revision owner."
         },
         {
           "optionId": "serial_all_tenants",
-          "text": "Admit writes as they arrive and let compare-and-swap conflicts push the busiest tenant to back off."
+          "text": "Hash tenants to workers with bounded FIFO queues, and apply compare-and-swap at the document revision owner."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B08",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Collaborative editing has a bursty enterprise tenant and smaller tenants. Writes must remain bounded and fair, but concurrent writes based on the same document revision must still conflict rather than overwrite. What admission policy meets both needs?",
+    "prompt": "In a collaborative editor, users of one enterprise tenant send save bursts that exceed write capacity. Smaller tenants must still get their share, and concurrent writes based on the same document revision must still conflict, not overwrite. Which write policy does both?",
     "questionId": "besd-n02-b08-i019",
     "sourceRefs": [
       "https://www.rfc-editor.org/rfc/rfc9110.html"
@@ -215,8 +215,8 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "Per-SKU admission bounds contention, but the authoritative stock transaction still owns the no-negative invariant. Only commit can justify confirmation.",
-      "details": "Bound the queue and concurrency for a hot SKU and return explicit 429/deferred status when its admission budget is full. For an admitted attempt, conditionally decrement/claim stock at the inventory authority. A stale read or quota token cannot promise availability. Separate per-SKU budgets keep one hot item from exhausting unrelated inventory capacity.",
+      "reason": "The stock condition is checked by the same durable write that takes the unit, so extra admissions, parallel or resumed workers and retries after a crash find no matching row for a second claim. The bounded queue only limits load.",
+      "details": "Tested idea: a bounded per-SKU queue sheds load, but it does not make the sale of the last unit exclusive, even when one worker drains it. Mechanism: a conditional UPDATE checks that stock is above zero while taking the unit, and the buyer is confirmed only after that change durably commits. Trade-off: attempts on a hot SKU still contend at the stock database, and the queue bounds how many do so. Boundary: a queue place, worker ownership, an earlier read or a counter that can lose writes in failover does not prove that the unit belongs to one buyer.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -226,17 +226,17 @@
         {
           "kind": "wrong_option",
           "targetId": "unbounded_sku_queue",
-          "text": "An unbounded backlog can exhaust capacity and gives no bounded overload behavior."
+          "text": "Missed heartbeats do not prove death, so a stalled worker can resume after the standby has sold the unit, write its stale result and confirm a second buyer."
         },
         {
           "kind": "wrong_option",
           "targetId": "read_then_claim",
-          "text": "Workers on different instances can read the same last unit before either writes, so both confirm it and the SKU is oversold."
+          "text": "A plain SELECT under Read Committed does not lock the row, so two workers can both read one unit, both write zero and both confirm."
         },
         {
           "kind": "wrong_option",
           "targetId": "global_reject",
-          "text": "A global limit needlessly couples independent resources and harms unrelated buyers."
+          "text": "Redis replication is asynchronous by default, so a replica promoted after a crash may have missed the DECR and let a second buyer be confirmed."
         }
       ]
     },
@@ -246,7 +246,7 @@
       "options": [
         {
           "optionId": "stock_per_sku_atomic",
-          "text": "Bound the reserve queue per SKU but decide the last unit with an atomic stock claim."
+          "text": "Bound the reserve queue per SKU, and confirm after an UPDATE requiring stock above zero changes the row and commits."
         },
         {
           "optionId": "quota_confirms_stock",
@@ -254,21 +254,21 @@
         },
         {
           "optionId": "unbounded_sku_queue",
-          "text": "Accept each request into an unbounded per-SKU queue and let workers process it later."
+          "text": "Bound the reserve queue per SKU for one active worker, with a standby, that reads stock, writes it back and then confirms."
         },
         {
           "optionId": "read_then_claim",
-          "text": "Give each API instance a bounded SKU queue and one worker that reads stock, then writes it."
+          "text": "Cap waiting attempts per SKU; workers SELECT stock and write back one less in one Read Committed transaction, then confirm."
         },
         {
           "optionId": "global_reject",
-          "text": "Reject inventory requests across the whole service once the hot SKU's burst exceeds a global limit."
+          "text": "Limit pending attempts per SKU, and confirm a buyer when DECR on a replicated Redis stock counter returns zero or more."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B08",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A popular SKU has one unit left and many requests arrive in a burst. The service can queue a bounded number of reserve attempts per SKU, but it must never oversell. Which admission/write policy is correct?",
+    "prompt": "A popular SKU has one unit left, and a burst of buyers hits several API instances. Any server process may stall or crash at any moment. Which design never confirms that unit to two buyers?",
     "questionId": "besd-n02-b08-i020",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/ddl-constraints.html",

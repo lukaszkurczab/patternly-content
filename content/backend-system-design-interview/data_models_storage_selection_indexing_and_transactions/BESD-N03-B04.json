@@ -1114,54 +1114,54 @@
     "difficulty": "advanced_evolution",
     "feedback": {
       "details": {
-        "errorCorrection": "The partial index holds queued jobs, so finished ones are not scanned. Within it, tenant_id bounds the scan to one tenant, and priority DESC followed by created_at matches the ORDER BY, so the database reads the first 50 entries and stops. Claims and state changes have to update the index, which stays within the measured budget."
+        "errorCorrection": "A backward B-tree scan reverses every column's direction together, so a mixed ORDER BY needs an index declared with matching mixed directions or their exact mirror, after the equality column. This boundary concerns ordering; the partial predicate separately keeps finished jobs out of the index."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "created_before_priority",
-          "text": "Creation time is ordered before priority, unlike ORDER BY priority DESC, created_at. It cannot directly deliver the required first 50."
+          "text": "Reading this backward gives newest first within a priority, so the whole top level of the backlog must be read and sorted to find the oldest 50."
         },
         {
           "kind": "wrong_option",
           "targetId": "global_queue_order",
-          "text": "Other tenants dominate the queue. This walks their jobs instead of bounding the scan to this tenant."
+          "text": "With tenant_id as the last column, the ordered walk is not bounded to one tenant and passes through the many queued jobs of other tenants."
         },
         {
           "kind": "wrong_option",
           "targetId": "tenant_created_only",
-          "text": "Ordering by age alone finds the tenant's queued jobs, but all must be sorted by priority before LIMIT 50 applies."
+          "text": "Because state follows the ordering columns, it does not narrow the scanned range, so the tenant's finished jobs are still walked and also stay in the index."
         },
         {
           "kind": "wrong_option",
           "targetId": "both_orders_desc",
-          "text": "The query needs oldest-created first within equal priority. Reversing the whole scan also reverses priority, so this mixed ordering is not equivalent."
+          "text": "Reading this backward orders by age before priority, so the tenant's whole queued backlog must be read and sorted before the limit can apply."
         }
       ],
-      "reason": "The scheduler reads a small tenant-scoped queued subset in priority order. A partial index in that order serves it; durable lease state remains the correctness mechanism.",
+      "reason": "With tenant_id fixed by equality, a backward scan of this index returns priority descending and then created_at ascending, exactly the requested order, so it stops after 50 queued entries.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "queued_renditions",
-          "text": "Use (tenant_id, priority DESC, created_at) WHERE state = 'queued'."
+          "text": "(tenant_id, priority, created_at DESC) WHERE state = 'queued'"
         },
         {
           "optionId": "created_before_priority",
-          "text": "Use (tenant_id, created_at, priority DESC) WHERE state = 'queued'."
+          "text": "(tenant_id, priority, created_at) WHERE state = 'queued'"
         },
         {
           "optionId": "global_queue_order",
-          "text": "Use (priority DESC, created_at) WHERE state = 'queued' and filter tenant_id."
+          "text": "(priority, created_at DESC, tenant_id) WHERE state = 'queued'"
         },
         {
           "optionId": "tenant_created_only",
-          "text": "Use (tenant_id, created_at) WHERE state = 'queued' and sort by priority."
+          "text": "(tenant_id, priority, created_at DESC, state) with no WHERE clause"
         },
         {
           "optionId": "both_orders_desc",
-          "text": "Use (tenant_id, priority DESC, created_at DESC) WHERE state = 'queued'."
+          "text": "(tenant_id, created_at DESC, priority) WHERE state = 'queued'"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1169,7 +1169,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Video-transcoding data is stored in one authoritative database. A workflow scheduler must find queued renditions for a tenant and priority. The query is: `SELECT job_id FROM renditions WHERE tenant_id = ? AND state = 'queued' ORDER BY priority DESC, created_at LIMIT 50`. EXPLAIN shows a tenant-scoped scan of mostly finished jobs before sorting a small queued subset. Worker leases and retry state are recorded transactionally by the job system. Queue claims and state transitions are frequent; index upkeep on those transitions matters. Other tenants dominate global queued work. The fix must stay within the measured queue-transition write budget. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "A video-transcoding scheduler on PostgreSQL runs this query:\n\nSELECT job_id FROM renditions WHERE tenant_id = ? AND state = 'queued' ORDER BY priority DESC, created_at LIMIT 50\n\nMost jobs are finished. EXPLAIN shows the tenant's finished rows being read, then the queued ones being sorted. Priority takes few values, so a tenant can have thousands of queued jobs at one level. Other tenants hold most of the queue. These columns are NOT NULL. Claims and state changes are frequent, and the write budget allows one new index.\n\nThe read's work must not grow with the tenant's finished jobs, its queued backlog or other tenants' jobs. Which new B-tree index meets this?",
     "questionId": "besd-n03-b04-i033",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",
@@ -1351,56 +1351,56 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "details": {
-        "errorCorrection": "Column order decides the result: equality on account_id comes first and the changed_seq range second, so the scan starts just after the requested sequence and stops at 200 rows.",
-        "mechanismOrProperty": "A composite B-tree can constrain account equality before scanning the committed sequence range in order. A separate persisted changefeed cursor and replay protocol handle restart and delivery correctness.",
-        "scenarioApplication": "For the selective per-account batch, compare rows examined and write maintenance for the account/sequence key; keep the committed change sequence and replay progress independently durable."
+        "errorCorrection": "If rows could share a changed_seq, paging would need a tie-breaker in both the key and the cursor.",
+        "mechanismOrProperty": "A composite B-tree constrains account equality and then scans the sequence range in order, stopping at 200 rows. The saved changed_seq, kept apart from the index, records how far the indexer got.",
+        "scenarioApplication": "The key cuts rows examined for the repeated per-account batches at the price of maintaining one more index on each change. A restarted indexer continues from its last processed changed_seq."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "global_delta",
-          "text": "An index on changed_seq alone walks the changes of all accounts after the requested point and discards those of other accounts, so the work grows with global write volume."
+          "text": "An index on changed_seq walks the changes of all accounts after the saved point and discards those of other accounts, so the work grows with global write volume."
         },
         {
           "kind": "wrong_option",
           "targetId": "account_only_delta",
-          "text": "An index on account_id alone finds the account's records but cannot seek to the requested sequence or return them in order, so they are filtered and sorted for each batch."
+          "text": "An index on account_id finds the account's records but cannot seek to the saved sequence or return them in order, so they are filtered and sorted for each batch."
         },
         {
           "kind": "wrong_option",
           "targetId": "record_between_sequence",
-          "text": "record_id is not constrained. Its intermediate key position prevents a single ordered changed_seq range for the account."
+          "text": "The unconstrained record_id sits ahead of changed_seq in this key, which prevents a single ordered sequence range for the account."
         },
         {
           "kind": "wrong_option",
           "targetId": "account_hash",
-          "text": "A hash equality lookup supplies no sequence ordering or range bound; it retains the large per-account scan and sort."
+          "text": "A hash equality lookup supplies no sequence ordering or range bound, so each batch still reads and sorts the account's records."
         }
       ],
-      "reason": "Equality on account_id bounds the ordered changed_seq range; durable replay state belongs to the changefeed rather than the physical index.",
+      "reason": "Equality on account_id bounds an ordered changed_seq range, so each batch seeks past the saved value. Resuming there skips no rows because values increase in commit order, so no lower one appears later, and are unique, so the limit cannot split a tie.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "account_sequence_delta",
-          "text": "Use (account_id, changed_seq); persist the changefeed replay cursor separately."
+          "text": "A composite B-tree on (account_id, changed_seq)"
         },
         {
           "optionId": "global_delta",
-          "text": "Use changed_seq alone and filter account_id after reading global changes."
+          "text": "A B-tree index on (changed_seq)"
         },
         {
           "optionId": "account_only_delta",
-          "text": "Use account_id alone and filter/sort all account records by changed_seq."
+          "text": "A single-column B-tree on (account_id)"
         },
         {
           "optionId": "record_between_sequence",
-          "text": "Use (account_id, record_id, changed_seq) for the ordered change scan."
+          "text": "A composite B-tree on (account_id, record_id, changed_seq)"
         },
         {
           "optionId": "account_hash",
-          "text": "Use a hash index on account_id and sort the matching records by changed_seq."
+          "text": "A hash index on (account_id)"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1408,7 +1408,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "A discovery service fetches changed records for search indexing with `SELECT record_id, version FROM records WHERE account_id = ? AND changed_seq > ? ORDER BY changed_seq LIMIT 200`. The changed_seq value is assigned at commit and only increases. Records change at a moderate rate, the same batches are read repeatedly, and EXPLAIN shows far more rows examined than returned. The indexer must be able to restart and continue where it stopped. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "A discovery service fetches changed records for search indexing with `SELECT record_id, version FROM records WHERE account_id = ? AND changed_seq > ? ORDER BY changed_seq LIMIT 200`. Each changed row gets its own unique changed_seq, which increases in commit order. Records change at a moderate rate, the same batches are read repeatedly, and EXPLAIN shows far more rows examined than returned. The indexer saves the last changed_seq it processed and resumes there after a restart. Which index best fits, given storage and write-maintenance cost?",
     "questionId": "besd-n03-b04-i036",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",

@@ -351,8 +351,8 @@
     "difficulty": "advanced",
     "feedback": {
       "type": "choice_single",
-      "reason": "The endpoint’s success meaning is a durable, attributed append. An ordinary request and response returns that commit result for one small event; streaming is an optional bulk interaction, not a durability guarantee.",
-      "details": "Authenticate the principal at the append boundary, bind that identity and event ID into the record, and wait for durable commit before returning success. If persistence is unavailable, return a failure/pending result that does not claim the append is complete. A stream can transport many events efficiently, but the same durable acknowledgment rule applies to each item. For this single-record path, a long-lived stream adds state without improving the required contract.",
+      "reason": "The reply serves as proof, so it must follow a durable append of a record for this action, attributed to the identity the service itself verified.",
+      "details": "{\"whyCorrect\":\"Waiting for the durable append means the reply refers to a record that is already stored. Taking the actor from the verified credential ties that record to the caller who actually made the request.\",\"decisionRule\":\"When a success reply will be used as evidence, send it after the fact it claims is durably recorded, and derive who acted from authentication rather than from submitted data.\",\"commonTrap\":\"A queued message, a returned asynchronous commit, an existing administrator's ID or a matched uniqueness key can each look like enough. None of these shows that this action by this caller is now stored.\",\"errorCorrection\":\"This rule concerns what success means; a service that replies earlier should report the event as pending, not as appended.\"}",
       "messages": [
         {
           "kind": "wrong_option",
@@ -362,17 +362,17 @@
         {
           "kind": "wrong_option",
           "targetId": "audit_unary_shared_identity",
-          "text": "A value in the body is a claim by the caller, not the authenticated principal, so a record can name the wrong administrator."
+          "text": "The lookup shows that the body's ID belongs to some administrator, not that this person made the call, so a caller can attribute the event to a colleague."
         },
         {
           "kind": "wrong_option",
           "targetId": "audit_async_ack",
-          "text": "With asynchronous commit the reply can go out before the data is on disk, and a crash then loses an acknowledged record."
+          "text": "With asynchronous commit, success can return before the log record reaches disk, so a database crash can lose an acknowledged event."
         },
         {
           "kind": "wrong_option",
           "targetId": "audit_stream_required",
-          "text": "A validated event has not been stored, so a crash before the append loses a record the caller was told exists, and single events do not need a stream."
+          "text": "An administrator who really repeats an action on the same target gets a success reply, but no record of the second occurrence is written."
         }
       ]
     },
@@ -382,7 +382,7 @@
       "options": [
         {
           "optionId": "audit_unary_durable_append",
-          "text": "Return success only after the authenticated audit event is durably appended."
+          "text": "Return success once the event is durably appended, with the actor taken from the caller's verified credential."
         },
         {
           "optionId": "audit_stream_early_ack",
@@ -390,21 +390,21 @@
         },
         {
           "optionId": "audit_unary_shared_identity",
-          "text": "Return success after the commit, taking the actor from an ID field in the request body."
+          "text": "After the event is durably appended, return success, naming as actor the request body's admin ID if that admin exists."
         },
         {
           "optionId": "audit_async_ack",
-          "text": "Insert with asynchronous commit and return success, leaving the disk flush to the database."
+          "text": "Commit the insert asynchronously, then return success, with the actor taken from the caller's verified credential."
         },
         {
           "optionId": "audit_stream_required",
-          "text": "Keep a session stream open, and reply to each event on it once the server has validated it."
+          "text": "Reply with success when the event is durably appended, or its verified admin, action and target are already logged."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B03",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "An authenticated administrator submits one audit event. Months later, auditors will treat the API's success reply as proof of what happened and who did it. Events are normally small individual records; bulk import is a separate path. What interaction contract should the append endpoint provide?",
+    "prompt": "An authenticated administrator submits one audit event to a ledger service. Months later, auditors will treat the API's success reply as proof of what happened and who did it. What contract should the append endpoint provide?",
     "questionId": "besd-n02-b03-i023",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/design/api-design"

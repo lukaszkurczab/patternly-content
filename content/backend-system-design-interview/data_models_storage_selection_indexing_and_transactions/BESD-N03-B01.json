@@ -223,55 +223,55 @@
     "difficulty": "intermediate",
     "feedback": {
       "details": {
-        "errorCorrection": "Why not “Overwrite one latest-command row per device and discard commandId history”? With only the latest command per device, a command redelivered after reconnect has no history to match and can be executed again.",
-        "scenarioApplication": "A device can receive the same command after reconnect; unsafe physical effects cannot be inferred from delayed or duplicated telemetry."
+        "errorCorrection": "A pending entry does not tell whether the effect happened, so it calls for reconciliation before the action is run again or reported as done.",
+        "scenarioApplication": "A command lost before reaching the device has no record there and runs when resent under the same commandId. One interrupted by a restart is found as pending, so the device checks the physical state before deciding whether to act."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i005_latest_command_only",
-          "text": "With only the latest command per device, a command redelivered after reconnect has no history to match and can be executed again."
+          "text": "A restart empties the in-memory cache, so a command that already ran looks new when it arrives again and can repeat its effect."
         },
         {
           "kind": "wrong_option",
           "targetId": "i005_telemetry_is_authority",
-          "text": "Telemetry can arrive late or more than once, and another command can produce the same state, so it does not prove this command ran."
+          "text": "A restart after the physical effect but before the save leaves no entry, so the resent command runs the unsafe action a second time."
         },
         {
           "kind": "wrong_option",
           "targetId": "i005_retry_new_command_id",
-          "text": "The device cannot match the new message ID to the action it already performed, so a redelivery can repeat an unsafe effect."
+          "text": "A resent command carries a message ID the device has not seen, so it looks like new work and can repeat an unsafe physical effect."
         },
         {
           "kind": "wrong_option",
           "targetId": "i005_cache_ack",
-          "text": "A broker acknowledgement shows that the message reached the broker or session, not that the device applied it, so a lost command is suppressed."
+          "text": "A restart after the record but before the action leaves the command unapplied, yet later deliveries are skipped and it is reported as done."
         }
       ],
-      "reason": "The device owns the physical effect: a stable commandId must be recorded before acting, while an ambiguous pending result needs reconciliation rather than automatic reapplication.",
+      "reason": "A pending entry written before acting survives a restart and marks that the effect may have happened. Finished commands return their stored result, and unclear ones are checked before any retry.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "i005_device_command_replay_guard",
-          "text": "Device ledger by (deviceId, commandId): persist pending before unsafe effects, return stored outcomes on replay, and reconcile ambiguous effects before retry"
+          "text": "Device saves (deviceId, commandId) as pending before acting, returns stored results for finished ones, and checks unclear effects before retrying"
         },
         {
           "optionId": "i005_latest_command_only",
-          "text": "Overwrite one latest-command row per device and discard commandId history"
+          "text": "Device keeps a cache of handled commandIds in memory, returns the cached result for a repeat, and runs commands whose ID is missing from that cache"
         },
         {
           "optionId": "i005_telemetry_is_authority",
-          "text": "Keep a command row per (deviceId, commandId), and mark it completed once later telemetry shows the device in the state that was requested"
+          "text": "After an action succeeds, the device saves its (deviceId, commandId), returns that result on replay, and runs commands that have no saved entry"
         },
         {
           "optionId": "i005_retry_new_command_id",
-          "text": "Keep a server ledger by (deviceId, commandId), but send each redelivery with a new message ID that the device uses to detect repeats"
+          "text": "Server keeps a ledger by (deviceId, commandId) and resends under a fresh message ID, which the device saves before acting and checks to spot repeats"
         },
         {
           "optionId": "i005_cache_ack",
-          "text": "Record each command as applied when the broker acknowledges delivery, and suppress redelivery of commands in the applied state"
+          "text": "Device records (deviceId, commandId) before acting, skips later deliveries of a recorded ID, and reports those commands to the server as done"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -279,7 +279,7 @@
     },
     "mentalUnitId": "BESD-N03-B01",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "A device control plane sends commands to IoT devices. Devices fetch a command by (deviceId, commandId) and may receive it again after reconnecting. Some commands cause unsafe physical effects, and telemetry may arrive late or more than once. Which data model and enforcement point keep a command from being carried out unsafely?",
+    "prompt": "A control plane sends commands to IoT devices. Some have unsafe physical effects. A device may restart at any moment, and a command may arrive again, or be lost before it is applied and need resending. Which design recovers lost commands without carrying one out unsafely?",
     "questionId": "besd-n03-b01-i005",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",
@@ -1010,13 +1010,13 @@
     "difficulty": "advanced",
     "feedback": {
       "details": {
-        "errorCorrection": "Why not “Apply the business update, then insert the deduplication row”? A crash after the update but before the deduplication row is written lets the redelivery apply the effect a second time."
+        "errorCorrection": "Why not commit the update first and record the event afterwards? A crash between those two commits leaves the effect applied with no record of the event, so the redelivery applies it again; one local transaction closes that gap."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i020_dedup_after_effect",
-          "text": "A crash after the update but before the deduplication row is written lets the redelivery apply the effect a second time."
+          "text": "A crash after the update commits but before the deduplication row is stored lets the redelivery apply the effect a second time."
         },
         {
           "kind": "wrong_option",
@@ -1045,7 +1045,7 @@
         },
         {
           "optionId": "i020_dedup_after_effect",
-          "text": "Apply the business update, then insert the deduplication row"
+          "text": "Commit the business update, then insert the deduplication row in a second transaction"
         },
         {
           "optionId": "i020_ack_before_commit",

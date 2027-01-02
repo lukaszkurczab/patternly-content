@@ -1184,8 +1184,8 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "type": "choice_single",
-      "reason": "The transport can redeliver, but only the effect owner knows whether actuation occurred. One stable identity lets gateway retries and device-side dedup refer to the same command.",
-      "details": "Persist command acceptance and delivery attempts at the gateway under one ID. The device records that ID/sequence at the actuation boundary, returns its prior result on replay, and distinguishes accepted from executed. If it may have acted before losing a response, status remains unknown until reconciled; the gateway must not create a fresh action ID. Keep transport and effect semantics separate.",
+      "reason": "The gateway can redeliver, but a lost reply leaves it unable to tell whether the device acted. The device sits where actuation happens, so it keeps the dedup and actuation record, and one stable command ID links gateway retries to that record.",
+      "details": "The gateway persists command acceptance and delivery attempts under one ID and reuses that ID on retries, reporting accepted separately from executed. The device durably records the ID as an intent before actuating, then records the outcome, and returns the stored result on replay. A replay that finds an intent with no outcome, for example after a crash, is reported as unknown and is not actuated again until the physical state has been reconciled. Boundary: recording the ID first prevents a blind repeat, but it does not make the physical action and the durable write atomic.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -1195,7 +1195,7 @@
         {
           "kind": "wrong_option",
           "targetId": "transport_is_execution",
-          "text": "Expiry limits how long redelivery runs, but a redelivery inside that window still repeats an action the device has performed."
+          "text": "Expiry drops old retries, but a retry sent inside the window still repeats an action the device has already performed."
         },
         {
           "kind": "wrong_option",
@@ -1205,7 +1205,7 @@
         {
           "kind": "wrong_option",
           "targetId": "two_effect_owners",
-          "text": "Two effect authorities can conflict and cannot provide one coherent execution result."
+          "text": "The two logs diverge when a reply is lost, so the gateway still sees the command as pending and triggers an action already performed."
         }
       ]
     },
@@ -1215,7 +1215,7 @@
       "options": [
         {
           "optionId": "iot_transport_effect_owner",
-          "text": "Keep device sequence/dedup and physical actuation outcome with the device-facing owner; report delivery separately."
+          "text": "Keep device sequence/dedup and the actuation record on the device itself; the gateway tracks delivery status."
         },
         {
           "optionId": "gateway_only_dedup",
@@ -1223,21 +1223,21 @@
         },
         {
           "optionId": "transport_is_execution",
-          "text": "Give each command a short expiry at the gateway, and redeliver it to the device until that time passes."
+          "text": "Give each command a short expiry at the gateway, so that stale retries are dropped before they can reach the device."
         },
         {
           "optionId": "device_new_identity",
-          "text": "Use MQTT QoS 2 between gateway and device, and let the device actuate each message the session hands it."
+          "text": "Use MQTT QoS 2 between gateway and device, so that the session handshake hands each command to the device once."
         },
         {
           "optionId": "two_effect_owners",
-          "text": "Let gateway and device each independently decide whether a command should actuate."
+          "text": "Keep a command log at both gateway and device, and let whichever side sees a command as pending trigger it."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B09",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "IoT command delivery and device actuation have separate failure modes: the gateway may redeliver after reconnect, while a device may act and lose its response. Duplicate physical action is unsafe. Which boundary should own each guarantee?",
+    "prompt": "A gateway sends commands to IoT devices that move physical equipment, over a link that often drops and reconnects. Duplicate physical action is unsafe. How should responsibility be split between gateway and device?",
     "questionId": "besd-n02-b09-i036",
     "sourceRefs": [
       "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",

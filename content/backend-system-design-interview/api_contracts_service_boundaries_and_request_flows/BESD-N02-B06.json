@@ -214,8 +214,8 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "Absent v1 priority is ambiguous and cannot safely mean low. Establish an explicit conservative fallback, deploy tolerant readers, then migrate producers with evidence before retiring v1.",
-      "details": "Version the envelope or add an optional priority with a documented rule for absence. The consumer must safely route or quarantine legacy cases rather than silently demoting them. Upgrade producers, measure which versions still omit the field, and remove the fallback only after coverage is proven. A required field is only safe after old producers are retired.",
+      "reason": "An absent v1 priority may hide a high-risk case, so the safe reading is urgent. Putting that rule into readers before producers change lets both envelope versions be processed without demoting an unknown case behind routine work.",
+      "details": "Add priority as an optional field with a documented rule for absence, so upgraded consumers accept both envelope versions. The cost is that routine v1 cases also enter the urgent path, so capacity and the share of missing values need watching. Then upgrade producers, measure which of them still omit the field, and remove the fallback only after that evidence shows full coverage. Boundary: making priority required becomes safe only after the old producers are retired.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -225,17 +225,17 @@
         {
           "kind": "wrong_option",
           "targetId": "require_v2_immediately",
-          "text": "A high-risk legacy case would be processed as normal the moment it arrives; a later log review is too late to protect it."
+          "text": "The most common value is likely a routine one, so a high-risk legacy case would queue with routine work, and a log entry does not move it forward."
         },
         {
           "kind": "wrong_option",
           "targetId": "guess_from_payload",
-          "text": "Workers reach the legacy queue in idle periods, which in effect treats v1 high-risk cases as the lowest priority."
+          "text": "The legacy queue has no priority to rank its cases by, so a high-risk one still waits behind routine v1 work despite the dedicated workers."
         },
         {
           "kind": "wrong_option",
           "targetId": "ignore_priority_field",
-          "text": "Producers still on v1 would have their cases refused at publish, so high-risk cases do not reach the queue during the transition."
+          "text": "Producers still on v1 cannot fix a returned publish without a code change, so their high-risk cases stay outside the queue during the transition."
         }
       ]
     },
@@ -245,7 +245,7 @@
       "options": [
         {
           "optionId": "fraud_safe_legacy_priority",
-          "text": "Define a safe absent-priority rule and upgrade readers before producers; quarantine ambiguous high-risk legacy cases."
+          "text": "Define a safe absent-priority rule that reads a missing value as urgent, and upgrade readers before producers."
         },
         {
           "optionId": "missing_means_low",
@@ -253,21 +253,21 @@
         },
         {
           "optionId": "require_v2_immediately",
-          "text": "Give priority a schema default of normal, log each substitution, and review those logs after the rollout ends."
+          "text": "Give priority a schema default equal to the most common value in v2 traffic, and log each substitution made."
         },
         {
           "optionId": "guess_from_payload",
-          "text": "Send v1 envelopes to a separate legacy queue that workers drain when the new priority queue has no cases."
+          "text": "Route v1 envelopes to a separate legacy queue with its own workers, sized to match the current share of v1 traffic."
         },
         {
           "optionId": "ignore_priority_field",
-          "text": "Make priority required in the shared envelope schema and have the broker reject publishes that omit the new field."
+          "text": "Require priority in the shared schema and have the broker return publishes lacking it to the producer to fix."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B06",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Fraud envelope v1 has caseId and payload. V2 adds priority, but some v1 producers omit it and may send high-risk cases during rollout. The queue must not silently route them as low priority. What compatibility rule should govern migration?",
+    "prompt": "Fraud envelope v1 has caseId and payload. V2 adds priority, but some v1 producers omit it and may send high-risk cases during rollout. Such a case must not wait behind routine work while its priority is unknown. What compatibility rule should govern migration?",
     "questionId": "besd-n02-b06-i020",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/design/api-design"

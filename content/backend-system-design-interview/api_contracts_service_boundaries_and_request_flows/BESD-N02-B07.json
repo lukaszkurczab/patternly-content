@@ -1047,8 +1047,8 @@
     "difficulty": "advanced_transfer",
     "feedback": {
       "type": "choice_single",
-      "reason": "A rule read may time out, but timeout does not authorize repeating a schema mutation or claiming rollback. Bounded reads and explicit rollback state preserve safety.",
-      "details": "Set a 100 ms deadline for rule evaluation and return an explicit unavailable outcome if it cannot complete. Keep persisted records readable by old clients independently of the flag. Track rollback as a durable state transition with an observable completion result. Retry an idempotent read within budget if allowed; reconcile an unknown migration outcome before any further write.",
+      "reason": "A timeout does not show whether the migration ran, so its outcome is checked before any re-run. The rollback stays pending until that is known and old clients can read the records, which tells operators the true state.",
+      "details": "Give rule reads their 100 ms budget and return an explicit unavailable result when it runs out; an idempotent read may be retried within that budget. Track rollback as a durable state with an observable result. After a migration timeout, reconcile what was applied before writing again, and repair or adapt changed records if old clients cannot read them. Turning the flag off by itself does not undo data already written.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -1078,7 +1078,7 @@
       "options": [
         {
           "optionId": "rollout_bounded_reversible",
-          "text": "Return an explicit rollback result, pending until the migration outcome is known, and keep persisted data readable by both versions."
+          "text": "Return an explicit rollback result, pending until the outcome is known and old clients can read; check it before a re-run."
         },
         {
           "optionId": "retry_migration_forever",
@@ -1086,7 +1086,7 @@
         },
         {
           "optionId": "flag_is_rollback",
-          "text": "Report rollback done once the flag write commits, and restore old record shapes with a background job."
+          "text": "Report rollback done once the flag write commits, and restore the shape old clients expect with a background job."
         },
         {
           "optionId": "unbounded_rule_wait",
@@ -1094,13 +1094,13 @@
         },
         {
           "optionId": "no_rollback_state",
-          "text": "Return a generic error on timeout, and let operators look up the outcome in the migration log."
+          "text": "Return a generic error when the call times out, and let operators look up the rollback outcome later in the schema migration log."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B07",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "An operator disables a feature. Rule reads have a 100 ms deadline, a schema migration call has just timed out with its outcome unknown, and old clients read the same persisted records. Operators need to know whether the rollback took effect. What retry contract fits?",
+    "prompt": "An operator disables a feature. Rule reads have a 100 ms deadline, a schema migration call has just timed out with its outcome unknown, and old clients must still read the same persisted records. Operators need to know whether the rollback took effect. What retry and status contract fits?",
     "questionId": "besd-n02-b07-i033",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/microservices/design/api-design",

@@ -7,54 +7,54 @@
     "difficulty": "foundational",
     "feedback": {
       "details": {
-        "errorCorrection": "The account-only plan reads 12% of the table before channel filtering; it leaves the measured large candidate set on this send path. A channel spans many accounts, so an index on channel alone does not use the highly selective pair in every preference lookup."
+        "errorCorrection": "Having both column names in an index design is not enough: the search is narrowed this way when the query's conditions match real B-tree key columns, rather than INCLUDE data, an unimplied partial predicate or a different expression."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "account_only",
-          "text": "The account-only plan reads 12% of the table before channel filtering; it leaves the measured large candidate set on this send path."
+          "text": "INCLUDE columns cannot bound the index search, so each lookup still walks all of that account's entries, about 12% of rows."
         },
         {
           "kind": "wrong_option",
           "targetId": "channel_only",
-          "text": "A channel spans many accounts, so an index on channel alone does not use the highly selective pair in every preference lookup."
+          "text": "The query has no condition on enabled that implies the index predicate, so the planner cannot use this partial index and keeps scanning."
         },
         {
           "kind": "wrong_option",
           "targetId": "account_enabled",
-          "text": "There is no enabled predicate. Including channel can avoid a heap fetch but cannot narrow the account range by channel."
+          "text": "The query compares account_id and channel separately rather than the indexed combined expression, so this index does not serve the lookup as written."
         },
         {
           "kind": "wrong_option",
           "targetId": "two_single_indexes",
-          "text": "Separate indexes need two additions and a merge of their matches, while only one new index fits the stated budget."
+          "text": "Combining these means scanning about 12% and 18% of entries and intersecting bitmaps to find 0.02%, while writes maintain two indexes."
         }
       ],
-      "reason": "The paired equality lookup returns 0.02% of rows while account_id alone matches about 12%. A composite index can target the measured predicate; the separate worker pool still owns provider isolation.",
+      "reason": "Both equality conditions fall on key columns of one B-tree, so the scan is bounded to the matching 0.02% of rows as the query is written, with a single index to store and maintain on preference writes.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "composite_lookup",
-          "text": "Use one composite B-tree on (account_id, channel) for this lookup."
+          "text": "Multicolumn B-tree on account_id followed by channel"
         },
         {
           "optionId": "account_only",
-          "text": "Use one B-tree on account_id and filter channel from its matching rows."
+          "text": "B-tree keyed on account_id, with channel and enabled as INCLUDE columns"
         },
         {
           "optionId": "channel_only",
-          "text": "Use a B-tree on channel and filter account_id after reading its entries."
+          "text": "Partial B-tree on (account_id, channel) with WHERE enabled = true"
         },
         {
           "optionId": "account_enabled",
-          "text": "Use (account_id, enabled) and include channel as a non-key payload column."
+          "text": "Expression B-tree on account_id::text || ':' || channel"
         },
         {
           "optionId": "two_single_indexes",
-          "text": "Use separate account_id and channel indexes and combine their matches."
+          "text": "Separate B-trees on account_id and on channel"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -62,7 +62,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Notification-preferences data is stored in one authoritative database. A notification gateway must resolve delivery settings. The query is: `SELECT enabled FROM preferences WHERE account_id = ? AND channel = ?`. EXPLAIN shows repeated sequential scans returning about 0.02% of rows at peak send volume; account_id alone matches about 12%. Provider latency is already bounded by a separate worker pool. Preferences are read in the send path millions of times daily but change only occasionally; every added index is maintained on those preference writes. The additional storage/maintenance budget permits one new index. Channel alone matches 18% of rows; no covering-index benefit has been measured. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "Notification preferences are stored in one authoritative PostgreSQL database. A notification gateway runs this in its send path millions of times a day:\n\nSELECT enabled FROM preferences\nWHERE account_id = ? AND channel = ?\n\nEXPLAIN shows repeated sequential scans. A lookup's pair of values matches about 0.02% of rows, while its account_id by itself matches about 12% and its channel by itself about 18%.\n\nPreferences change only occasionally, and each index has to be maintained on those writes. The query has to stay as written.\n\nWhich indexing change best serves this lookup, taking index storage and write upkeep into account?",
     "questionId": "besd-n03-b04-i019",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",

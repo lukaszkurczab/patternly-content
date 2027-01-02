@@ -295,54 +295,54 @@
     "difficulty": "intermediate",
     "feedback": {
       "details": {
-        "errorCorrection": "The accepted revision is decided at the write: the new revision is stored if the current revision still equals the editor's base, and the save is otherwise rejected for merge. Appending revisions, caching the current number or comparing clocks does not make that comparison atomic with the write, and the lagging search view serves reads."
+        "errorCorrection": "The unique key detects a stale save because the new row's number is derived from the base, not from the current maximum. A check before the insert, a lock on an old row or a stable snapshot does not make two new inserts collide under the isolation levels described here."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i007_last_write_wins",
-          "text": "Each save gets its own number and is accepted, so two edits from one base both succeed and the later one hides the earlier instead of being rejected."
+          "text": "Two simultaneous statements cannot see each other's uncommitted row, so both pass the NOT EXISTS check and both insert base + 1."
         },
         {
           "kind": "wrong_option",
           "targetId": "i007_search_view_write",
-          "text": "The search projection is updated asynchronously and does not compare base revisions, so it cannot enforce the reject-and-merge rule."
+          "text": "The waiting save gets the same old row once the lock is released, because that row never changed, and it inserts a second base + 1."
         },
         {
           "kind": "wrong_option",
           "targetId": "i007_client_clock_order",
-          "text": "Client clocks differ from the server's, so a stale editor with a fast clock passes the check and overwrites a newer revision."
+          "text": "Two transactions inserting new rows update no common row, so Repeatable Read raises no serialization error and both saves commit."
         },
         {
           "kind": "wrong_option",
           "targetId": "i007_cache_revision_only",
-          "text": "A cached current revision can be stale, so it can admit a conflicting edit or reject a valid one."
+          "text": "A stale save arriving after another has committed takes the next free number, so no duplicate occurs and it is wrongly accepted."
         }
       ],
-      "reason": "The expected base revision decides a concurrent edit; arrival order or search freshness does not.",
+      "reason": "Every save from the same base claims the same number, base + 1. The unique key lets just one such row exist, whether the competing save is still in flight or committed earlier.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "i007_write_a_new",
-          "text": "Store immutable revisions; compare-and-swap the base revision and reject conflicts"
+          "text": "Make (document_id, revision) a unique key and insert the save as base + 1; treat a duplicate-key error as a merge case."
         },
         {
           "optionId": "i007_last_write_wins",
-          "text": "Append each save as a new immutable revision numbered by a sequence, and serve the highest number as current"
+          "text": "Insert base + 1 using INSERT ... SELECT with WHERE NOT EXISTS (a number above base); treat zero inserted rows as a merge case."
         },
         {
           "optionId": "i007_search_view_write",
-          "text": "Write the edit directly to the asynchronous search projection and treat its latest document as the accepted revision"
+          "text": "Lock the newest row using SELECT ... FOR UPDATE; if its number equals base, insert base + 1, else merge."
         },
         {
           "optionId": "i007_client_clock_order",
-          "text": "Reject a save when the client's clock shows that it loaded the document before the current revision was written"
+          "text": "In a REPEATABLE READ transaction, check that the highest number equals base, then insert base + 1; retry on serialization errors."
         },
         {
           "optionId": "i007_cache_revision_only",
-          "text": "Cache the current revision and validate writes against that cached value"
+          "text": "Make (document_id, revision) a unique key and insert the save as highest number + 1; treat a duplicate-key error as a merge case."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -350,7 +350,7 @@
     },
     "mentalUnitId": "BESD-N03-B01",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "In a collaborative editor, workspace members load a revision by (workspaceId, documentId, revision) and save the next one with the base revision they expect. A conflicting edit must be rejected so that it can be merged, while readers may use a search view that lags a little. Which data model and enforcement point fit?",
+    "prompt": "A collaborative editor stores each revision as a new PostgreSQL (Read Committed) row, numbered 1, 2, 3 per document. So far the one key is a row ID. Each save names its base, the revision it edited. If a newer one exists, even one saved that same instant, the save must be rejected for merging. Which design does this?",
     "questionId": "besd-n03-b01-i007",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",
@@ -1223,54 +1223,54 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "details": {
-        "errorCorrection": "Why not “Create a new intent and provider key whenever a response times out”? A timeout does not mean the charge failed, so a new intent and provider key can charge the customer twice."
+        "errorCorrection": "A new key is safe once the previous attempt is known to have finally failed; a timeout or an empty lookup leaves the outcome unknown, so that attempt stays open and is reconciled before another charge is allowed."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i023_new_intent_on_timeout",
-          "text": "A timeout does not mean the charge failed, so a new intent and provider key can charge the customer twice."
+          "text": "After a decline, the saved key returns that first result or is rejected for changed parameters, so another card cannot pay for the order."
         },
         {
           "kind": "wrong_option",
           "targetId": "i023_local_txn_provider_atomic",
-          "text": "With nothing stored before the call, a lost response leaves no intent to reconcile, and amount plus customer can match another charge."
+          "text": "If a call times out and the customer switches cards, the new hash creates a new key while the first charge may still succeed."
         },
         {
           "kind": "wrong_option",
           "targetId": "i023_reuse_key_forever",
-          "text": "The end of retention means the provider may forget the key; the first charge may still have succeeded, so this can bill twice."
+          "text": "A timed-out call may still be running or not yet visible, so a lookup showing no charge does not prove that another attempt is safe."
         },
         {
           "kind": "wrong_option",
           "targetId": "i023_mark_failed_on_timeout",
-          "text": "The second provider knows nothing about the first request, so the same operationId there does not stop a second charge."
+          "text": "The index restricts what the database records, but each new key can already move money at the provider before a second success is rejected."
         }
       ],
-      "reason": "A timeout is an unknown provider outcome; reconcile the same intent and reuse its key only within the supported retention.",
+      "reason": "An idempotency key identifies one attempt with fixed parameters, not the whole order. The coordinator allows one open attempt per intent and opens the next, under a new key, after a final decline; a timeout stays open and is reconciled on that same attempt.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "i023_provider_idempotent_intent",
-          "text": "Persist one payment intent per operationId; reuse its provider idempotency key within retention and reconcile timeouts"
+          "text": "Keep one intent per order and one open attempt with its idempotency key; a final decline allows the next; reconcile timeouts"
         },
         {
           "optionId": "i023_new_intent_on_timeout",
-          "text": "Create a new intent and provider key whenever a response times out"
+          "text": "Give each order one intent and save its idempotency key before calling, for later calls to reuse; reconcile timeouts"
         },
         {
           "optionId": "i023_local_txn_provider_atomic",
-          "text": "Persist the intent after the provider responds, and recover a lost response by matching amount and customer"
+          "text": "Store one intent per order and derive each idempotency key from order, amount and payment method; reconcile timeouts"
         },
         {
           "optionId": "i023_reuse_key_forever",
-          "text": "Persist the intent, and once the provider's retention window passes, issue a new key and charge again"
+          "text": "Hold one intent per order and a key per attempt; a decline or a lookup showing no charge permits the next; reconcile timeouts"
         },
         {
           "optionId": "i023_mark_failed_on_timeout",
-          "text": "Send a timed-out charge to a second payment provider, passing the same operationId as its idempotency key"
+          "text": "Create an intent and key for each try, with a unique index allowing one succeeded intent per order; reconcile timeouts"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1278,7 +1278,7 @@
     },
     "mentalUnitId": "BESD-N03-B01",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "In a payment authorization system, a payment coordinator must authorize a charge. Access path and guard: The coordinator records a stable operationId and sends a provider idempotency key. Assume the provider honors that key only for its documented retention window. A delayed response leaves the charge outcome unknown; the design must determine when another charge is safe. What data model and enforcement boundary fit these access patterns best?",
+    "prompt": "A payment coordinator charges cards through a provider that supports idempotency keys. Calls can time out, and customers then retry, sometimes with another card. After a decline, another card must work, and no order may be charged twice. Which data model and enforcement point fit?",
     "questionId": "besd-n03-b01-i023",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",

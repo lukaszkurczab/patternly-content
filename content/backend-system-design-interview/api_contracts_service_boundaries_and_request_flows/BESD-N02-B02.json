@@ -1041,8 +1041,8 @@
     "difficulty": "advanced_transfer",
     "feedback": {
       "type": "choice_single",
-      "reason": "The caller deadline and the allocation result are separate facts. A stable intent with explicit pending/confirmed/failed/unknown state lets retries query the original operation, while confirmation follows the authoritative seat claim.",
-      "details": "Create one durable allocation intent and make repeated submissions with the same identity resolve to it. Return an addressable status resource. Pending means work is accepted but no seat confirmation has been established; confirmed follows the atomic inventory reservation; failed is final only when the owner knows no allocation occurred; unknown/reconciling remains explicit after an ambiguous timeout. GET is read-only. This prevents an expired client wait from being mistaken for an allocation failure or an accepted queue message from being mistaken for a ticket.",
+      "reason": "A timeout ends the caller's wait, not the allocation. One intent lets later checks follow the original operation, and its status stays open until the allocation authority says what happened.",
+      "details": "Record one durable allocation intent and resolve repeated submissions and status checks to it. Report UNKNOWN after an ambiguous timeout, and change it to confirmed or failed only on the allocation authority's answer for that intent. A deadline lookup, exhausted retries, an empty cache or a held lease does not settle the outcome. The trade-off is that callers may have to wait and check again, so the system needs a way to reconcile intents that stay unresolved. Boundary: if the authority has definitively refused the claim for this intent, reporting failed is correct.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -1052,17 +1052,17 @@
         {
           "kind": "wrong_option",
           "targetId": "accepted_means_confirmed",
-          "text": "Durable queueing means the work will be attempted, not that a seat exists for this caller; a later cancellation does not undo a false confirmation."
+          "text": "Running out of retries shows that the worker stopped trying, but a timed-out attempt may have reserved the seat, so reporting failed can be false."
         },
         {
           "kind": "wrong_option",
           "targetId": "status_reallocates",
-          "text": "Replaying the first response freezes the ambiguous timeout: later checks cannot learn that the allocation has since succeeded or failed."
+          "text": "While the first attempt is unresolved the cache holds no final result, so a later check starts a second claim that can conflict with the first."
         },
         {
           "kind": "wrong_option",
           "targetId": "hide_unknown",
-          "text": "A lease is a temporary lock that can expire; holding it is not a committed allocation, so the caller could be told a seat is theirs and then lose it."
+          "text": "A lease is a temporary lock rather than a committed allocation, so a caller told confirmed can lose the seat when the lease expires."
         }
       ]
     },
@@ -1072,7 +1072,7 @@
       "options": [
         {
           "optionId": "explicit_allocation_state",
-          "text": "Keep one allocation intent and report UNKNOWN until the inventory authority resolves its outcome."
+          "text": "Keep one allocation intent and report UNKNOWN until the allocation authority resolves its outcome."
         },
         {
           "optionId": "timeout_means_failed",
@@ -1080,21 +1080,21 @@
         },
         {
           "optionId": "accepted_means_confirmed",
-          "text": "Report confirmed once the intent is durably queued, and send a cancellation if the seat claim fails."
+          "text": "Track the allocation job under one intent ID, showing pending during retries and failed once they run out."
         },
         {
           "optionId": "status_reallocates",
-          "text": "Cache the first response under the request’s idempotency key and replay it on each later status check."
+          "text": "Cache final results under the request’s idempotency key, and run the request again on a cache miss."
         },
         {
           "optionId": "hide_unknown",
-          "text": "Lock the seat with a short lease for the intent and report confirmed while that lease is still held."
+          "text": "Lease the seat to the intent in a lock store, and report confirmed while the lease is live."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B02",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A ticket allocation request times out while the allocation authority may already have reserved a seat. The caller must be able to distinguish work still in progress from a final failure or confirmed allocation and safely check the same request again. What result contract should the API expose?",
+    "prompt": "A ticket allocation call times out, though the allocation authority may already have reserved a seat. The caller will later check the same request to learn whether it got one. What result contract should the API expose?",
     "questionId": "besd-n02-b02-i032",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/ddl-constraints.html",

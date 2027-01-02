@@ -285,8 +285,8 @@
     "difficulty": "intermediate",
     "feedback": {
       "type": "choice_single",
-      "reason": "A deadline cannot decide the inventory result. Exposing pending/unknown under the original operation identity lets the service reconcile without turning an uncertain first claim into another allocation.",
-      "details": "Persist the allocation intent before calling inventory. If the response is lost, retain its stable identity and report pending/unknown. Query the same operation or reconcile with the inventory owner; only a confirmed no-claim result can become final failure. Bound retries and status polling. Do not use a new identity solely because the caller timed out.",
+      "reason": "A deadline or a retry limit does not decide what happened to the claim. Keeping UNKNOWN under the same intent until the owner records its result avoids declaring a failure that could lead to a second seat.",
+      "details": "Retrying under the same intent ID is safe here because the owner deduplicates claims by that ID. Backoff and a retry bound limit the load the caller creates, but they do not settle the result. If the retries run out first, the intent stays UNKNOWN and goes to reconciliation with the inventory owner. Boundary: once the owner records that the intent failed, reporting failed is correct.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -296,17 +296,17 @@
         {
           "kind": "wrong_option",
           "targetId": "timeout_confirmed",
-          "text": "A second timeout is as ambiguous as the first; the owner may hold the claim, so a final failure can lead to a second seat."
+          "text": "Running out of retries only stops the caller from sending, while the owner may hold the claim, so reporting failed can lead to a second seat."
         },
         {
           "kind": "wrong_option",
           "targetId": "retry_unbounded",
-          "text": "A claim still being committed is not visible yet; absence at one instant is not a final answer and invites a duplicate allocation."
+          "text": "A lookup that finds no claim describes only that moment, and the original request may still be queued or running and claim the seat afterwards."
         },
         {
           "kind": "wrong_option",
           "targetId": "hide_uncertain",
-          "text": "A provisional confirmation tells the client it has a seat before that is established; cancelling later does not make the first answer true."
+          "text": "An overload rejection describes only the rejected retry, while the earlier attempt may already have claimed the seat or may still do so."
         }
       ]
     },
@@ -316,7 +316,7 @@
       "options": [
         {
           "optionId": "ticket_unknown_status",
-          "text": "Query the same allocation intent after deadline and keep UNKNOWN until the inventory owner resolves it."
+          "text": "Reply UNKNOWN, retry the same allocation intent with backoff, and report success or failed once the owner records its result."
         },
         {
           "optionId": "timeout_failed_new_id",
@@ -324,21 +324,21 @@
         },
         {
           "optionId": "timeout_confirmed",
-          "text": "Resend the allocation under the same intent ID and report failed if that attempt also times out."
+          "text": "Answer UNKNOWN, retry the same allocation intent with backoff, and report failed once the bounded retries are used up."
         },
         {
           "optionId": "retry_unbounded",
-          "text": "Check the inventory owner once at the deadline and report failed if no seat claim is visible yet."
+          "text": "Respond UNKNOWN, look up the same allocation intent with backoff, and report failed once a lookup shows no claim for it."
         },
         {
           "optionId": "hide_uncertain",
-          "text": "Report a provisional confirmation for the intent and let reconciliation cancel it later if no claim exists."
+          "text": "Send UNKNOWN, retry the same allocation intent with backoff, and report failed if an overloaded owner rejects a retry unprocessed."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B07",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A ticket reservation deadline expires after the inventory authority may have claimed a seat. The client must not allocate another seat while the result is uncertain. What response and retry policy is correct?",
+    "prompt": "A ticket seat claim misses its deadline, possibly after the inventory owner claimed the seat. The owner deduplicates claims by intent ID. The client must not allocate another seat while the result is uncertain. What response and retry policy is correct?",
     "questionId": "besd-n02-b07-i022",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/ddl-constraints.html",
@@ -562,8 +562,8 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "type": "choice_single",
-      "reason": "At-least-once delivery requires stable identity and receiver dedup. One bounded retry owner with backoff avoids retry amplification while keeping accepted events recoverable.",
-      "details": "Persist the event and delivery state at the sender, retry the same event ID with exponential backoff under one owner, and stop at a declared attempt/time budget with observable dead-letter state. The receiver records the ID and effect intent durably before returning acknowledgment. A timeout remains ambiguous, so a retry is the same event, not a new one.",
+      "reason": "The worker works from saved events, so its retries survive a restart, and a single backing-off layer avoids multiplied load. The same ID, committed with the effect before the reply, prevents repeated or lost effects.",
+      "details": "A timeout is ambiguous: the receiver may already have applied the event, so a retry must carry the same ID. Turn off the HTTP library's retries and let the worker schedule them from saved state with capped delays and backoff. If there is an attempt limit, park exhausted events for replay instead of dropping them. The receiver records the ID together with the effect, or with durable intent to apply it, before acknowledging. This assumes the effect can be committed atomically with that record; an external side effect needs its own idempotency handling.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -573,17 +573,17 @@
         {
           "kind": "wrong_option",
           "targetId": "sender_receiver_retry",
-          "text": "Two retry owners can multiply deliveries and overwhelm a recovering receiver."
+          "text": "Attempts from the library and the worker multiply, so the recovering receiver takes much more load even though deduplication protects its data."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_immediate",
-          "text": "No backoff or terminal limit creates unbounded load during an outage."
+          "text": "Retries pending inside the library vanish if the sending process restarts or its attempts run out, so the event can be lost."
         },
         {
           "kind": "wrong_option",
           "targetId": "ack_on_parse",
-          "text": "A crash after acknowledgment can lose the event while the sender believes delivery completed."
+          "text": "If the receiver restarts after replying but before committing, the sender considers the event delivered and it is lost."
         }
       ]
     },
@@ -593,7 +593,7 @@
       "options": [
         {
           "optionId": "webhook_single_retry_owner",
-          "text": "Let one sender own bounded retries and let the receiver deduplicate the stable delivery ID."
+          "text": "Let one sender, the worker, retry saved events; back off, same ID. Receiver commits ID and effect, then replies."
         },
         {
           "optionId": "new_id_retry",
@@ -601,21 +601,21 @@
         },
         {
           "optionId": "sender_receiver_retry",
-          "text": "Let both the sender and receiver retry each other without coordinating attempt counts."
+          "text": "Retry blips in the library and saved events in the worker; back off, same ID. Receiver commits ID and effect, then replies."
         },
         {
           "optionId": "unbounded_immediate",
-          "text": "Retry immediately and forever until an HTTP success is observed."
+          "text": "Let one sender, the library, retry each call; back off, same ID. Receiver commits ID and effect, then replies."
         },
         {
           "optionId": "ack_on_parse",
-          "text": "Have the receiver acknowledge after parsing, before its dedup record or side effect is durable."
+          "text": "Have one sender, the worker, retry saved events; back off, same ID. Receiver replies after parsing, then commits ID and effect."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B07",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "A webhook sender gets no acknowledgment before its deadline and cannot tell whether the receiver processed the event. Delivery is at-least-once. Both the sender's HTTP library and its delivery worker are able to retry, and the receiver may be recovering from an outage. What policy should be used?",
+    "prompt": "Webhook delivery is at-least-once. A send timed out; the outcome is unknown. The sender's HTTP library and delivery worker can both retry. Either side may restart, and the receiver is still weak after an outage. Which design lets it recover and keeps its data true to the events?",
     "questionId": "besd-n02-b07-i026",
     "sourceRefs": [
       "https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/",

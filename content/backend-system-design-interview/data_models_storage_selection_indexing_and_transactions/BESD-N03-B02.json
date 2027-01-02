@@ -79,54 +79,54 @@
     "difficulty": "foundational",
     "feedback": {
       "details": {
-        "errorCorrection": "Why not “Increment the learner/unit total whenever the API receives a completion request”? A retried completion request increments the total again, so the same completion is counted twice."
+        "errorCorrection": "This design relies on a bounded set of event IDs per learner and unit, kept in the same item as the total. If that set could grow without limit, the item would eventually become too large, and the applied-event record would need a different design."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i002_increment_every_request",
-          "text": "A retried completion request increments the total again, so the same completion is counted twice."
+          "text": "After e1 and then e2 are applied, a resent e1 differs from the stored ID and is counted a second time."
         },
         {
           "kind": "wrong_option",
           "targetId": "i002_latest_client_total",
-          "text": "A delayed submission can carry an older total and overwrite a newer one, moving progress backward."
+          "text": "A different completion that arrives late carries an older time, so it is rejected like a resend and never counted."
         },
         {
           "kind": "wrong_option",
           "targetId": "i002_process_cache_dedup",
-          "text": "After a restart or cache expiry the eventId is forgotten, so a repeated submission is counted again."
+          "text": "A crash between the two writes leaves the event item behind, so the resend skips the increment and that completion is lost."
         },
         {
           "kind": "wrong_option",
           "targetId": "i002_scan_event_history",
-          "text": "Scanning all historical events on every profile read makes the cost grow with history, although reads are keyed by learner and unit."
+          "text": "Change-stream consumers can process a record more than once, so a retry after adding 1 adds the same completion again."
         }
       ],
-      "reason": "Stable event identity separates a retried progress submission from a new completion.",
+      "reason": "The applied IDs and the total change in one atomic item write, so a crash leaves both or neither. A resend fails the condition, while a late first delivery still passes it. At most 200 IDs keeps the item small, and each screen reads it with a single lookup.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "i002_use_an_appendable",
-          "text": "Key progress events by learnerId/eventId; deduplicate before updating learner/unit totals"
+          "text": "Hold IDs of applied events beside the total; one conditional write adds the new ID and 1 if that ID is missing"
         },
         {
           "optionId": "i002_increment_every_request",
-          "text": "Increment the learner/unit total whenever the API receives a completion request"
+          "text": "Store the last applied eventId beside the total; one conditional write adds 1 and saves the new ID if the two differ"
         },
         {
           "optionId": "i002_latest_client_total",
-          "text": "Replace the stored learner total with the value sent by the latest client"
+          "text": "Track the newest applied event time beside the total; one conditional write adds 1 if the incoming event is later"
         },
         {
           "optionId": "i002_process_cache_dedup",
-          "text": "Use a short-lived process cache keyed by eventId to collapse repeated submissions"
+          "text": "Create an item per eventId if absent; after that create succeeds, a second write adds 1 to the total item"
         },
         {
           "optionId": "i002_scan_event_history",
-          "text": "Recompute profile progress by scanning all historical events on every profile read"
+          "text": "Insert each unseen eventId as a separate item; a change-stream consumer then adds 1 to the total item for it"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -134,7 +134,7 @@
     },
     "mentalUnitId": "BESD-N03-B02",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "A learner profile service records progress in a learning system. Progress events arrive under a stable eventId, the same event can be sent again after a retry, and profiles are read by (learnerId, unitId) on every screen. The profile count must converge without counting one completion twice. Which storage design meets these needs?",
+    "prompt": "Every screen reads a learner's completion count by (learnerId, unitId). Events with a stable eventId may arrive late, out of order or more than once, and any process may crash. Store writes are atomic only within one item. A learner has at most 200 events per unit. Which design ends up counting each completion exactly once?",
     "questionId": "besd-n03-b02-i002",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",
@@ -723,54 +723,54 @@
     "difficulty": "advanced_operations",
     "feedback": {
       "details": {
-        "errorCorrection": "Why not “Filter the queries by effectiveAt up to the cutoff, then total each account in turn”? Backdated entries keep arriving between the queries, so accounts read later include entries committed after the first account was read, and the totals reflect different moments."
+        "errorCorrection": "An effective date selects when entries apply; a multi-request report also needs a fixed set of recorded entries, and a commit-ordered number is one simple, displayable way to define it. The price of the counter row is that postings are serialised on it, which limits write throughput."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i013_latest_each_table",
-          "text": "Backdated entries keep arriving between the queries, so accounts read later include entries committed after the first account was read, and the totals reflect different moments."
+          "text": "Business time says when an entry applies, not when it arrived, so a backdated entry committed mid-run is counted by later requests but missed by earlier ones."
         },
         {
           "kind": "wrong_option",
           "targetId": "i013_cache_without_watermark",
-          "text": "Accounts are refreshed at different moments, so the totals in one report do not share one cutoff."
+          "text": "A REPEATABLE READ snapshot is taken within each transaction, and a saved start time does not move it back, so later requests see newer commits."
         },
         {
           "kind": "wrong_option",
           "targetId": "i013_global_ledger_scan",
-          "text": "Scanning the entire ledger scales poorly and does not by itself give all totals the same cutoff."
+          "text": "now() gives the transaction's start time, so a posting begun before the report but committed mid-run passes the bound only for accounts read afterwards."
         },
         {
           "kind": "wrong_option",
           "targetId": "i013_projection_as_fresh",
-          "text": "The update time says when the projection last changed, not which source entries it has applied, so a lagging projection looks current."
+          "text": "Sequence values are handed out before commit, so number 10 can appear after the report has saved 11, and later requests count it while earlier ones missed it."
         }
       ],
-      "reason": "One report cutoff prevents totals from mixing snapshots; its watermark states freshness.",
+      "reason": "Each posting holds the counter row's lock until it commits, so the next number is issued only afterwards. The value the report reads is therefore a fixed bound: no lower number can appear later, and every request counts the same entries.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "i013_read_the_ledger",
-          "text": "Read account/effectiveAt totals from one snapshot and return its cutoff"
+          "text": "Postings are numbered by updating one counter row in their transaction; the report saves its value; requests count up to it"
         },
         {
           "optionId": "i013_latest_each_table",
-          "text": "Filter the queries by effectiveAt up to the cutoff, then total each account in turn"
+          "text": "Postings carry a business time; the report saves its start time; requests count entries with a business time up to it"
         },
         {
           "optionId": "i013_cache_without_watermark",
-          "text": "Serve each account's total from a cache refreshed every few minutes, with its refresh time"
+          "text": "Requests use REPEATABLE READ isolation; the report saves its start time; each request reads the ledger as of that time"
         },
         {
           "optionId": "i013_global_ledger_scan",
-          "text": "Scan the entire ledger for each account report instead of using the account/time key"
+          "text": "Postings are stamped with now() in their transaction; the report saves its start time; requests count up to it"
         },
         {
           "optionId": "i013_projection_as_fresh",
-          "text": "Read totals from a projection and show the time of its last update as the watermark"
+          "text": "Postings are numbered by nextval() in their transaction; the report saves the highest number it sees; requests count up to it"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -778,7 +778,7 @@
     },
     "mentalUnitId": "BESD-N03-B02",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "A financial report reads ledger entries by accountId and effectiveAt up to a declared cutoff and shows a freshness watermark. All totals in one report must be consistent as of that cutoff, while new and backdated entries keep arriving. Which storage design meets these needs?",
+    "prompt": "A PostgreSQL ledger is append-only; entries, some backdated, keep arriving. A report totals each account up to an effective date, one request per account, over several minutes. All totals must count the same entries, and the report must show that cutoff. Which design does this?",
     "questionId": "besd-n03-b02-i013",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",

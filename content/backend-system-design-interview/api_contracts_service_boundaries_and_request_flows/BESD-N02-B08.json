@@ -766,8 +766,8 @@
     "difficulty": "advanced_security",
     "feedback": {
       "type": "choice_single",
-      "reason": "Urgent dispatch has a hard short deadline; batch recomputation is deferrable and expensive. Separate priority capacity and bounded cost admission protect the urgent SLO.",
-      "details": "Reserve workers or CPU budget for urgent requests before batch admission. Charge batch work according to expected compute cost and bound its queue; return deferred/rejected when full. Monitor urgent latency and batch wait time. Priority tags without reserved capacity and FIFO queues without class separation cannot prevent starvation.",
+      "reason": "Running jobs cannot be interrupted, so urgent work can meet 100 ms only if some workers are never given to batch. This hard limit on the workers batch can hold works however long its jobs run.",
+      "details": "Mechanism: workers in the urgent lane never take batch jobs, which caps how many batch jobs run at once, while further batch work waits in a bounded queue. Trade-off: reserved workers can sit idle while batch work is waiting, and that is the price of protecting latency. Failure modes: lending reserved workers, limiting start rates or weighting a shared queue can still leave every worker occupied by long jobs. The urgent lane must also be sized for urgent load. Error correction: if batch jobs could be preempted quickly and safely, lending idle workers could become a reasonable design.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -777,17 +777,17 @@
         {
           "kind": "wrong_option",
           "targetId": "priority_label_unbounded",
-          "text": "Priority decides which queued job starts next; it cannot free a worker already running a long recomputation, so an urgent request can wait minutes."
+          "text": "A borrowed worker stays busy until its batch job ends, so an urgent request arriving just afterwards can wait minutes."
         },
         {
           "kind": "wrong_option",
           "targetId": "unbounded_batch_quota",
-          "text": "A submission rate does not limit how many long jobs run at once: a few admissions per minute can still pile up until every worker is busy."
+          "text": "A start rate does not count jobs still running, so long jobs can pile up until every worker is busy, and urgent requests then wait."
         },
         {
           "kind": "wrong_option",
           "targetId": "retry_urgent",
-          "text": "New workers take far longer than 100 ms to start, and queued batch work can claim them as soon as they appear."
+          "text": "Weights decide who gets the next free worker, so batch can fill the pool during quiet spells and hold it while urgent requests wait."
         }
       ]
     },
@@ -797,7 +797,7 @@
       "options": [
         {
           "optionId": "route_priority_lanes",
-          "text": "Keep a reserved urgent route lane and defer bounded batch work under a separate budget."
+          "text": "Keep a reserved urgent route lane closed to batch, and queue batch work, up to a limit, for the other workers."
         },
         {
           "optionId": "shared_fifo",
@@ -805,21 +805,21 @@
         },
         {
           "optionId": "priority_label_unbounded",
-          "text": "Run one shared pool and let urgent routes jump ahead of queued batch work in a priority queue."
+          "text": "Keep a reserved urgent route lane, and let batch jobs borrow its idle workers while no urgent request is waiting."
         },
         {
           "optionId": "unbounded_batch_quota",
-          "text": "Apply a per-minute admission limit to batch jobs and let one worker pool serve both job classes."
+          "text": "Give batch its own queue with a rate limit on job starts, and have free workers take urgent requests first."
         },
         {
           "optionId": "retry_urgent",
-          "text": "Scale the shared worker pool out on queue depth, adding workers when urgent routes start waiting."
+          "text": "Share one worker pool by weighted fair queuing, with a far larger weight for urgent requests than for batch."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B08",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "Route planning has expensive batch recomputation and urgent dispatch with a 100 ms SLO. Batch work may wait, but it must not occupy every worker. What fairness and quota policy should be used?",
+    "prompt": "Planners submit batch route recomputations, which may wait. Once started, one runs for minutes, sometimes far longer, and cannot be interrupted. Urgent dispatch uses the same workers and has a 100 ms SLO. Which fairness and quota policy fits?",
     "questionId": "besd-n02-b08-i028",
     "sourceRefs": [
       "https://learn.microsoft.com/en-us/azure/architecture/patterns/bulkhead"

@@ -1041,8 +1041,8 @@
     "difficulty": "advanced_transfer",
     "feedback": {
       "type": "choice_single",
-      "reason": "Monotonic sequence and an as-of boundary produce a stable ledger scan. Tenant authorization and retention remain server-side policy constraints.",
-      "details": "Use sequence as the total order and pin the page set at 9200, with a bounded page size and cursor bound to tenant/filter context. Enforce authorization before returning records and apply the retention policy consistently. New events belong to a later scan. The read contract cannot repair a record that was never durably appended or restore a deleted/tampered record.",
+      "reason": "Because sequence numbers are assigned in commit order and the ledger is append-only, entries at or below 9200 form a fixed, ordered set. Separate page requests can resume after the last sequence shown, while server-side authorization limits each one to the permitted tenant.",
+      "details": "Cutoff: the ledger’s append sequence defines the as-of view, so no database transaction or saved copy has to be held between pages. Ordering: this relies on commit-order numbering; if concurrent writers could commit a lower number late, a page cursor might skip that entry. Paging: order by sequence and continue after the last entry returned, using a bounded page size. Isolation: check the reviewer’s tenant permission on the server for every request, and treat the cursor as a position, not as a grant of access. Error correction: this read contract cannot restore an entry that was never durably appended or was later deleted or altered.",
       "messages": [
         {
           "kind": "wrong_option",
@@ -1052,17 +1052,17 @@
         {
           "kind": "wrong_option",
           "targetId": "client_filter_entries",
-          "text": "The transaction sees what had committed when it began, which can include entries after 9200; it fixes a moment, not the requested sequence."
+          "text": "The snapshot is taken at the transaction's first query, so it can also include entries appended after 9200."
         },
         {
           "kind": "wrong_option",
           "targetId": "ledger_sequence_no_snapshot",
-          "text": "Sequence 9200 is a position in the ledger, not a per-tenant row count; counting 9200 tenant entries can reach past the requested cutoff."
+          "text": "Base64 can be decoded and edited by the client, so a changed tenant value in the cursor could expose another tenant’s entries."
         },
         {
           "kind": "wrong_option",
           "targetId": "retention_freeze",
-          "text": "The cache key omits the tenant, so one tenant’s audit entries can be served to a reviewer of another tenant."
+          "text": "An asynchronous replica may not yet have replayed through 9200, so pages can be incomplete and missing entries can appear later."
         }
       ]
     },
@@ -1072,7 +1072,7 @@
       "options": [
         {
           "optionId": "audit_sequence_snapshot_page",
-          "text": "Capture a ledger sequence cutoff and page entries by tenant plus sequence."
+          "text": "Apply a ledger sequence cutoff of 9200 and page the permitted tenant’s entries by sequence."
         },
         {
           "optionId": "wallclock_only",
@@ -1080,21 +1080,21 @@
         },
         {
           "optionId": "client_filter_entries",
-          "text": "Hold one repeatable-read transaction across pages and list the tenant’s entries in it."
+          "text": "Open a repeatable-read transaction once entry 9200 is visible, and page the permitted tenant’s rows in it."
         },
         {
           "optionId": "ledger_sequence_no_snapshot",
-          "text": "Take the tenant’s first 9200 entries in sequence order and split them into fixed pages."
+          "text": "Take tenant, cutoff 9200 and last sequence from a base64 cursor the server issued on page one."
         },
         {
           "optionId": "retention_freeze",
-          "text": "Cache result pages under the cutoff and page number, and serve them to later reviewers."
+          "text": "Page the permitted tenant’s entries by sequence up to 9200 from an asynchronous read replica."
         }
       ]
     },
     "mentalUnitId": "BESD-N02-B05",
     "nodeId": "api_contracts_service_boundaries_and_request_flows",
-    "prompt": "An audit ledger is append-only and retained by policy. A reviewer needs to list entries for one tenant as of ledger sequence 9200, in stable pages, without seeing another tenant’s entries. What query contract is needed?",
+    "prompt": "An audit ledger is append-only and retained by policy. A single writer assigns sequence numbers in commit order. A reviewer needs to list entries for one tenant as of ledger sequence 9200, in stable pages, without seeing another tenant’s entries. What query contract is needed?",
     "questionId": "besd-n02-b05-i033",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/queries-limit.html",

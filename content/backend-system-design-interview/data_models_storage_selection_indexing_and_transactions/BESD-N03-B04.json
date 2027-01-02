@@ -323,54 +323,54 @@
     "difficulty": "intermediate",
     "feedback": {
       "details": {
-        "errorCorrection": "A full index keeps sold tickets in the walk, so most entries read for the event are still discarded. Seat numbers repeat across events, so an index that starts with section and seat walks the available tickets of all events."
+        "errorCorrection": "The index predicate may be broader than the set of open tickets, but the query condition must imply it. A time test such as held_until < now() stays in the query and is checked on the rows visited, while the predicate filters on stored state."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "all_event_seats",
-          "text": "A full index keeps sold tickets in the walk, so most entries read for the event are still discarded."
+          "text": "PostgreSQL requires an index predicate to use immutable functions, so a condition that calls now() is rejected and this index cannot be created."
         },
         {
           "kind": "wrong_option",
           "targetId": "global_available",
-          "text": "Seat numbers repeat across events, so an index that starts with section and seat walks the available tickets of all events."
+          "text": "Available and held entries form separate runs under state, so the open rows must be read and sorted by section and seat before the limit applies."
         },
         {
           "kind": "wrong_option",
           "targetId": "seat_before_section",
-          "text": "Seat-first ordering does not match ORDER BY section, seat; a sort remains before the limit can be applied."
+          "text": "Entries are ordered by held_until ahead of section and seat, so the open rows must be collected and sorted before the first 50 are known."
         },
         {
           "kind": "wrong_option",
           "targetId": "section_only_available",
-          "text": "Many seats share each section, so the available seats in a section still have to be sorted by seat before the first 50 are known."
+          "text": "This index returns the requested order but includes sold tickets, so the walk visits and discards more of them as the event sells out."
         }
       ],
-      "reason": "The query repeatedly reads only the small available subset for one event. A partial access path can avoid walking sold rows, while atomic seat claiming remains separate.",
+      "reason": "Both branches of the OR imply state IN ('available', 'held'), so the planner can use this partial index. It leaves out sold rows and returns entries in section, seat order; held_until is checked on each row visited until 50 match.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "partial_available",
-          "text": "Use a partial index on (event_id, section, seat) WHERE state = 'available'."
+          "text": "Index (event_id, section, seat) WHERE state IN ('available', 'held')"
         },
         {
           "optionId": "all_event_seats",
-          "text": "Index (event_id, section, seat) over all tickets and filter on state."
+          "text": "Index rows WHERE state = 'available' OR (state = 'held' AND held_until < now()) by (event_id, section, seat)"
         },
         {
           "optionId": "global_available",
-          "text": "Use (section, seat) WHERE state = 'available', filtering event later."
+          "text": "Index (event_id, state, section, seat) with no WHERE clause"
         },
         {
           "optionId": "seat_before_section",
-          "text": "Use a partial index on (event_id, seat, section) WHERE state = 'available'."
+          "text": "Index (event_id, held_until, section, seat) WHERE state IN ('available', 'held')"
         },
         {
           "optionId": "section_only_available",
-          "text": "Use (event_id, section) WHERE state = 'available' and sort by seat."
+          "text": "A B-tree on (event_id, section, seat) with no WHERE clause"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -378,7 +378,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Ticket-allocation data is stored in one authoritative database. An event platform must list available tickets for one event. The query is: `SELECT ticket_id FROM tickets WHERE event_id = ? AND state = 'available' ORDER BY section, seat LIMIT 50`. EXPLAIN shows a selective event filter but scans many sold rows before finding 50 available tickets; only 3% are available. Seat allocation is serialized by a transaction and unique seat claim. Ticket state changes rapidly during a sale as seats are claimed and released, so index upkeep matters. Seat numbers repeat across events. The listing must meet its latency target and stay within the write budget for state changes. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "An event platform keeps tickets in one authoritative PostgreSQL database. A ticket is available, held or sold; at a busy event most are sold. A held ticket reopens once held_until passes, and nothing rewrites the row then. Held tickets, live or expired, are a small share.\n\nSELECT ticket_id FROM tickets\nWHERE event_id = ? AND (state = 'available'\n  OR (state = 'held' AND held_until < now()))\nORDER BY section, seat LIMIT 50\n\nClaims and releases are frequent, and the write budget allows one new index. The read must return seats in listing order without first sorting all open ones, and must stay fast as the event sells out.\n\nWhich new B-tree index fits the query as written?",
     "questionId": "besd-n03-b04-i023",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",
@@ -402,55 +402,55 @@
     "difficulty": "advanced",
     "feedback": {
       "details": {
-        "errorCorrection": "An index over all of a tenant's cases still walks closed ones before finding 50 open cases. Ordering open cases across all tenants passes over other tenants' rows. A partial index led by tenant_id and ordered by update time avoids both.",
-        "scenarioApplication": "The query is tenant-scoped, ordered and restricted to the small open subset. The partial index avoids scanning closed cases, while authorization remains explicit."
+        "errorCorrection": "With several status values, placing status ahead of updated_at in a B-tree gives a separately ordered run per status, not one newest-first order.",
+        "scenarioApplication": "Putting the status set in the predicate and keying on (tenant_id, updated_at DESC) serves the top 50 in order. Closed cases get no entry in this index, which limits the upkeep it adds while statuses change during the day."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "full_tenant_time",
-          "text": "An index over all of a tenant's cases still walks many closed ones before it finds 50 open ones, which was measured to miss the target."
+          "text": "Entries are ordered by status before update time, so the tenant's whole open and pending backlog must be read and sorted to find the newest 50."
         },
         {
           "kind": "wrong_option",
           "targetId": "global_open_time",
-          "text": "Ordering open cases across all tenants makes the query pass over other tenants' cases until it finds 50 for this tenant."
+          "text": "The condition status IN ('open', 'pending') implies neither single-status predicate, so the query as written gets its ordered read from neither index."
         },
         {
           "kind": "wrong_option",
           "targetId": "tenant_case_open",
-          "text": "The key orders case IDs rather than update times; an included timestamp does not provide newest-first traversal."
+          "text": "The scan follows update time across the tenant's cases of each status, so it walks many newer closed cases before collecting 50 matches."
         },
         {
           "kind": "wrong_option",
           "targetId": "tenant_status_only",
-          "text": "Filtering on status narrows the rows, but the open cases must still be sorted before the first 50 are returned."
+          "text": "With update time as the leading column, the tenant condition does not narrow the scan, so newer entries from other tenants are walked too."
         }
       ],
-      "reason": "The measured query is tenant-scoped, ordered, and restricted to the small open subset. The partial index may avoid scanning closed cases, while authorization remains explicit.",
+      "reason": "The query's condition matches the index predicate, and within one tenant both statuses are interleaved in update-time order, so the scan can stop after 50 entries without reading closed cases or other tenants.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "open_case_partial",
-          "text": "Use a partial index on (tenant_id, updated_at DESC) WHERE status = 'open'."
+          "text": "An index on (tenant_id, updated_at DESC) WHERE status IN ('open', 'pending')"
         },
         {
           "optionId": "full_tenant_time",
-          "text": "Use (tenant_id, updated_at DESC) for open and closed cases together."
+          "text": "An index keyed (tenant_id, status, updated_at DESC) WHERE status IN ('open', 'pending')"
         },
         {
           "optionId": "global_open_time",
-          "text": "Use updated_at DESC WHERE status = 'open' and filter tenant_id afterward."
+          "text": "Two indexes on (tenant_id, updated_at DESC): one WHERE status = 'open', one WHERE status = 'pending'"
         },
         {
           "optionId": "tenant_case_open",
-          "text": "Use (tenant_id, case_id) WHERE status = 'open' and include updated_at."
+          "text": "A B-tree on (tenant_id, updated_at DESC) without a WHERE clause"
         },
         {
           "optionId": "tenant_status_only",
-          "text": "Use (tenant_id, status) and sort the resulting open-case rows by updated_at."
+          "text": "One index on (updated_at DESC, tenant_id) WHERE status IN ('open', 'pending')"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -458,7 +458,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Support-cases data is stored in one authoritative database. A support agent must search one tenant’s open cases by update time. The query is: `SELECT case_id, updated_at FROM cases WHERE tenant_id = ? AND status = 'open' ORDER BY updated_at DESC LIMIT 50`. EXPLAIN shows a large tenant-scoped scan and sort; open cases are 8% of rows and the query is frequent. Authorization checks still enforce tenant ownership before returning case data. Cases change status throughout the day; index upkeep on each open/closed transition matters. An index ordering all of a tenant's cases by update time was tested and still missed the read target. The fix must stay within the status-update write budget. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "Support cases live in one PostgreSQL database, and cases change status all day. Agents often run this query for their tenant:\n\nSELECT case_id, updated_at FROM cases WHERE tenant_id = ? AND status IN ('open', 'pending') ORDER BY updated_at DESC LIMIT 50;\n\nOpen and pending cases are 8% of rows. A large tenant has tens of thousands of them and far more closed cases, many updated more recently. Other tenants update their cases constantly.\n\nThe read's work must not grow with the tenant's closed cases, its open and pending backlog, or other tenants' cases. Status updates should carry little extra index upkeep.\n\nWhich indexing change fits the query as written?",
     "questionId": "besd-n03-b04-i024",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",
@@ -1272,54 +1272,54 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "details": {
-        "errorCorrection": "Different start times can overlap, so a unique start key is not an overlap guard. An end-time or resource-only index examines far more rows than a search bounded by both resource and time."
+        "errorCorrection": "This choice depends on long past history, a limited booking horizon and searches from today onward. If searches reached far back in time, the condition ends_at > :range_start would skip much less history, and the index choice would need to be reassessed."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "unique_start_guard",
-          "text": "Bookings with different start times can still overlap, so this key does not serve the range search well or replace the exclusion rule."
+          "text": "The scan is bounded by resource_id and starts_at < :range_end, so it still walks the resource's past bookings while checking ends_at."
         },
         {
           "kind": "wrong_option",
           "targetId": "global_end",
-          "text": "An end-time index walks bookings of many other resources before it can filter down to the one that was asked for."
+          "text": "With ends_at leading, the search can read later-ending bookings that belong to other resources, so this order does not keep read work independent of their number."
         },
         {
           "kind": "wrong_option",
           "targetId": "resource_only",
-          "text": "A resource-only index leaves the whole long booking history of that resource to be tested against the date range."
+          "text": "PostgreSQL rejects this definition because an index predicate may use only immutable functions, and now() changes over time."
         },
         {
           "kind": "wrong_option",
           "targetId": "cached_confirmation",
-          "text": "An availability projection may be stale under competing confirmations. Keep the authoritative atomic guard and evaluate the measured database read path."
+          "text": "The query compares plain columns instead of applying a range operator to that expression, so the time part of this index does not narrow the search."
         }
       ],
-      "reason": "The query filters by resource and overlapping time, so a range-aware index on both serves it. The transactional overlap rule remains the booking correctness mechanism.",
+      "reason": "Equality on resource_id followed by ends_at > :range_start starts the B-tree scan after that resource's past bookings. Only its bookings ending after the window start are read, and starts_at < :range_end is checked on that small set.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "availability_access",
-          "text": "Use a resource/time-range index and keep the existing overlap rule as the guard."
+          "text": "B-tree on (resource_id, ends_at) INCLUDE (starts_at)"
         },
         {
           "optionId": "unique_start_guard",
-          "text": "Use UNIQUE (resource_id, starts_at) as the lookup path and the confirmation overlap guard."
+          "text": "B-tree on (resource_id, starts_at, ends_at)"
         },
         {
           "optionId": "global_end",
-          "text": "Use an ends_at index for the availability search and filter resource_id afterward."
+          "text": "B-tree on (ends_at, resource_id)"
         },
         {
           "optionId": "resource_only",
-          "text": "Use a resource_id index and test all historical intervals for that resource."
+          "text": "B-tree on (resource_id, starts_at) WHERE ends_at > now()"
         },
         {
           "optionId": "cached_confirmation",
-          "text": "Read cached free intervals and confirm directly from that snapshot."
+          "text": "GiST on (resource_id, tstzrange(starts_at, ends_at)) via btree_gist"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1327,7 +1327,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Appointment-booking data is stored in one authoritative database. A scheduling service must find available intervals for one resource and date range. The query is: `SELECT starts_at, ends_at FROM bookings WHERE resource_id = ? AND starts_at < ? AND ends_at > ?`. Availability reads are frequent, and each resource has a long booking history. The database already atomically rejects overlapping confirmed bookings for the same resource. Booking inserts and cancellations are frequent, so each candidate lookup index also adds work to the confirmation write path. The read must meet its latency target within the confirmation-write budget. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "An appointment service keeps bookings in one PostgreSQL database. Each resource has years of past bookings, new ones can be made at most 60 days ahead, and availability searches cover ranges from today onward:\n\nSELECT starts_at, ends_at FROM bookings\nWHERE resource_id = ? AND starts_at < :range_end AND ends_at > :range_start\n\nSearches, new bookings and cancellations are frequent. Confirmation already rejects overlaps by locking the resource row. The table's sole index is its primary key on id, and the write budget allows one more. Read work must not grow with past bookings or the number of resources.\n\nWhich new index fits the query as written?",
     "questionId": "besd-n03-b04-i035",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",

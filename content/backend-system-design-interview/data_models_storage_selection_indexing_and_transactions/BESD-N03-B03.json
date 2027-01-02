@@ -301,55 +301,55 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "If carriers lack a comparable sequence, define a domain ordering/ambiguity rule instead of assuming timestamps alone establish causality.",
-        "mechanismOrProperty": "Apply carrier source sequences at the authoritative parcel write, rejecting regressions. Project current status and transition history by that accepted sequence, so delayed projection events cannot move the parcel backwards."
+        "boundaryOrTradeoff": "This relies on the carriers working in a fixed, known order. If a parcel could return to an earlier carrier, the design would need another way to order the handovers, and storing the scans costs more than keeping one status row.",
+        "mechanismOrProperty": "Each carrier's number orders scans within that carrier's own stream. The tracking domain supplies the order between carriers (courier before post), and both status and trace are derived from the stored scans in that combined order."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "receive_timestamp",
-          "text": "Gateway arrival order can differ from carrier sequence order; applying a delayed older event can regress current status."
+          "text": "Sorting by number first ranks courier scan 5 above postal scan 2, so the status falls back to the courier stage and the trace interleaves both carriers."
         },
         {
           "kind": "wrong_option",
           "targetId": "current_plus_checkpoint",
-          "text": "A checkpoint helps reject stale delivery but cannot support replay or audit when detailed source events are discarded."
+          "text": "The log replays scans in the order they were written, so a scan published hours late lands after newer ones and moves the status back, on every rebuild too."
         },
         {
           "kind": "wrong_option",
           "targetId": "adapter_owned_projection",
-          "text": "Independent counters do not establish one ordering across the projection; normalize carrier sequence identity before deriving current status."
+          "text": "Each consumer compares against its own carrier, so courier scan 6 arriving after postal scan 1 beats courier scan 5 and moves the parcel backwards."
         },
         {
           "kind": "wrong_option",
           "targetId": "carrier_time",
-          "text": "Timestamps can be tied or corrected and do not replace the carrier’s defined monotonic event sequence."
+          "text": "The guard also limits what enters the history, so courier scan 4 arriving after scan 5 is never recorded, and a later rebuild cannot recover it."
         }
       ],
-      "reason": "The source sequence defines valid advancement; the current-state projection is derived and replayable, so late old events cannot regress it.",
+      "reason": "Keeping the scans and ordering them by carrier stage, then by that carrier's number, places late scans correctly and lets status and trace be rebuilt.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "ordered_event_current_projection",
-          "text": "Apply carrier events by source sequence; derive and replay current status."
+          "text": "Keep the scans; derive status and trace sorted by carrier (courier first), then by scan number."
         },
         {
           "optionId": "receive_timestamp",
-          "text": "Set current status from the message with the latest gateway receive timestamp."
+          "text": "Keep the scans; derive status and trace sorted by scan number, with courier before post on ties."
         },
         {
           "optionId": "current_plus_checkpoint",
-          "text": "Keep current status and the latest carrier sequence checkpoint, then discard older carrier events after applying them."
+          "text": "Publish scans to a log partitioned by parcel ID; replay that log to build status and trace."
         },
         {
           "optionId": "adapter_owned_projection",
-          "text": "Let each carrier adapter update a shared current-status row after checking its own sequence counter."
+          "text": "Keep the scans; each carrier's consumer sets the status when its scan number exceeds its last one."
         },
         {
           "optionId": "carrier_time",
-          "text": "Apply events by the carrier event timestamp and retain sequence only for diagnostics."
+          "text": "Guard the status row by carrier order, then scan number; save its history in the same transaction."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -357,7 +357,7 @@
     },
     "mentalUnitId": "BESD-N03-B03",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "In parcel tracking, logistics consumer must preserve this requirement: out-of-order carrier updates must not move a parcel backwards. The customer view needs one current status and a trace of prior transitions. Which data-ownership and derived-projection design keeps the authoritative facts clear while meeting the read need and supporting recovery?",
+    "prompt": "A courier carries each parcel first, then the postal service. Each numbers its scans of a parcel from 1, and scans can arrive hours late. The customer page needs one current status that never moves backwards and a trace of every scan, both rebuildable after a bug. Which design fits?",
     "questionId": "besd-n03-b03-i010",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/rules-materializedviews.html",
@@ -595,57 +595,57 @@
     "difficulty": "advanced_tradeoff",
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "If offline edits require a CRDT/OT contract, that merge mechanism belongs to the authoritative revision model.",
-        "errorCorrection": "A later client timestamp is not the agreed merge rule. Publishing shared content before revision acceptance can disclose rejected edits, even if it is later retracted.",
-        "mechanismOrProperty": "Accepted operations/revisions retain authoritative conflict decisions. Shared preview/search is generated from a committed revision and advances by revision identity; replay rebuilds the view without publishing rejected edits.",
-        "scenarioApplication": "The revision/operation boundary applies the merge rule; projections follow committed revision IDs and can be rebuilt without becoming competing writers."
+        "boundaryOrTradeoff": "Previews and search can be stale until the later update runs, and reading the committed revision back costs an extra read compared with reusing the request payload.",
+        "errorCorrection": "A save is accepted when its revision commits, not when it is submitted or passes a check.",
+        "mechanismOrProperty": "The commit settles both which changes are accepted and what the merged document contains. Reading that revision from the document store carries the decision into previews and search without recomputing it.",
+        "scenarioApplication": "When two users save at once, changes to different fields both appear in the committed document, while a rejected change to the same field never reaches the preview or search index."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "preview_edit_owner",
-          "text": "A preview can be stale or fail before the revision is accepted; document operations/revisions remain canonical under the merge rule."
+          "text": "The editor's copy can lack a collaborator's change that the server merged into the committed revision, so previews would show a state that was never accepted."
         },
         {
           "kind": "wrong_option",
           "targetId": "timestamp_wins",
-          "text": "Client timestamps do not implement the agreed merge rule and can be skewed; preserve operations/revisions under the established conflict semantics."
+          "text": "Device clocks do not reflect commit order, so a slow clock can replay a newer overwrite first and let the older value win."
         },
         {
           "kind": "wrong_option",
           "targetId": "publish_uncommitted_search",
-          "text": "Shared search must show only accepted revisions. Retraction cannot undo prior disclosure of an edit that the authoritative merge rule rejected."
+          "text": "Two racing saves can both pass the check against the same revision, so a conflicting change that later fails to commit may already be shared."
         },
         {
           "kind": "wrong_option",
           "targetId": "preview_outbox",
-          "text": "Independent preview commit can expose content that never became an accepted revision; derive preview/search from committed revision state."
+          "text": "The server may commit requests in a different order from their arrival in the log, so the indexer can keep the conflicting change that the store rejected."
         }
       ],
-      "reason": "Shared preview/search is a projection of an accepted revision, not an independent commit authority. Replaying authoritative operations preserves the agreed conflict rule and rebuilds that projection.",
+      "reason": "The committed revision holds the actual result of the server's merge-and-reject decision. Building previews and search from it may lag, but cannot show a rejected edit or a state that never existed.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "revision_projection",
-          "text": "Keep versioned document operations/revisions authoritative under the agreed merge rule, and derive preview/search documents from committed revisions."
+          "text": "The merged document of each committed revision, as read back from the document store after that commit"
         },
         {
           "optionId": "preview_edit_owner",
-          "text": "Allow preview edits as the primary document change, then append a revision after the preview save completes."
+          "text": "The editor's copy of the document, taken from the save request after the server commits that save"
         },
         {
           "optionId": "timestamp_wins",
-          "text": "Resolve concurrent edits by accepting the operation with the later client timestamp."
+          "text": "A replay of the document's accepted operations, applied in order of the timestamps set by editors' devices"
         },
         {
           "optionId": "publish_uncommitted_search",
-          "text": "Publish the optimistic edit to shared preview/search before revision commit, then retract it if conflict resolution rejects the edit."
+          "text": "The merged result of each save, taken as soon as it passes the conflict check against the latest revision"
         },
         {
           "optionId": "preview_outbox",
-          "text": "Commit preview text independently and enqueue a revision operation for eventual reconciliation."
+          "text": "A second copy that the indexer builds by applying the same merge rules to logged save requests as they arrive"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -653,7 +653,7 @@
     },
     "mentalUnitId": "BESD-N03-B03",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Collaborative documents retain authoritative operations and revisions. The agreed rule merges nonconflicting edits and rejects concurrent conflicting changes to the same field. Shared persisted previews and search may show only accepted revisions; two edits can race while a shared projection update is delayed. Which authoritative-data and derived-projection design preserves this contract?",
+    "prompt": "Users edit a shared document at the same time. As the server commits each save as a new revision, it merges changes to different fields and rejects a conflicting change to the same field. Stored previews and search are updated later and must show only accepted revisions. What should their content be built from?",
     "questionId": "besd-n03-b03-i017",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/rules-materializedviews.html",
@@ -1257,55 +1257,55 @@
     "difficulty": "advanced_evolution",
     "feedback": {
       "details": {
-        "boundaryOrTradeoff": "This supports duplicate-safe handling only where the receiver records command IDs durably; it does not promise exactly-once delivery.",
-        "mechanismOrProperty": "Persist an immutable command intent under a stable commandId and derive delivery/status views from its events. The effect owner durably claims/deduplicates that command before an unsafe action; after an ambiguous effect outcome, reconcile or remain pending rather than executing it blindly again."
+        "boundaryOrTradeoff": "Saving the ID first prevents a second run but does not promise that the command runs: a crash between saving and acting leaves the outcome unclear, so it should stay pending until it is reconciled.",
+        "mechanismOrProperty": "The command keeps one ID from issue through every resend, and the device records it durably before acting. The server's history and status remain views built from its log of commands and reports; they describe what was heard, and they do not protect the machinery."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "status_idempotency",
-          "text": "A recreated or delayed delivery can outlive the projection status; receiver deduplication must use the stable command ID and its durable effect record."
+          "text": "The record shows only reports that reached the server, so a command that ran but whose report was lost or delayed is sent and run again."
         },
         {
           "kind": "wrong_option",
           "targetId": "latest_attempt",
-          "text": "A redelivery between gateway and device after a reconnect passes behind that check, and the device repeats the action."
+          "text": "The gateway stops server resends, but a message that the gateway-to-device link delivers twice after that check still runs twice."
         },
         {
           "kind": "wrong_option",
           "targetId": "device_local_sequence",
-          "text": "A device sequence can help order commands but does not provide stable command identity or server-side outcome reconciliation across resets."
+          "text": "A server resend of the same command gets a new, higher number at the gateway, so it passes the device's check and moves the machinery again."
         },
         {
           "kind": "wrong_option",
           "targetId": "new_id_each_retry",
-          "text": "Two intended commands can share type and parameters, and a redelivery arriving later than that comparison covers runs again."
+          "text": "An operator's intentional repeat inside the time window is wrongly skipped, while a redelivery arriving after the window runs a second time."
         }
       ],
-      "reason": "The command ledger owns intent and stable identity; attempt/status projections aid operations, while receiver deduplication protects against duplicate delivery.",
+      "reason": "The device is where the action happens, and an ID fixed when the command is issued stays the same across server resends and link redeliveries, so its saved record stops a second run while a new operator command still acts.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "command_ledger_delivery_projection",
-          "text": "Store immutable commands by stable ID, derive history and status from versioned events, and deduplicate the ID at the receiver before acting."
+          "text": "The device saves each command's ID before acting, and skips a command whose ID it has already saved."
         },
         {
           "optionId": "status_idempotency",
-          "text": "Have the receiver suppress repeat delivery while the projected status remains delivered, then expire old status rows."
+          "text": "The server looks up a command before each send or resend, and holds it back once its completion is on record."
         },
         {
           "optionId": "latest_attempt",
-          "text": "Derive history from versioned events, and deduplicate command IDs at the gateway while the device runs what arrives."
+          "text": "The gateway saves each command's ID on forwarding, and drops a command whose ID it already saved."
         },
         {
           "optionId": "device_local_sequence",
-          "text": "Let the device track the last command sequence and ignore lower sequence numbers from the server."
+          "text": "The gateway numbers each send, and the device acts on a message whose number is above the last one it saved."
         },
         {
           "optionId": "new_id_each_retry",
-          "text": "Key history by command ID, and have the receiver skip a new command whose type and parameters match one that it has just run."
+          "text": "The device saves each command it runs, and skips one with the same action and values as another run minutes before."
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -1313,7 +1313,7 @@
     },
     "mentalUnitId": "BESD-N03-B03",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "In IoT command delivery, device control plane must preserve this requirement: duplicate delivery must not cause an unsafe repeated action. Operators need a queryable command history and current delivery state. Which data-ownership and derived-projection design keeps the authoritative facts clear while meeting the read need and supporting recovery?",
+    "prompt": "A server logs IoT commands and reports, and derives history and status from that log. It sends commands through a gateway and resends when no report returns; the gateway-to-device link can also deliver a message twice. Commands move machinery: an issued command must never act twice, but new ones must run. Which design does this?",
     "questionId": "besd-n03-b03-i033",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/rules-materializedviews.html",

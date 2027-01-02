@@ -561,54 +561,54 @@
     "difficulty": "advanced_failure",
     "feedback": {
       "details": {
-        "errorCorrection": "An index led by time walks pending commands of all devices before it finds those of the requested one. The measured scan already passes many completed commands. Keeping them in this read path retains that bottleneck."
+        "errorCorrection": "A full index on (device_id, state, created_at) also bounds this read and can serve other states too, so it becomes a reasonable choice when those reads matter enough to justify its extra storage and upkeep."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "global_pending_time",
-          "text": "An index led by time walks pending commands of all devices before it finds those of the requested one."
+          "text": "This keeps the read bounded, but it stores every command in every state and adds an entry for each completed row version, so it costs more than needed."
         },
         {
           "kind": "wrong_option",
           "targetId": "all_device_time",
-          "text": "The measured scan already passes many completed commands. Keeping them in this read path retains that bottleneck."
+          "text": "State can be checked inside the index, but because it follows created_at, the scan still walks through the device's completed history in time order."
         },
         {
           "kind": "wrong_option",
           "targetId": "pending_device_id",
-          "text": "Command IDs do not supply created_at order; the oldest-20 limit still requires sorting that device’s pending commands."
+          "text": "INCLUDE columns do not order the index, so the device's whole pending backlog must be read and sorted before the oldest 20 are returned."
         },
         {
           "kind": "wrong_option",
           "targetId": "pending_time_device",
-          "text": "Time is the leading global range. Device filtering comes after scanning other devices, unlike a selective device prefix."
+          "text": "With created_at leading, the scan passes other devices' older pending commands before it collects the rows for the requested device."
         }
       ],
-      "reason": "The partial access path targets the rare pending subset for one device. The durable command ID and receiver contract still control repeated execution.",
+      "reason": "The index seeks straight to one device's pending commands in creation order and stops after 20. It holds just the pending rows, under 1% of the table, and a command that becomes completed gets no new entry in it.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "pending_device",
-          "text": "Use a partial index on (device_id, created_at) WHERE state = 'pending'."
+          "text": "B-tree on (device_id, created_at) WHERE state = 'pending'"
         },
         {
           "optionId": "global_pending_time",
-          "text": "Use created_at WHERE state = 'pending' and filter device_id while scanning."
+          "text": "B-tree on (device_id, state, created_at)"
         },
         {
           "optionId": "all_device_time",
-          "text": "Use (device_id, created_at) across pending and completed commands."
+          "text": "B-tree on (device_id, created_at, state)"
         },
         {
           "optionId": "pending_device_id",
-          "text": "Use (device_id, command_id) as a partial index WHERE state = 'pending'."
+          "text": "B-tree on (device_id) INCLUDE (created_at, command_id) WHERE state = 'pending'"
         },
         {
           "optionId": "pending_time_device",
-          "text": "Use (created_at, device_id) as a partial index WHERE state = 'pending'."
+          "text": "B-tree on (created_at, device_id) WHERE state = 'pending'"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -616,7 +616,7 @@
     },
     "mentalUnitId": "BESD-N03-B04",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "Device-commands data is stored in one authoritative database. A device command service must find pending commands for one device. The query is: `SELECT command_id, created_at FROM commands WHERE device_id = ? AND state = 'pending' ORDER BY created_at LIMIT 20`. EXPLAIN shows a selective device filter followed by many completed rows scanned; pending commands are below 1%. Command ID deduplication and safe device execution are enforced by the command ledger and receiver contract. Commands frequently move from pending to completed, so index upkeep during delivery matters. An index over all of a device's commands by creation time was tested and walks too much completed history. The fix must stay within the state-transition write budget. Which access-path decision best fits this read workload while accounting for index storage and write-maintenance cost?",
+    "prompt": "One PostgreSQL database stores device commands. Most rows are completed history and under 1% are pending; delivery keeps moving rows from pending to completed. An offline device can pile up thousands of pending commands.\n\nSELECT command_id, created_at FROM commands\nWHERE device_id = ? AND state = 'pending'\nORDER BY created_at LIMIT 20;\n\nEXPLAIN shows many completed rows scanned per call. The read's work must not grow with the device's completed history, its pending backlog, or other devices' commands.\n\nAmong indexes that meet this requirement, which new B-tree index adds the least storage and upkeep on state changes?",
     "questionId": "besd-n03-b04-i026",
     "sourceRefs": [
       "https://www.postgresql.org/docs/current/indexes.html",

@@ -865,55 +865,55 @@
     "difficulty": "advanced_evolution",
     "feedback": {
       "details": {
-        "errorCorrection": "Why not “Call the provider within the incoming request and rate-limit the sends for each user”? A per-user limit does not bound the calls in flight, so many users together can still exhaust request capacity while the provider is slow.",
-        "scenarioApplication": "The gateway reads preferences by (userId, channel) before sending; notification delivery is handled by a separate bounded worker pool."
+        "errorCorrection": "A limit on calls started per second does not limit calls running at once, because that number also grows with how long each call takes.",
+        "scenarioApplication": "At 15 sends a second, 0.2 s calls occupy about 3 threads, but 30 s calls would need about 450, more than the pool holds. Capping calls in flight at 20 keeps preference reads served while the extra sends wait in the queue."
       },
       "messages": [
         {
           "kind": "wrong_option",
           "targetId": "i015_provider_call_in_request",
-          "text": "A per-user limit bounds how often one user is notified, not how many slow calls are in flight, so many users together still fill request capacity."
+          "text": "At 15 sends a second and 30 s per call, about 450 calls would be running, so a start rate of 20 still lets them take all 200 threads."
         },
         {
           "kind": "wrong_option",
           "targetId": "i015_cache_only_preferences",
-          "text": "New instances take time to start and then fill with the same slow calls. Nothing bounds how much capacity the provider can hold."
+          "text": "A cached lookup still needs a thread to handle the request, and slow provider calls can be holding all 200 of them."
         },
         {
           "kind": "wrong_option",
           "targetId": "i015_global_preferences_scan",
-          "text": "The breaker guards the dependency that is healthy; provider calls remain unbounded and can still take all the capacity."
+          "text": "The slow calls still succeed, so an error-based breaker stays closed while waiting calls fill the shared pool."
         },
         {
           "kind": "wrong_option",
           "targetId": "i015_unbounded_provider_queue",
-          "text": "Workers blocked on the slow provider occupy the shared pool, so preference reads queue behind them and lose the availability they need."
+          "text": "The queue delays the sends, but each idle thread picks one up and waits 30 s on it until none is left for reads."
         }
       ],
-      "reason": "Preference lookup and notification delivery are separate workloads; a slow provider needs its own bound.",
+      "reason": "A cap of 20 calls in flight holds at most 20 of the 200 threads however slow the provider gets, leaving 180 for reads. At 0.2 s it still carries about 100 sends a second, well above the 15 needed.",
       "type": "choice_single"
     },
     "interaction": {
       "options": [
         {
           "optionId": "i015_keep_preferences_in",
-          "text": "Store preferences by user/channel; bound provider calls in separate workers"
+          "text": "Let delivery have at most 20 provider calls in flight at once, and queue the other sends"
         },
         {
           "optionId": "i015_provider_call_in_request",
-          "text": "Call the provider within the incoming request and rate-limit the sends for each user"
+          "text": "Let delivery start at most 20 provider calls in each second, and queue the other sends"
         },
         {
           "optionId": "i015_cache_only_preferences",
-          "text": "Cache preferences by user/channel and add API instances as provider latency rises"
+          "text": "Cache users' settings in process memory, so that threads look them up without a database call"
         },
         {
           "optionId": "i015_global_preferences_scan",
-          "text": "Store preferences by user/channel; put a circuit breaker around preference reads"
+          "text": "Let delivery pause provider calls for a while when over half of recent ones return errors"
         },
         {
           "optionId": "i015_unbounded_provider_queue",
-          "text": "Queue sends for workers that share one thread pool with the preference read handlers"
+          "text": "Write each send to a durable queue, and let idle threads pick them up in arrival order"
         }
       ],
       "scoringMethod": "exact_selected_set",
@@ -921,7 +921,7 @@
     },
     "mentalUnitId": "BESD-N03-B02",
     "nodeId": "data_models_storage_selection_indexing_and_transactions",
-    "prompt": "A notification gateway reads preferences by (userId, channel) before it sends a message. Provider latency can rise sharply, and preference reads must stay available during such a slowdown. Which storage design meets these needs?",
+    "prompt": "A notification gateway serves preference reads and sends about 15 messages a second, both on one pool of 200 threads. A provider call takes 0.2 s but can slow to 30 s, still succeeding. Reads must stay available; sends may wait. Which design does this?",
     "questionId": "besd-n03-b02-i015",
     "sourceRefs": [
       "https://www.postgresql.org/docs/18/ddl-constraints.html",
